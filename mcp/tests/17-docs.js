@@ -3345,6 +3345,21 @@ exports.run = async ({
     });
   }
 
+  // 1.59 (from tstack's sol-loop): a fix narrows — the implementer's fix-round line, §7's growth figure and the controller's call.
+  {
+    const impl = docsWs(docsRead("agents", "spec-implementer.md"));
+    const sub = docsWs(docsRef("subagent-execution.md"));
+    all("1.59: a fix narrows — the implementer fixes by narrowing or deleting (a new mechanism is the controller's call); each fix round's ledger line ends with `+A/-D since BASE`, a figure never a stop; the controller accepts a named mechanism or sends it back", {
+      "implementer's fix-round line": () => /\*\*Fix round \(resumed\)\.\*\*[^\n]*Fix by narrowing or deleting; a new helper, cache, option or mechanism is the controller's call\./.test(impl),
+      "the ledger example carries the figure": () => /Task 3: fix round 1\/5 \([^)]*; commits a1b2c3d\.\.e4f5a6b; \+41\/-12 since BASE\)/.test(sub),
+      "§7 says how and that it never stops": () => /`git -C "<P>" diff --shortstat BASE HEAD`, written `\+A\/-D since BASE` — a figure, never a stop/.test(sub),
+      "§7: the controller's call, before \"Never fix findings yourself\"": () => {
+        const i = sub.indexOf("**A fix narrows; a new mechanism is your call (1.59).**");
+        return i > 0 && i < sub.indexOf("Never fix findings yourself") && /accept by name in the ledger, or to send back to narrow/.test(sub);
+      },
+    });
+  }
+
   // Release hygiene: the three version fields agree.
   const vRoot = path.join(__dirname, "..");
   const vPkg = require(path.join(vRoot, "package.json")).version;

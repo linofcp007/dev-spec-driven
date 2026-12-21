@@ -175,6 +175,12 @@ Phase 6, opt-in.
   and `git log` its record (lesson 14). Ships unmeasured, like S6 (no review-seat eval drives fix rounds). 17-docs.js
   T-L1 / T-L2 pin the text (the restore command exactly, `.` not `":/"`, the three checks, no reset / revert / file-list
   restore, the boundary sentence, the order before the class bullet).
+- **A fix narrows (1.59, from tstack's sol-loop — MIT, t3dotgg):** the implementer's fix-round line says "Fix by narrowing or
+  deleting; a new helper, cache, option or mechanism is the controller's call", and §7 has the controller end each fix round's
+  ledger line with `+A/-D since BASE` (`git diff --shortstat BASE HEAD`) and accept a named new mechanism in the ledger or send
+  it back. Prose only, a figure never a stop: the owner's own lesson that a fix with a new mechanism breaks the next round
+  (memory of the release rounds) and sol-loop's "prefer deleting or narrowing code over adding helpers, caches, or options".
+  RE_NAMED_ROUND (tasks.js) reads only `fix round N` / `(round N)`, so the figure changes no count. 17-docs pins the clause.
 - **Each agent prompt has a byte cap (1.42 S14)** — an agents/*.md is paid on every dispatch of its agent. mcp/tests/17-docs.js
   `AGENT_CAPS` holds one cap per file and fails when an agents/*.md has none (a new agent), a cap names a file that is gone, or
   a file is past its cap — its bytes as shipped (LF), never characters (an em dash costs three). The caps: reviewer 27,800 ·
@@ -2144,7 +2150,7 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   could not read, a failed flags listing — 3.20 adds two) are a step that ran with a gap: "could not run every scanner or
   read every change". verification.md says both (its blocking-finding bullet, its exit-2 gloss). Nothing keys on
   dev-guardian's message text (lesson 4). Pins: 09-evidence-guardian `blocker`, `rotate` (four languages), `incomplete`,
-  `esIncomplete`, `ptIncomplete`; cli 09 `incomplete`, `es`, `changedWhole`; 17-docs W `reasonless`, `rotate`, `exit2`.
+  `esIncomplete`, `ptIncomplete`; cli 09-evidence-guardian `incomplete`, `es`, 09-evidence-guardian-report `changedWhole`; 17-docs W `reasonless`, `rotate`, `exit2`.
 - **1.45 (R3-DSD-03, the 1.44 statement built)** — a reorder, no new mechanism: completeTask's state read and its two execution
   gates (bugfixGate, portTask's fence) moved above the placeholder and vacuous-run refusals, the CLI's order (`done --run` answers
   `b.gated` first). Only a refused call's message changes — on a gated task it is the real blocker. The gates read no `ev`; every
@@ -2177,7 +2183,7 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   gone (the start commit unmarked) still blocks on every marker. Also FIN-3 (the launcher's announcement lost past the 64 KB
   stderr tail: the record said the check had no base — `guardianStderr` reads its lines from the first 4 KB), FIN-4 (no "did not
   run" when the record holds the pass's findings or note), FIN-6 (T-<n> named a test ID: tasks are numbered N). Rows: mcp 09's
-  FIN row, cli 09's real-git row (a fake dev-guardian 3.21 reading `git diff -U0 <merge-base>` as dev-guardian does).
+  FIN row, cli 09-evidence-guardian-deferrals's real-git row (a fake dev-guardian 3.21 reading `git diff -U0 <merge-base>` as dev-guardian does).
 - **1.45 review 2 (R2R-2)** — FIN-1's condition, "the base holds HEAD", is a git state an agent makes on the feature's OWN branch
   with one command (`git branch -f main HEAD`, `git update-ref`): the range then holds only the feature's commits, yet a TODO in a
   helper its tasks never name became a warning. The split now needs HEAD ON the recorded base (`current === rec.base`), a subset
@@ -2190,7 +2196,7 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   base (`git tag main`, after the branch) HEAD on main read `heads/main`, so after a real merge the split never applied and another
   branch's TODO blocked the feature's finish (fail closed, loud, rare). diffBaseFacts reads `currentRef` (the full name, one more
   read-only git call) and the split compares `refs/heads/<base>` with it; `current` keeps its other readers. Rows: mcp 09
-  ambiguousTagOnBase / shortSaysBase, cli 09's real-git `git tag main`. Stated (R3R-3): an agent's one-command ref move onto the
+  ambiguousTagOnBase / shortSaysBase, cli 09-evidence-guardian-deferrals-branch's real-git `git tag main`. Stated (R3R-3): an agent's one-command ref move onto the
   base (`git switch -C main`, `git branch -M`) is a local fast-forward merge — the split applies, as FIN-1 rules.
 - **1.45 the cross-plugin pass (XP-1 / XP-3 / XP-4)** — through the real pair (dsd + dev-guardian 3.21, real Semgrep and
   gitleaks), at `--fail-on medium` the failed gate's hint printed three accept routes that dev-guardian 3.21 judges as mediums

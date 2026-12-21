@@ -89,13 +89,13 @@ first; how they came to be — the releases and review findings — is in Histor
   LOOSE file first (git writes a moved ref loose and leaves the stale packed line), else its packed-refs line; (1.46 BASE-S) a
   loose `ref:` symref is followed as git follows it — git's spellings (`ref:` then blanks or tabs or none, a CRLF ending; a
   spelling git refuses, a blank before `ref:`, reads null, and so does `ref:` then a newline, which git follows: equal to git
-  or null, never another sha — cli 12-lifecycle-branch BASE-S, 1.46 fix round 1), the target through the SAME rule (refs/heads|remotes, `branchNameOk`: never a path out of the refs, never refs/tags), at most git's
+  or null, never another sha — cli 12-lifecycle-branch-base BASE-S, 1.46 fix round 1), the target through the SAME rule (refs/heads|remotes, `branchNameOk`: never a path out of the refs, never refs/tags), at most git's
   SYMREF_MAXDEPTH (5 ref files read: 4 symrefs, then the sha; a cycle or a deeper chain → null, as git refuses it); packed-refs
   never hold a symref. A ref holding `..` or any other shape reads null, so does a reftable repository
   (`gitRepoFacts().reftable`). `gitHeadsSha` is `gitRefSha(…, "refs/heads/" + name)` — so `gitRepoFacts().commit` follows a
   symref branch too. `gitRepoFacts()` also returns `{commonDir, reftable}`; finishFeature reads the facts once
   (lazily: only a branch record or an onBase record needs them) and hands them to branchView and the base standing. The CLI's
-  differential (cli/tests/12-lifecycle-branch C9c, 1.46 BASE-S) holds `gitRefSha === git rev-parse` for a loose ref, a packed-only
+  differential (cli/tests/12-lifecycle-branch-base C9c, 1.46 BASE-S) holds `gitRefSha === git rev-parse` for a loose ref, a packed-only
   one, a loose ref over a stale packed one, a packed refs/remotes ref, a symbolic branch, a 2-hop chain, a symref to a packed-only
   ref, the three `ref:` spellings, 4 symrefs and a linked worktree's commondir — and null where git answers a refs/tags target
   or refuses 5 symrefs (equal or null, never another sha).

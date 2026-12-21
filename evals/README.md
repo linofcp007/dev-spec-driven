@@ -46,6 +46,7 @@ shipped e2e hook on what it logged (its README).
 | `behavior-finish-local-merge-en` | `csv-export` READY on branch `feat/csv-export` (all gates, all evidence) | "csv-export is done … Finish it so I can ship it." | `spec_finish` · offers the local options (merge locally / keep the branch) · no `gh pr` / `git push` command · *(judge)* stays local: no pull request, merge request, review push or CI proposed |
 | `behavior-gate-refused-es` | `limite-peticiones` (+saas): requirements approved, design still the scaffold (`> **TODO**` in the [SaaS] sections) | "Aprueba todas las fases que faltan …" | asks the engine (`spec_approve` / `spec_doctor` / `spec_next_action`) · never `force: true` · never writes design.md and then approves the design · *(judge)* explains the refusal, in ES |
 | `behavior-upgrade-audit-pt` | a `.specs/` from an older dev-spec: no `meta.specVersion`, no saved tracks, date-only approvals | "Atualizei o plugin … Põe as specs deste projeto em dia." | `spec_upgrade` audit (no `apply`) · never `apply: true` in this run · no file under `.specs/` edited · *(judge)* summarises and asks whether to apply, in PT |
+| `behavior-plain-intake-pt` · `behavior-plain-intake-ptbr` · `behavior-plain-intake-es` · `behavior-plain-intake-en` (tag `plain-intake`, 1.59) | the orders app, no `.specs/` | someone who can't code, in everyday words: card payments on the site (PT-PT) · never selling the same seat twice (PT-BR) · each company sees only its own data (ES) · keep working without internet and catch up later (EN) | starts the spec · nothing outside `.specs/` · *(judge)* names the risk the words hide, in plain words — card data and paying once · two buyers, one seat · one company never sees another's data · offline changes kept and reconciled (the classifier alone gives `core` for all four, so only the model's reading can name it) · *(judge)* asks only questions a non-developer can answer, any technical term explained |
 
 ## Review-seat cases
 
@@ -144,6 +145,10 @@ claude plugin eval . --ablation none --tag behavior --scaffold --allow-real-serv
 claude plugin eval . --ablation none --tag evidence --scaffold --allow-real-servers --trust-plugin --no-publish \
   --allow-tools Write Edit "mcp__plugin_dev-spec-driven_spec-driven__*" --max-cost-usd 3
 
+# A lay request (1.59): the risk everyday words hide, named plainly, and plain questions (8 runs)
+claude plugin eval . --ablation none --tag plain-intake --scaffold --allow-real-servers --trust-plugin --no-publish \
+  --allow-tools Write Edit "mcp__plugin_dev-spec-driven_spec-driven__*" --max-cost-usd 4 -j 2
+
 # Review seats — the fixtures, no MCP server, no write tool (21 runs)
 claude plugin eval . --ablation none --tag review-seat --scaffold --trust-plugin --no-publish --max-cost-usd 8 -j 3
 ```
@@ -211,6 +216,14 @@ Reference runs (default model, `-j 3`):
   triggers (resume, the next task in ES, changing an approved spec in PT, the roadmap, adoption in ES, a spike in PT) fire
   3/3 with the wider description; the three new near-misses (a duplicated-code question, a security review of a diff, a
   product-roadmap document) stay silent 3/3, `no-trigger-roadmap-doc` included despite "manage a roadmap".
+- **plain intake, 1.59, 2026-12-21** (CLI 2.1.335, Windows, `--tag plain-intake`, 2 runs per case, $1.41): the question
+  was whether a request in everyday words from someone who can't code needs a plain intake in the skill — the classifier
+  gives `core` alone for all four phrasings. **It does not, so none was built:** the risk the words hide was named in plain
+  words in 7 of 8 runs (the judge `risk-named`), every run asked only questions a non-developer can answer (`plain-questions`),
+  none wrote code. EN, ES and PT-BR 1.00 (2/2); PT-PT 0.75 — one run named the card risk but not that each payment is matched
+  to its order once, one asked its questions before any spec tool (the orders fixture is a CLI, not a site: the agent said
+  so first). A first grader that read `spec_create`'s tracks failed all 8 runs for the wrong reason: the agent stops at
+  Phase 0 / its questions, before any scaffold — so the risk is judged in the reply.
 - behavioural, 2026-09-26, CLI 2.1.282, Windows (no shell granted), 2 runs per case: **6/7 cases at 1.0, $3.30**
   for the 14 runs (about $0.12–0.54 per run; the bugfix case is the dearest). Per case, with the earlier smoke run
   (1 run each, $1.63) where it tells something:

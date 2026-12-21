@@ -66,6 +66,9 @@ and the requirements approval fail (`unidentifiedCriteria`). Keep the baseline/t
 
 Pick only the criteria that fit the improvement (US-1.AC-1 and US-1.AC-7 always):
 - **Speed** (US-1.AC-4): only for a path *measured* over budget — profile first, never speculative.
+  Each candidate speed-up is an experiment first (`/spec-spike`, one worktree per candidate, dev-guardian's
+  guardian-performance skill, its experiment protocol); a win kept beyond the runs' spread becomes this spec, its METRIC line the
+  baseline — never a claimed "N× faster" without the before / after numbers.
 - **Security** (US-1.AC-5): only for *systemic* hardening. A live critical/high vuln is not an
   improvement spec — it blocks and is fixed via guardian-review/leak/panic. Don't backlog an active
   vulnerability.

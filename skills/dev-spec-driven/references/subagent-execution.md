@@ -76,7 +76,7 @@ Task 3: unconfirmed (65): <one-liner> — <why it isn't 80>
 Task 3: refuted (0, pre-existing, real at HEAD): <one-liner>
 Task 3: ui review — 3 pairs: 2 match, 1 differences (1 blocker) → fix round 1/5
 Task 3: ui re-review (round 1) — U1 resolved, U2 partial; 0 regressions → fix round 2/5
-Task 3: fix round 1/5 (2 addressed, 0 open — <one-liners>; commits a1b2c3d..e4f5a6b)
+Task 3: fix round 1/5 (2 addressed, 0 open — <one-liners>; commits a1b2c3d..e4f5a6b; +41/-12 since BASE)
 Task 3: class fix (round 2) — <the defect>, 3 places
 Task 3: class outside the task — <place>
 Task 3: lesson D-4 (example-copied → src/lib/price.js)
@@ -353,6 +353,10 @@ final review. Nor does a reviewer's `Pre-existing (deferred)` line (a problem al
 - **Gates a fix can undo run again.** A round's diff changes what a reviewed view renders → take the captures it
   changed again and a fresh `spec-ui-reviewer` in verdict mode (`references/ui-review.md` → 5), whichever review the
   round answered.
+- **A fix narrows; a new mechanism is your call (1.59).** Each fix round's ledger line ends with the task's growth since
+  BASE — `git -C "<P>" diff --shortstat BASE HEAD`, written `+A/-D since BASE` — a figure, never a stop. A round whose fix
+  report names a new helper, cache, option or mechanism (the implementer is told to narrow or delete instead) is yours to
+  accept by name in the ledger, or to send back to narrow: a fix that adds a mechanism is how a fix breaks the next round.
 - Never fix findings yourself — it pollutes your context and skips review.
 - **Breaker (after round 5):** adjudicate each open finding the thrash stop doesn't name (that one is the user's) — a
   visual one on a fresh `spec-ui-reviewer`'s verdict,
