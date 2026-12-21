@@ -23,7 +23,7 @@ The suites' exact counts and the source guards are in CLAUDE.md → Tests; this 
   verdict, next_action's hint) and `09-evidence-metrics.js` (METRIC lines: the reader case by case against the fixture, the
   judge, the latest run's readings, finish's comparison, Silent Regressions' unmeasured names, spec_metrics' `measured`), with
   their CLI twins `cli/tests/09-evidence-run-friction.js` / `09-evidence-run-metrics.js` (real children through `done --run` /
-  `finish --run`); W in each suite's `09-evidence-guardian.js`; 12 — `12-lifecycle-lessons.js` (the lesson kind, finish's
+  `finish --run`); W in mcp/tests/09-evidence-guardian.js and cli/tests/09-evidence-guardian-report.js; 12 — `12-lifecycle-lessons.js` (the lesson kind, finish's
   `lessons`, the brief's part, spec_metrics' lessons on the one walk, the finish batch's order against
   commands/spec-finish.md); 15 — `15-quality-reference-examples.js` (structure.md's table, doctor `reference-examples`, the
   brief's part). 1.41.1: 12 — `12-lifecycle-read-gate.js` (the read gate: every `OPERATIONS` entry and the hooks on a link maze
@@ -45,7 +45,12 @@ The suites' exact counts and the source guards are in CLAUDE.md → Tests; this 
   a running process, the all-language sets — is `16-conventions-build.js` now, in a process of its own: ~16 s each, every
   assertion kept, 56 + 14. Split a file the same way when `--times` shows it alone on the critical path. 1.57: the after-check's rows on
   the guards' record are `10-guards-after-check-record.js`; what both files use — the project, the snapshot and the check of one call —
-  is `after-check-kit.js`, no test file: the runner takes `NN-` names only.)
+  is `after-check-kit.js`, no test file: the runner takes `NN-` names only. 1.59: the CLI suite's two longest files went the same
+  way — `12-lifecycle-branch.js` keeps create --branch and exports the `kit` (git isolated, the CLI, the BASE rows' repositories)
+  that `12-lifecycle-branch-base.js` (the refs files), `-base-trial.js`, `-base-merged.js`, `-base-partial.js` and `-base-upstream.js`
+  take; `09-evidence-guardian.js` keeps init, the verdicts, a sub-project and the offer and exports its `kit` (the fake dev-guardian,
+  a project) to `-report.js`, `-launcher.js`, `-diff-base.js` and `-deferrals.js`, whose own `deferralKit` `-deferrals-branch.js`
+  takes. A row that reads another's result stays in its file (BASE-M's M3 reads C11b's run: `-base-merged.js` holds both).)
 - **The harnesses.** `mcp/tests/harness.js`: ONE server per process (mcp/server.js over stdio, its default project a
   throwaway temp dir), the handshake, and the context every file's `run` receives, destructured in its signature
   (`exports.run = async ({ ok, rpc, S, tmp }) => { … }` — no parameter name a test could redeclare): `ok`, `rpc`,
@@ -627,3 +632,16 @@ How the rules above came to be — grep a release here.
   P1aloneKeep (survive on 1.44.0's own suite), SM2, SM4–SM8 killed; SM1 / SM3 survive by design (the half / the pass is what
   kills). Stated: a phrase split by any expression (an interpolation, a ternary, a variable, a call) or assembled from two
   keys; a `\u` escape or a typographic ’. ≈ 0.2 s.
+- **1.59** — the CLI suite's wall was its longest file, 12-lifecycle-branch.js (~105–110 s in a full run, ~70 s alone), then
+  09-evidence-guardian.js (~94 s): each a chain of real git repositories and `finish --run`s in one process, still running long
+  after the other 88 files had ended. Both split by topic (the 1.59 note in The suites: six files each, every row and assertion
+  as it was — 18 and 15), what they share a `kit` the first file exports; and 12-lifecycle-branch's 26 `finish --run`s ran as CLI
+  processes (`spawnSync`, ~1.8 s each under load) — they run in-process now (`spawnAsync`), as 09-evidence-guardian's always did.
+  Measured (the full CLI suite, three rounds interleaved with main 00079a1c's, Windows 11, 24 CPUs, a shared machine): wall
+  105.1 / 110.8 / 110.7 → 64.2 / 66.5 / 67.9 s (median 110.7 → 66.5 s, −40 %). The files' summed time rose (1,160 → 1,438 s:
+  more files run side by side, each slower), and the new longest, 09-evidence-guardian-diff-base (one row, 14 `finish --run`s),
+  ends near that sum over 24 processes: what is left is spread across files, not one file — splitting more gains little.
+  It was a best-of-2 trial: a second candidate split only 12-lifecycle-branch.js, in four files, its `--run`s still spawned.
+  The controller re-measured both against the base, after a warm-up each, three rounds in rotating order, 788 / 0 on every
+  run: base 111.8 / 95.0 / 89.6 s (median 95.0), that candidate 86.3 / 96.1 / 86.9 (86.9, −9 %, 09-evidence-guardian.js its
+  longest file then), this one 55.8 / 58.3 / 55.8 (55.8, −41 %).
