@@ -30,13 +30,13 @@ let reachTakes, listedItems, ownBounds; // shell-reach.js
 let byMore, NESTED, opArguments, noteWas, noteBranch, enterBranches, leaveBranches; // shell-more.js
 let noteCarried, isLoose, heldCli, onlyChecks, spokenIn, saysItself; // shell-carried.js
 let bashRunsHere; // bash-plain.js
-let cdLooked, forgetOldpwd; // shell-folders.js
+let cdLooked; // shell-folders.js
 let psDriveValue; // shell-values.js
 let onlyReads; // ps-reads.js
 let withoutLeftOut; // left-out.js
 let isObj, userDefaults, approvalRolesFrom, own, validateApprovalRoles, checksInput, parseApprovalRolesText, guardianChecks, evidenceModeInput, pwshOption,
   GUARDIAN_COMMAND, guardianShellActions, guardianGuardFilter, normalizeLang;
-function __link(E) { ({ psDriveValue, cdLooked, forgetOldpwd, bashRunsHere, noteCarried, isLoose, onlyReads, withoutLeftOut, heldCli, onlyChecks, spokenIn, saysItself, byMore, NESTED, opArguments, noteWas, noteBranch, enterBranches, leaveBranches, arrayGiven, psListed, heldScripts, markOf, psSpelled, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow, ownBounds, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
+function __link(E) { ({ psDriveValue, cdLooked, bashRunsHere, noteCarried, isLoose, onlyReads, withoutLeftOut, heldCli, onlyChecks, spokenIn, saysItself, byMore, NESTED, opArguments, noteWas, noteBranch, enterBranches, leaveBranches, arrayGiven, psListed, heldScripts, markOf, psSpelled, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow, ownBounds, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
   approvalShellMode, RE_BASH_GROUP_WORD, APPROVAL_COMMAND_MAX, APPROVAL_STDIN_RUNTIMES, APPROVAL_WRAPPERS, APPROVAL_OPTION_VALUES, isDevSpecWord,
   APPROVAL_SHELL_TOOLS, APPROVAL_ASK_WHYS, APPROVAL_EDIT_TOOLS, RE_APPROVAL_VAR_WORD, devSpecGlob, APPROVAL_TEXT_PROGRAMS, lowersApprovalGuard,
   approvalGuardInput, guardInput, approvalGuardedFile, approvalProgram, devSpecWordAt, specsWriteActions, leadFolder, shellWork, APPROVAL_CHILD_SEG, shellSegOps,
@@ -211,7 +211,13 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
   // — a here-document a shell is fed too, which the lexer reads in place (`bash <<'EOF'` …)
   // — and, in either shell, a command name given a meaning no reading follows (redefines)
   if (!c.wholes && !c.collect && redefines(command, mode, segs)) out.push({ kind: "unreadable", why: "redefined", source: "shell" });
-  if (mode === "bash" && !c.wholes && !c.collect && (depth > 0 && bashRunsHere(String(command)) || segs.some((s) => s.stdinShell === "bash" && (s.docs || []).some((d) => typeof d.body === "string" && bashRunsHere(d.body))))) out.push({ kind: "unreadable", why: "runsHere", source: "shell" });
+  // (review 5) a script read inside the command in the whole reading too — its value put in (`x=': ${ cd .specs; }; …'; eval "$x"`) —, and an
+  // unquoted here-document's body as the shell it feeds gets it: `\$` a `$` (`bash <<EOF` + `: \${ cd .specs; }`)
+  const fedRuns = (d) => typeof d.body === "string" && (bashRunsHere(d.body) || (!d.quoted && d.body.includes("\\$") && bashRunsHere(d.body.replace(/\\([$`\\])/g, "$1"))));
+  // … and (review 5) one a value holds or a text builds, where the text reads text again (eval, source, a shell): `x=': ${ cd .specs; }'; eval "$x"`,
+  // `D='$'; bash -c ": $D{ cd .specs; }"`, `printf ': \x24{ cd .specs; }' | bash` — Bash 5.3's opener anywhere, written, after a name or as an escape
+  const heldRuns = depth === 0 && !c.wholes && RE_RUNS_HELD.test(String(command)) && RE_REREADS.test(approvalPlain(String(command))) && /\.specs|dev-?spec/i.test(approvalPlain(String(command)));
+  if (mode === "bash" && !c.collect && (heldRuns || (depth > 0 && bashRunsHere(String(command))) || (!c.wholes && segs.some((s) => s.stdinShell === "bash" && (s.docs || []).some(fedRuns))))) out.push({ kind: "unreadable", why: "runsHere", source: "shell" });
   // (1.51) a reading added on the same text again: from a copy of the state the first one started in (s0), no file-system question at all
   // (a short name by its rule alone, no folder kept for the decision's end), on the work the first had (w0) — then the state and the work
   // that one left (w1: past the bound it is too long, refused, as before)
@@ -592,12 +598,11 @@ function shellTrackCd(words, raw, mode, ctx) {
   // (`-StackName x ..`: the folder word is not the one read)
   const lose = () => { ctx.cwd = ""; ctx.lost = true; };
   if (/^(?:eval|source|\.|iex|invoke-expression)$/.test(p) && k + 1 < words.length) ctx.lost = true;
-  if (/^(?:popd|pop-location)$/.test(p)) { lose(); forgetOldpwd(ctx, mode); return; }
+  if (/^(?:popd|pop-location)$/.test(p)) { lose(); return; }
   if (!/^(?:cd|chdir|pushd|sl|set-location|push-location)$/.test(p)) return;
   const ti = words.findIndex((w, i) => i > k && !/^-[A-Za-z]|^\/\/?d$/i.test(w)); // past cmd's /d (Git Bash's //d), PowerShell's -Path / -LiteralPath
   const t = ti >= 0 ? words[ti] : undefined;
   const dir0 = t === undefined ? "" : shellVarText(t, ctx.vars, ctx), dir = mode === "bash" ? cdLooked(dir0, words, k, ctx) : dir0;
-  forgetOldpwd(ctx, mode);
   const odd = words.slice(k + 1).some((w) => (mode === "ps" ? /^-[A-Za-z]/.test(w) && !/^-(?:path|literalpath|lp|passthru)$/i.test(w) : false));
   if (!dir || dir === "-" || /^~/.test(dir) || dir.includes(SHELL_VAR) || (words.subst || []).includes(ti) || odd) { lose(); return; }
   const cwd = cdJoin(ctx.cwd, dir);
@@ -856,17 +861,19 @@ const START_PROCESS_VALUES = ["credential", "workingdirectory", "redirectstandar
   "windowstyle", "verb", "environment"];
 function startProcessLine(words, raw, j, nextSeg) {
   let file = null, args = null, argsFlag = false, pos = 0;
+  // (review 5) a comma list spaced after its commas is several words (`'/o', 'a', 'b'`): one value while a word ends with, or the next starts with, a comma
+  const commaList = (k) => { let v = raw[k], e = k; while (e + 1 < words.length && (/,$/.test(String(raw[e])) || /^,/.test(String(raw[e + 1])))) v += raw[++e]; return [v, e]; };
   for (let k = j + 1; k < words.length; k++) {
     const w = words[k];
     if (/^-[A-Za-z]/.test(w)) {
       const n = w.slice(1).toLowerCase().replace(/:$/, "");
       if (n === "path" || n === "pspath" || (n.length >= 1 && "filepath".startsWith(n))) file = raw[++k] != null ? raw[k] : null;
-      else if (n === "args" || (n.length >= 1 && "argumentlist".startsWith(n))) { argsFlag = true; args = raw[++k] != null ? raw[k] : null; }
+      else if (n === "args" || (n.length >= 1 && "argumentlist".startsWith(n))) { argsFlag = true; if (raw[k + 1] != null) [args, k] = commaList(k + 1); else { args = null; k++; } }
       else if (["rse", "rsi", "rso", "wd"].includes(n) || (n.length >= 3 && START_PROCESS_VALUES.some((v) => v.startsWith(n)))) k++;
       continue;
     }
     if (pos === 0) file = raw[k];
-    else if (pos === 1) { args = raw[k]; argsFlag = true; }
+    else if (pos === 1) { [args, k] = commaList(k); argsFlag = true; }
     pos++;
   }
   if (!file) return null;
@@ -1274,22 +1281,56 @@ const RE_VERBS = new RegExp(RE_APPROVAL_VERB.source, "gi");
 // `Remove-Alias`, `Remove-Module`), a module imported (`Import-Module ./m.psm1`) or the provider's API (`$ExecutionContext.InvokeProvider`)
 const RE_PS_DEFINER = /^(?:set-alias|sal|new-alias|nal|import-alias|ipal|remove-alias|new-module|nmo|import-module|ipmo|remove-module|rmo|new-psdrive|ndr|mount)$/i;
 const RE_PS_DEFINER_FULL = /^(?:(?:set|new|import|remove)-alias|(?:new|import|remove)-module|new-psdrive)$/i; // (the definer's name, held: `$a = 'Set-Alias'; & $a …`)
-const RE_PS_DEFINER_NAME = /[=(,'"](?:(?:set|new|import|remove)-alias|(?:new|import|remove)-module|new-psdrive)$/i; // (… and glued: `$a='Set-Alias'`)
+const RE_PS_DEFINER_NAME = /[=(,'"\\](?:(?:set|new|import|remove)-alias|(?:new|import|remove)-module|new-psdrive)$/i; // (… and glued: `$a='Set-Alias'`)
+// (review 5) what PowerShell 5.1's and 7's built-in aliases stand for (`Get-Alias` on both, measured): a function under one of these names is reached by the
+// alias too (`function Sort-Object {…}; sort …`), where the readings follow a call by the function's own name only
+const PS_ALIAS_TARGETS = new Set((
+  "add-content add-pssnapin clear-content clear-history clear-host clear-item clear-itemproperty clear-variable compare-object connect-pssession " +
+  "convert-path convertfrom-string copy-item copy-itemproperty disable-psbreakpoint disconnect-pssession enable-psbreakpoint enter-pssession " +
+  "exit-pssession export-alias export-csv export-pssession foreach-object format-custom format-hex format-list format-table format-wide get-alias " +
+  "get-childitem get-command get-content get-error get-history get-item get-itemproperty get-itempropertyvalue get-job get-location get-member " +
+  "get-module get-process get-psbreakpoint get-pscallstack get-psdrive get-pssession get-pssnapin get-service get-unique get-variable get-wmiobject " +
+  "group-object help import-alias import-csv import-module import-pssession invoke-command invoke-expression invoke-history invoke-item " +
+  "invoke-restmethod invoke-webrequest invoke-wmimethod measure-object mkdir move-item move-itemproperty new-alias new-item new-module new-psdrive " +
+  "new-pssession new-pssessionconfigurationfile new-variable out-gridview out-host out-printer pop-location powershell_ise.exe push-location receive-job " +
+  "receive-pssession remove-item remove-itemproperty remove-job remove-module remove-psbreakpoint remove-psdrive remove-pssession remove-pssnapin " +
+  "remove-variable remove-wmiobject rename-item rename-itemproperty resolve-path resume-job select-object select-string set-alias set-content set-item " +
+  "set-itemproperty set-location set-psbreakpoint set-variable set-wmiinstance show-command sort-object start-job start-process start-service " +
+  "start-sleep stop-job stop-process stop-service suspend-job tee-object trace-command wait-job where-object write-output"
+).split(" "));
+// (review 5) … and a definer, a provider's path or a lookup action anywhere in a text that runs a text or a file (`iex 'Remove-Item alias:sort'`,
+// `[scriptblock]::Create('Set-Alias …')`, `$a='sal'; & $a …`, `$ExecutionContext.InvokeCommand.PostCommandLookupAction = {…}`): the nested
+// script is read where it is read, but on its own text it names neither dev-spec nor .specs/
+const RE_PS_DEFINER_ANY = /(?:^|[^\w-])(?:[\w.]+\\)?(?:set-alias|sal|new-alias|nal|import-alias|ipal|remove-alias|new-module|nmo|import-module|ipmo|remove-module|rmo|new-psdrive|ndr|mount)(?![\w-])|(?:^|[^\w-])(?:alias|function)::?/i;
+const RE_PS_RUNS_TEXT = /\b(?:iex|invoke-expression|scriptblock|invokescript|newscriptblock|invoke-command|icm|start-job|sajb|start-threadjob|powershell|pwsh)\b|(?:^|[;\s({|])[.&]\s/i;
+const RE_PS_LOOKUP = /PostCommandLookupAction|PreCommandLookupAction|CommandNotFoundAction/i;
 const RE_PS_PROVIDER = /^(?:[\w.]+\\)?(?:alias|function)::?/i, RE_PS_PROVIDER_SET = /\$\{?\s*(?:[\w.]+\\)?(?:alias|function):[^\s=;}]*\}?\s*=(?!=)/i;
 const RE_PS_DRIVE_WRITERS = /^(?:set-item|si|new-item|ni|set-content|sc|add-content|ac|copy-item|copy|cp|cpi|rename-item|ren|rni|move-item|mi|move|mv|clear-item|cli|remove-item|ri|rm|rmdir|del|erase|rd|push-location|pushd|set-location|sl|cd|chdir)$/i;
+// (review 5) Bash: an alias defined in any spelling — `\alias`, `"alias"`, `alias --`, eval's text, BASH_ALIASES, a name that holds the word —,
+// whether aliases are on or not: what turns them on is no closed list (`shopt -s expand_alias''es`, `set -o posix`, `sh -c`, `bash --posix`, `-i`)
+const RE_BASH_ALIAS = /(?:^|[\s;&|(){}=])alias(?:\s+-\S*)*\s+[^\s=;&|]+=|BASH_ALIASES|\b([A-Za-z_]\w*)=alias\b[\s\S]*\$\{?\1\b/;
+const RE_RUNS_HELD = /\$\{[\s|]|\$\{?[A-Za-z_]\w*\}?\{[\s|]|\\(?:x24|0?44|u0024|U00000024)\{[\s|]/, RE_REREADS = /(?:^|[\s;&|(`])(?:eval|source|\.|(?:ba|z|da|k)?sh)(?=\s|$)/; // (review 5, the runsHere push)
 function redefines(command, mode, segs) {
   const text = String(command);
-  if (!/\.specs|dev-?spec/i.test(approvalPlain(text))) return false;
-  if (mode === "bash") return /\bexpand_aliases\b/.test(text) && /(?:^|[\s;&|(])alias\s+[^\s=;&|]+=/.test(text);
+  const plain = approvalPlain(text);
+  if (!/\.specs|dev-?spec|guardian/i.test(plain)) return false; // (review 5: dev-guardian's files are guarded too)
+  // (Bash: the words the lexer reads — a quoted word, eval's or -c's text, a here-document a shell is fed — never a body written to a file)
+  if (mode === "bash") return RE_BASH_ALIAS.test(approvalPlain(segs.map((s) => [...s, ...(s.stdinShell ? [...(s.herestrings || []), ...(s.docs || []).map((d) => String(d.body || ""))] : [])].join(" ")).join("\n")));
   if (mode !== "ps") return false;
   if (RE_PS_PROVIDER_SET.test(text) || (/invokeprovider/i.test(text) && /(?:alias|function):/i.test(text))) return true; // (`$alias:sls='Add-Content'`, `${function:Get-Content} = …`)
+  if (RE_PS_LOOKUP.test(plain) || (RE_PS_RUNS_TEXT.test(plain) && RE_PS_DEFINER_ANY.test(plain))) return true;
   let writes = false, drive = false;
+  const bare = (w) => String(w || "").replace(/^[\w.]+\\/, ""); // (review 5: `Microsoft.PowerShell.Utility\Set-Alias`)
   for (const s of segs) {
     let k = programAt(s, s.raw || s);
+    // (review 5) an assignment's command: `$null = sal …`, `$x = Remove-Item alias:sort`
+    while (k >= 0 && k + 1 < s.length && (s[k] === "=" || (/^\$/.test(String(s[k])) && /^[-+*/%?]?\??=$/.test(String(s[k + 1]))))) k += s[k] === "=" ? 1 : 2;
     if (k >= 0 && /^[.&]$/.test(s[k])) k++; // (`. Set-Alias …`, `& Set-Alias …`)
-    const p = k >= 0 ? String(s[k] || "") : "", next = String(s[k + 1] || "").replace(/^(?:global|script|local|private):/i, "").toLowerCase();
-    if (RE_PS_DEFINER.test(p) || s.some((w, j) => RE_PS_DEFINER_NAME.test(String(w)) || (RE_PS_DEFINER_FULL.test(String(w)) && /=$/.test(String(s[j - 1] || ""))))) return true;
-    if (/^(?:function|filter)$/i.test(p) && APPROVAL_TEXT_PROGRAMS.has(next)) return true; // (a function under the name of a command read as harmless: its built-in aliases reach it)
+    const p = k >= 0 ? bare(s[k]) : "", name = String(s[k + 1] || "").split(/[({]/)[0], next = name.replace(/^(?:global|script|local|private):/i, "").toLowerCase();
+    if (RE_PS_DEFINER.test(p) || s.some((w, j) => RE_PS_DEFINER_NAME.test(String(w)) || ((RE_PS_DEFINER_FULL.test(bare(w)) || RE_PS_DEFINER.test(String(w))) && /=$/.test(String(s[j - 1] || ""))))) return true;
+    // (a function under the name of a command read as harmless, or of one a built-in alias stands for — the alias reaches it —, or a name the
+    // definitions' reader keeps no body for: `function sort.exe {…}`, `function global:grep {…}` — review 5)
+    if (/^(?:function|filter)$/i.test(p) && (APPROVAL_TEXT_PROGRAMS.has(next) || PS_ALIAS_TARGETS.has(next) || (name && !/^[\w-]+$/.test(name)))) return true;
     writes = writes || RE_PS_DRIVE_WRITERS.test(p);
     drive = drive || s.some((w) => RE_PS_PROVIDER.test(String(w)));
   }
@@ -1315,7 +1356,9 @@ function approvalUnparsed(command, mode) {
   const spoken = mode === "bash" ? spokenIn(segs) : new Set(); // (1.58: `$(echo node cli approve x tasks)`)
   const runs = (s) => spoken.has(s) || (mode === "bash" && saysItself(s, 0, segs));
   const fedNames = (s) => fed(s).some((x) => /dev-?spec/i.test(x) || (runs(s) && x.split(/\s+/).some((w) => devSpecGlob(w))));
-  const named0 = /dev-?spec/i.test(plain), named = named0 || segs.some((s) => mentions(s) || fedNames(s));
+  const named0 = /dev-?spec/i.test(plain), nameIn = (list) => list.some((w) => /dev-?spec/i.test(w)) || /dev-?spec/i.test(list.join("").replace(/\+/g, ""));
+  // (review 5) a glob that may stand for the CLI names it only where what it stands in runs (`ls cli/*` beside `node "$F" remove x` was asked about)
+  const named = named0 || segs.some((s) => nameIn(s) || (runs(s) && mentions(s)) || fedNames(s));
   for (const words of segs) {
     const raw = words.raw || words;
     const at = devSpecWordAt(words, raw);

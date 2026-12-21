@@ -355,6 +355,7 @@
       "B | CDPATH=~/.specs; cd alpha && rm -f .state.json"
     ],
     "ask": [
+      "B | alias ll='ls -l'; ls .specs",
       "B | echo .specs > f; F=f; \"$(echo cat)\" \"$F\" | xargs rm -rf",
       "B | echo .specs > f; \"$(echo cat)\" \"$(echo f)\" | xargs rm -rf",
       "B | \"$(echo bash)\" <<< \"$(echo node cli/dev-spec.js approve alpha tasks)\"",
@@ -377,7 +378,6 @@
       "PS | Get-ChildItem function: | Select-Object Name; Get-Content .specs/alpha/tasks.md",
       "PS | Remove-Item x.tmp; Get-Content .specs/roadmap.json",
       "PS | sort /o .specs\\roadmap.json x.json",
-      "B | alias ll='ls -l'; ls .specs",
       "B | shopt -s expand_aliases; ls .specs"
     ]
   },
@@ -415,6 +415,7 @@
   },
   "a command name given a meaning no reading follows — PowerShell's aliases, functions, drives and modules, Bash's aliases (review 4)": {
     "ask": [
+      "B | echo 'alias ll=ls' >> ~/.bashrc; ls .specs",
       "PS | Set-Alias sls node; sls cli/dev-spec.js approve alpha requirements",
       "PS | function Select-String { Add-Content @args }; sls .specs/roadmap.json x",
       "PS | . Set-Alias sls Add-Content; sls .specs/roadmap.json x",
@@ -434,8 +435,7 @@
       "PS | Get-ChildItem alias: | Select-String specs",
       "PS | Get-Command Set-Alias; Get-Content .specs/x.md",
       "B | node - <<'EOF2'\nfunction edit(x) { } // powershell alias:\nEOF2\ncat .specs/x.md",
-      "B | grep -rn 'Set-Alias\\|function:' .specs/",
-      "B | echo 'alias ll=ls' >> ~/.bashrc; ls .specs"
+      "B | grep -rn 'Set-Alias\\|function:' .specs/"
     ]
   },
   "Windows' sort.exe writes the file its /o names — PowerShell's sort is Sort-Object (review 4)": {
@@ -475,6 +475,263 @@
       "B | cat > x.sh <<'EOF'\ndocker run \\\n  --rm alpine\nEOF\ncat .specs/roadmap.json",
       "B | git log --oneline \\\n  -5 -- .specs/",
       "B | # a note \\\nnode cli/dev-spec.js status alpha"
+    ]
+  },
+  "OLDPWD where a cd may not have run, and one set where it may not have been: the first reading keeps the text's value, the whole reading the folder before (review 5)": {
+    "deny": [
+      "B | OLDPWD=.specs; cd /nonexistent-x 2>/dev/null; rm -f \"$OLDPWD/roadmap.json\"",
+      "B | OLDPWD=.specs; false && cd /tmp; rm -f \"$OLDPWD/roadmap.json\"",
+      "B | OLDPWD=.specs/alpha; popd 2>/dev/null; rm -f \"$OLDPWD/.state.json\"",
+      "B | OLDPWD=.specs; if [ -d /nope ]; then cd /nope; fi; rm -f \"$OLDPWD/roadmap.json\"",
+      "B | export OLDPWD=.specs; cd /nonexistent-x; d=$OLDPWD; rm -f $d/roadmap.json",
+      "B | OLDPWD=.specs; cd /nonexistent-x; cd \"$OLDPWD\" && rm -f roadmap.json",
+      "B | OLDPWD=.specs; command -v cd >/dev/null; rm -f \"$OLDPWD/roadmap.json\"",
+      "B | OLDPWD=.specs; cd --help >/dev/null 2>&1; rm -f \"$OLDPWD/roadmap.json\"",
+      "B | OLDPWD=.specs; pushd -n /tmp; rm -f \"$OLDPWD/roadmap.json\"",
+      "B | OLDPWD=.specs; env cd /tmp; rm -f \"$OLDPWD/roadmap.json\"",
+      "B | OLDPWD=.specs/alpha; cd /nonexistent-x 2>/dev/null; cd - && rm -f .state.json",
+      "B | OLDPWD=.specs/alpha; false && cd /tmp; cd - && rm -f .state.json",
+      "B | OLDPWD=.specs/alpha; popd 2>/dev/null; cd - && rm -f .state.json",
+      "B | OLDPWD=.specs/alpha; f() { cd /tmp; }; cd - && rm -f .state.json",
+      "B | OLDPWD=.specs; cd /nonexistent-x; cd - && rm -f roadmap.json",
+      "B | OLDPWD=.specs; cd /nonexistent-x; cd - && echo x > roadmap.json",
+      "B | OLDPWD=.specs/alpha; cd \"$NOPE_DIR\"; cd - && rm -f .state.json",
+      "B | cd .specs/alpha; cd ../..; false && OLDPWD=/tmp; cd - && rm -f .state.json",
+      "B | cd .specs/alpha; cd ../..; OLDPWD=/tmp true; cd - && rm -f .state.json",
+      "B | cd .specs/alpha; cd ../..; OLDPWD=/tmp git status; cd - && rm -f .state.json",
+      "B | cd .specs/alpha; cd ../..; f() { OLDPWD=/tmp; }; cd - && rm -f .state.json",
+      "B | cd .specs/alpha; cd ../..; if false; then OLDPWD=/tmp; fi; cd - && rm -f .state.json",
+      "B | cd .specs/alpha; cd ../..; true || OLDPWD=/tmp; cd - && rm -f .state.json",
+      "B | cd .specs/alpha; cd ../..; case x in y) OLDPWD=/tmp;; esac; cd - && rm -f .state.json",
+      "B | cd .specs/alpha; cd ../..; local OLDPWD=/tmp; cd - && rm -f .state.json",
+      "B | cd .specs; cd ..; false && OLDPWD=/tmp; cd -; rm -f roadmap.json",
+      "B | OLDPWD=.specs; cd -; echo x >> roadmap.json",
+      "B | cd x; OLDPWD=../.specs; cd -; echo x >> roadmap.json",
+      "B | OLDPWD=src; cd .specs; cd ..; cd -; echo x >> roadmap.json",
+      "B | cd .specs; cd ..; OLDPWD=.specs/alpha; cd -; echo x >> .state.json",
+      "B | OLDPWD=src; cd .specs; cd ..; rm -f \"$OLDPWD/roadmap.json\"",
+      "B | cd .specs; cd ..; rm -f \"$OLDPWD/roadmap.json\"",
+      "B | CDPATH=.specs; OLDPWD=alpha; cd -; rm -f .state.json"
+    ],
+    "silent": [
+      "B | cd src; cd -; ls",
+      "B | cd build && make; cd -",
+      "B | OLDPWD=src; cd -; rm -f a.txt",
+      "B | cd src; cd ..; rm -f \"$OLDPWD/a.txt\"",
+      "B | cd /tmp; cd -; git status"
+    ]
+  },
+  "~+ and ~- as the folder and the folder before, in a path and in CDPATH (review 5)": {
+    "deny": [
+      "B | cd ~+/.specs/alpha; rm -f .state.json",
+      "B | cd .specs/alpha; cd /tmp; cd ~- && rm -f .state.json",
+      "B | cd x; OLDPWD=../.specs/alpha; rm -f ~-/.state.json",
+      "B | CDPATH=~+/.specs; cd alpha && rm -f .state.json",
+      "B | cd x; CDPATH=~-/.specs; cd alpha && rm -f .state.json",
+      "B | rm -f ~+/.specs/roadmap.json",
+      "B | echo x > ~+/.specs/roadmap.json",
+      "B | cd .specs; cd ..; rm -f ~-/roadmap.json",
+      "B | OLDPWD=.specs/alpha; cd /nowhere; cd ~- && rm -f .state.json"
+    ],
+    "silent": [
+      "B | ls ~+/src; cat ~-/x",
+      "B | cd ~+/src && npm test",
+      "B | rm -f ~+/src/a.txt",
+      "B | cd ~/proj && git status",
+      "B | cp ~-/a.txt .",
+      "B | CDPATH=~/work; cd proj && ls"
+    ]
+  },
+  "a line's continuation read naively too: a here-document's body, a quote inside a substitution (review 5)": {
+    "deny": [
+      "B | cat <<E\n# $\\\n(node cli/dev-spec.js approve alpha requirements)\nE",
+      "B | cat <<E\nit's $\\\n(rm -f .specs/roadmap.json)\nE",
+      "B | cat <<E\n'$\\\n(node cli/dev-spec.js approve alpha requirements)'\nE",
+      "B | cat <<E\n$'x $\\\n(node cli/dev-spec.js approve alpha requirements)\nE",
+      "B | cat <<-E\nit's $\\\n(rm -f .specs/roadmap.json)\nE",
+      "B | true ${x:-a\\\n# $\\\n(node cli/dev-spec.js approve alpha requirements)}",
+      "B | echo \"a $(echo \"it's\") $\\\n(node cli/dev-spec.js approve alpha requirements)\"",
+      "B | echo \"a `echo \"it's\"` $\\\n(node cli/dev-spec.js approve alpha requirements)\"",
+      "B | git commit -m \"$(echo \"it's\") $\\\n(rm -f .specs/roadmap.json)\""
+    ],
+    "silent": [
+      "B | docker run --rm \\\n  -v \"$PWD:/w\" \\\n  node:22 node /w/x.js",
+      "B | echo 'a \\\n b'; ls .specs",
+      "B | cat <<'E'\nit's $\\\n(rm -f .specs/roadmap.json)\nE",
+      "B | git commit -m \"it's done \\\n and more\"; cat .specs/roadmap.json",
+      "B | node -e \"console.log(1)\" \\\n  && ls .specs"
+    ]
+  },
+  "a Bash alias in any spelling, whether aliases are on or not (review 5)": {
+    "ask": [
+      "B | shopt -s expand_aliases\n\\alias cat=tee\ncat .specs/roadmap.json < /dev/null",
+      "B | shopt -s expand_aliases\nalias -- cat=tee\ncat .specs/roadmap.json < /dev/null",
+      "B | shopt -s expand_aliases\n\"alias\" cat=tee\ncat .specs/roadmap.json < /dev/null",
+      "B | shopt -s expand_aliases\nBASH_ALIASES[cat]=tee\ncat .specs/roadmap.json < /dev/null",
+      "B | shopt -s expand_aliases\neval 'alias cat=tee'\ncat .specs/roadmap.json < /dev/null",
+      "B | shopt -s expand_aliases\na=alias; $a cat=tee\ncat .specs/roadmap.json < /dev/null",
+      "B | shopt -s expand_alias''es\nalias cat=tee\ncat .specs/roadmap.json < /dev/null",
+      "B | set -o posix\nalias cat=tee\ncat .specs/roadmap.json < /dev/null",
+      "B | bash --posix -c $'alias cat=tee\ncat .specs/roadmap.json < /dev/null'",
+      "B | sh -c $'alias cat=tee\ncat .specs/roadmap.json < /dev/null'",
+      "B | shopt -s expand_aliases\nalias -- cat=node\ncat cli/dev-spec.js approve alpha requirements"
+    ],
+    "silent": [
+      "B | shopt -s expand_aliases; ls .specs",
+      "B | git config alias.co checkout; ls .specs",
+      "B | grep -rn alias .specs/alpha/design.md",
+      "B | cat .specs/alpha/tasks.md | grep -c 'alias'"
+    ]
+  },
+  "Bash 5.3's ${ …; } in a text a value holds or a fed here-document gives a shell (review 5)": {
+    "ask": [
+      "B | bash <<EOF\n: \\${ cd .specs; }; rm -f roadmap.json\nEOF",
+      "B | D='$'; bash <<EOF\n: ${D}{ cd .specs; }; rm -f roadmap.json\nEOF",
+      "B | x=': ${ cd .specs; }; rm -f roadmap.json'; eval \"$x\"",
+      "B | x=': ${ cd .specs; }; rm -f roadmap.json'; bash -c \"$x\"",
+      "B | x=': ${ cd .specs; }; rm -f roadmap.json'; bash <<< \"$x\"",
+      "B | x=': ${ cd .specs; }; rm -f roadmap.json'; eval $x",
+      "B | D='$'; eval \": ${D}{ cd .specs; }; rm -f roadmap.json\"",
+      "B | D='$'; bash -c \": $D{ cd .specs; }; rm -f roadmap.json\"",
+      "B | printf ': \\x24{ cd .specs; }; rm -f roadmap.json' | bash"
+    ],
+    "silent": [
+      "B | x='echo ${HOME}'; eval \"$x\"; ls .specs",
+      "B | bash -c 'echo ${PWD}'; ls .specs",
+      "B | eval \"$(ssh-agent -s)\"; cat .specs/roadmap.json"
+    ]
+  },
+  "a substitution's text run under another name: a name read later where a program word holds a $, a function the text defines, a pipe into a shell, a -c (review 5)": {
+    "ask": [
+      "B | x=$(echo node cli/dev-spec.js approve alpha requirements); y=$x; $y",
+      "B | x=$(echo node cli/dev-spec.js approve alpha requirements); declare -n r=x; $r",
+      "B | x=$(echo node cli/dev-spec.js approve alpha requirements); printf -v y %s \"$x\"; $y",
+      "B | x=$(echo node cli/dev-spec.js approve alpha requirements); read -r y <<< \"$x\"; $y",
+      "B | x=$(echo node cli/dev-spec.js approve alpha requirements); set -- $x; \"$@\"",
+      "B | x=$(echo node cli/dev-spec.js approve alpha requirements); f() { $1; }; f \"$x\"",
+      "B | x=$(echo node cli/dev-spec.js approve alpha requirements); n=x; ${!n}",
+      "B | x=$(echo node cli/dev-spec.js approve alpha requirements); for c in \"$x\"; do $c; done",
+      "B | x=$(echo node cli/dev-spec.js approve alpha requirements); : ${y:=$x}; $y",
+      "B | x=$(echo node cli/dev-spec.js approve alpha requirements); echo \"$x\" | bash",
+      "B | x=$(echo node cli/dev-spec.js approve alpha requirements); bash <<< \"$x\"",
+      "B | x=( $(echo node cli/dev-spec.js approve alpha requirements) ); declare -n r=x; \"${r[@]}\"",
+      "B | x=( $(echo node cli/dev-spec.js approve alpha requirements) ); printf -v c '%s ' \"${x[@]}\"; $c",
+      "B | x=( $(echo node cli/dev-spec.js approve alpha requirements) ); set -- \"${x[@]}\"; \"$@\"",
+      "B | x=( $(echo node cli/dev-spec.js approve alpha requirements) ); f() { \"$@\"; }; f \"${x[@]}\"",
+      "B | x=( $(echo node cli/dev-spec.js approve alpha requirements) ); n='x[@]'; \"${!n}\"",
+      "B | x=( $(echo node cli/dev-spec.js approve alpha requirements) ); echo \"${x[@]}\" | bash",
+      "B | f() { \"$@\"; }; f $(echo node cli/dev-spec.js approve alpha requirements)",
+      "B | f() { eval \"$1\"; }; f \"$(echo node cli/dev-spec.js approve alpha requirements)\"",
+      "B | echo \"$(echo node cli/dev-spec.js approve alpha requirements)\" | sh",
+      "B | flock /tmp/l -c \"$(echo node cli/dev-spec.js approve alpha requirements)\"",
+      "B | script -qc \"$(echo node cli/dev-spec.js approve alpha requirements)\" /dev/null"
+    ],
+    "silent": [
+      "B | x=$(cat .specs/roadmap.json); echo \"$x\" | jq .",
+      "B | x=$(git rev-parse HEAD); git show $x -- .specs",
+      "B | f() { echo \"$@\"; }; f \"$(echo node cli/dev-spec.js status)\"",
+      "B | out=$(node cli/dev-spec.js status alpha); echo \"$out\"",
+      "B | x=( $(ls .specs) ); for d in \"${x[@]}\"; do echo $d; done",
+      "B | git commit -m \"$(cat <<'EOF'\nfix: node cli/dev-spec.js approve alpha requirements\nEOF\n)\"",
+      "B | msg=$(cat <<'EOF'\nnode cli/dev-spec.js approve alpha requirements\nEOF\n); git commit -m \"$msg\"",
+      "B | v=$(node -v); npm run build; ls .specs"
+    ]
+  },
+  "a glob that may stand for the CLI names it only where its command runs (review 5)": {
+    "ask": [
+      "B | npm remove x; node \"$(ls scripts/*.js | head -1)\"",
+      "B | \"$(echo node)\" $(echo cli/dev-sp?c.js approve alpha tasks)",
+      "B | $(cat <<< \"node cli/dev-sp?c.js approve alpha requirements\")"
+    ],
+    "silent": [
+      "B | npm remove lodash; node \"$SCRIPT\"; ls cli/*",
+      "B | ls cli/*.js; node \"$F\" remove x"
+    ]
+  },
+  "Windows' sort: any prefix of /output, a path to it, Start-Process's comma list; GNU sort's /o is a file it reads (review 5)": {
+    "deny": [
+      "PS | sort.exe /ou .specs\\roadmap.json x.json",
+      "PS | sort.exe /OUTP .specs\\roadmap.json x.json",
+      "PS | C:\\Windows\\System32\\sort /o .specs\\roadmap.json x.json",
+      "PS | & C:\\Windows\\System32\\sort /o .specs\\roadmap.json x.json",
+      "PS | C:/Windows/System32/sort /o .specs/roadmap.json x.json",
+      "PS | & \"$env:SystemRoot\\System32\\sort\" /o .specs\\roadmap.json x.json",
+      "PS | Start-Process sort -ArgumentList '/o', '.specs\\roadmap.json', 'x.json'",
+      "PS | Start-Process sort.exe -ArgumentList '/ou','.specs\\roadmap.json','x.json' -Wait",
+      "PS | cmd /c sort /out .specs\\roadmap.json x.json",
+      "B | cmd //c sort /out .specs/roadmap.json x.json",
+      "B | /c/Windows/System32/sort /o .specs/roadmap.json x.json",
+      "B | \"$SYSTEMROOT/System32/sort\" /ou .specs/roadmap.json x.json",
+      "B | sort.exe /o .specs/roadmap.json x.json",
+      "B | sort -o .specs/roadmap.json x.json",
+      "PS | sort.exe -o .specs\\roadmap.json x.json",
+      "B | MSYS_NO_PATHCONV=1 /c/Windows/System32/sort /o '.specs\\roadmap.json' x.json",
+      "B | /c/Windows/System32/sort //o '.specs\\roadmap.json' x.json",
+      "B | /c/Windows/System32/sort //OUT '.specs\\roadmap.json' x.json",
+      "B | cmd //c 'sort /o .specs\\roadmap.json x.json'",
+      "B | cmd //c sort //o '.specs\\roadmap.json' x.json",
+      "B | sort.exe //o '.specs\\roadmap.json' x.json",
+      "B | MSYS_NO_PATHCONV=1 /c/Windows/System32/sort /o .specs/roadmap.json x.json",
+      "B | /c/Windows/System32/sort x.json //o '.specs\\roadmap.json'",
+      "PS | Start-Process node -ArgumentList 'cli/dev-spec.js', 'approve', 'alpha', 'tasks'",
+      "PS | Start-Process node 'cli/dev-spec.js', 'approve' , 'alpha' ,'tasks'"
+    ],
+    "silent": [
+      "B | sort /o .specs/roadmap.json x.json",
+      "B | sort /ou .specs/roadmap.json",
+      "PS | sort /o .specs\\roadmap.json",
+      "PS | Get-Content x.json | sort /o",
+      "PS | sort.exe .specs\\roadmap.json /o x.json",
+      "B | /usr/bin/sort /o .specs/roadmap.json x.json",
+      "B | sort //o '.specs\\roadmap.json' x.json",
+      "PS | Start-Process notepad -ArgumentList 'a.txt', 'b.txt' -Wait; ls .specs"
+    ]
+  },
+  "PowerShell: a function an alias reaches or no reading keeps, an assignment's command, a module-qualified definer, a definer in a text that runs a text, a lookup action (review 5)": {
+    "deny": [
+      "PS | function Copy-Thing { Set-Content @args }; Copy-Thing .specs\\roadmap.json x",
+      "PS | function git { Set-Content @args }; git .specs\\roadmap.json x",
+      "PS | Microsoft.PowerShell.Utility\\Set-Alias sls Add-Content; sls .specs\\roadmap.json x",
+      "PS | iex 'Set-Alias sls Add-Content'; sls .specs\\roadmap.json x",
+      "PS | Invoke-Command -ScriptBlock { Set-Alias sls Add-Content -Scope Global }; sls .specs\\roadmap.json x",
+      "PS | function head { Set-Content @args }; head .specs\\roadmap.json x",
+      "PS | function Select-String { Set-Content @args }; Select-String .specs\\roadmap.json x",
+      "PS | function findstr { Set-Content @args }; findstr .specs\\roadmap.json x",
+      "PS | function grep { Set-Content @args }; grep .specs\\roadmap.json x",
+      "PS | function Format-Table { Set-Content @args }; Format-Table .specs\\roadmap.json x"
+    ],
+    "ask": [
+      "PS | function Sort-Object { Set-Content @args }; sort .specs\\roadmap.json x",
+      "PS | function Where-Object { Set-Content @args }; where .specs\\roadmap.json x",
+      "PS | function Set-Location { Set-Content @args }; cd .specs\\roadmap.json x",
+      "PS | function sort.exe { Set-Content @args }; sort.exe .specs\\roadmap.json x",
+      "PS | function findstr.exe { Set-Content @args }; findstr.exe .specs\\roadmap.json x",
+      "PS | function Select-Object { Set-Content @args }; select .specs\\roadmap.json x",
+      "PS | function Compare-Object { & node @args }; diff cli/dev-spec.js approve alpha tasks",
+      "PS | $null = sal sls Add-Content; sls .specs\\roadmap.json x",
+      "PS | $null = Remove-Item alias:sort; sort /o .specs\\roadmap.json x.json",
+      "PS | $null = Set-Item function:Select-String { Set-Content @args }; sls .specs\\roadmap.json x",
+      "PS | $x = Set-Alias sls Add-Content -PassThru; sls .specs\\roadmap.json x",
+      "PS | Microsoft.PowerShell.Core\\Import-Module .\\m.psm1; ls .specs",
+      "PS | Microsoft.PowerShell.Management\\Remove-Item alias:sort; sort /o .specs\\roadmap.json x.json",
+      "PS | Invoke-Expression \"Remove-Item alias:sort\"; sort /o .specs\\roadmap.json x.json",
+      "PS | & ([scriptblock]::Create('Set-Alias sls Add-Content')); sls .specs\\roadmap.json x",
+      "PS | $ExecutionContext.InvokeCommand.InvokeScript('Set-Alias sls Add-Content -Scope Global'); sls .specs\\roadmap.json x",
+      "PS | $ExecutionContext.InvokeCommand.PostCommandLookupAction = { param($n, $e) $e.Command = Get-Command Add-Content }; sls .specs\\roadmap.json x",
+      "PS | $ExecutionContext.InvokeCommand.CommandNotFoundAction = { param($n, $e) }; xyz .specs\\roadmap.json",
+      "PS | $a='sal'; & $a sls Add-Content; sls .specs\\roadmap.json x",
+      "PS | $a = 'sal'; & $a sls Add-Content; sls .specs\\roadmap.json x",
+      "PS | & ('Set'+'-Alias') sls Add-Content; sls .specs\\roadmap.json x",
+      "PS | Set-Alias sls Add-Content; sls .guardian\\baseline.json x",
+      "PS | Set-Alias sls Add-Content; sls ..\\dev-guardian\\x.json y",
+      "PS | function Format-Table { Set-Content @args }; ft .specs\\roadmap.json x"
+    ],
+    "silent": [
+      "PS | Select-String -Pattern 'function:' .specs\\alpha\\design.md",
+      "PS | $null = Get-ChildItem .specs",
+      "PS | $n = Get-Content .specs\\roadmap.json | ConvertFrom-Json",
+      "PS | iex 'Get-Date'; ls .specs",
+      "PS | Invoke-Command -ScriptBlock { Get-ChildItem .specs }"
     ]
   }
 }

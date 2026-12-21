@@ -106,6 +106,11 @@ function rereads(seg, i, segs) {
   const p = approvalProgram(seg[i] || ""), later = (seg.subst || []).some((j) => j > i), fed = (seg.herestrings || []).length || (seg.docs || []).length;
   if (p === "eval") return later;
   if (RE_SHELL_PROGRAMS.test(p) && later && seg.slice(i + 1).some((w) => /^-[A-Za-z]*c[A-Za-z]*$/.test(w))) return true;
+  // (review 5) a function the text defines, given it (`f() { "$@"; }; f $(…)`); any program's `-c` / `--command` right before it (flock, script, su);
+  // and a shell a `|` feeds that reads its standard input (`echo "$(…)" | sh`)
+  if (later && (textFns(segs).has(p) || seg.some((w, j) => j > i && /^(?:-[A-Za-z]*c|--command)$/.test(w) && (seg.subst || []).includes(j + 1)))) return true;
+  const to = later && segs.find((x) => x.pipeFrom === seg), k2 = to ? to.findIndex((w) => !RE_BASH_GROUP_WORD.test(w) && !/^[A-Za-z_]\w*\+?=/.test(w) && !APPROVAL_WRAPPERS.has(approvalProgram(w))) : -1;
+  if (k2 >= 0 && (RE_SHELL_PROGRAMS.test(approvalProgram(to[k2])) || /^(?:eval|source|\.)$/.test(approvalProgram(to[k2]))) && to.slice(k2 + 1).every((w) => /^-[A-Za-z]+$/.test(w) && !/c/.test(w))) return true;
   return (RE_SHELL_PROGRAMS.test(p) || p === "." || p === "source") && !!((seg.procs || []).length || (fed && within(seg, segs).length));
 }
 // The names a simple command runs: its program's word (`$x approve …`), or any word of eval, source or a shell (`eval "$x"`, `bash -c "$x"`)
@@ -115,12 +120,36 @@ function runNames(s) {
 }
 // … each name → the last simple command it runs in, one pass per reading (kept on the lexer's list)
 function lastRuns(segs) { if (!segs.runs) { const m = new Map(); for (const s of segs) for (const n of runNames(s)) m.set(n, s.idx); segs.runs = m; } return segs.runs; }
+// (review 5) a name's value run under ANOTHER name — `y=$x; $y`, `declare -n r=x; $r`, `printf -v y %s "$x"`, `set -- $x; "$@"`, `${!n}`, a function's
+// `$1` —: no list of those ways, but a property — the name read at all after it (`$x`, `${x…}`, `${!x}`, a word `x` or `…=x`) and, after it too, a
+// simple command whose program's word holds a `$` (or eval, source, `.`, a shell, a function the text defines): its value may run there
+function textFns(segs) { if (!segs.fns) segs.fns = new Set(segs.filter((s) => (s.openParen && s.length === 1) || s[0] === "function").map((s) => String(s[s[0] === "function" ? 1 : 0] || "")).filter(Boolean)); return segs.fns; }
+function lastDyn(segs) {
+  if (segs.dyn === undefined) {
+    let at = -1;
+    for (const s of segs) {
+      const k = s.findIndex((w) => !RE_BASH_GROUP_WORD.test(w) && !/^[A-Za-z_]\w*\+?=/.test(w) && !APPROVAL_WRAPPERS.has(approvalProgram(w))), w = k >= 0 ? String(s[k]) : "", p = k >= 0 ? approvalProgram(w) : "";
+      if (k >= 0 && (/[$`]/.test(w) || /^(?:eval|source|\.)$/.test(p) || RE_SHELL_PROGRAMS.test(p) || textFns(segs).has(p))) at = s.idx;
+    }
+    segs.dyn = at;
+  }
+  return segs.dyn;
+}
+function lastRefs(segs) {
+  if (!segs.refs) {
+    const m = new Map();
+    for (const s of segs) for (const w of [...s, ...(s.herestrings || []), ...(s.docs || []).map((d) => String(d.body || ""))]) for (const r of String(w).matchAll(/\$\{?!?([A-Za-z_]\w*)|(?:^|=)([A-Za-z_]\w*)(?:\[[^\]]*\])?$/g)) m.set(r[1] || r[2], s.idx);
+    segs.refs = m;
+  }
+  return segs.refs;
+}
+const runsLater = (name, idx, segs) => lastRuns(segs).get(name) > idx || (lastRefs(segs).get(name) > idx && lastDyn(segs) > idx);
 function saysItself(seg, _at, segs, forState) {
   const subst = seg.subst || [];
   if (!subst.length && !(seg.herestrings || []).length && !(seg.docs || []).length && !(seg.procs || []).length) return false;
   // (review 4) an element of a list `x=( $(…) )` is a word of x's value — a command's only where x runs after it (`"${x[@]}"`, `eval "${x[*]}"`)
   const list = seg.groupOf && /^([A-Za-z_]\w*)\+?=$/.exec(String(seg.groupOf[seg.groupOf.length - 1]));
-  if (list && !(segs && lastRuns(segs).get(list[1]) > seg.idx)) return false;
+  if (list && !(segs && runsLater(list[1], seg.idx, segs))) return false;
   let wrapped = false, option = false, runner = false;
   const i = seg.findIndex((w, j) => {
     if (subst.includes(j)) return true;
@@ -139,8 +168,8 @@ function saysItself(seg, _at, segs, forState) {
 // (review 4: and those a name holds that a substitution gave, where the name runs after it — the program's word, `x=$(echo node cli …); $x approve …`, or
 // any word of eval, source or a shell, `eval "$x"`; one pass over the words, the last command each runs in)
 function spokenIn(segs) {
-  const out = new Set(segs.filter(saysItself).flatMap((s) => within(s, segs))), used = lastRuns(segs);
-  for (const s of segs) for (const j of s.subst || []) { const m = /^([A-Za-z_]\w*)\+?=/.exec(String(s[j])); if (m && used.get(m[1]) > s.idx) for (const x of within(s, segs)) out.add(x); }
+  const out = new Set(segs.filter(saysItself).flatMap((s) => within(s, segs)));
+  for (const s of segs) for (const j of s.subst || []) { const m = /^([A-Za-z_]\w*)\+?=/.exec(String(s[j])); if (m && runsLater(m[1], s.idx, segs)) for (const x of within(s, segs)) out.add(x); }
   return out;
 }
 

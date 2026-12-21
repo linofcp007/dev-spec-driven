@@ -113,7 +113,8 @@ const homeOf = (ctx) => (ctx.afar ? SHELL_VAR : os.homedir());
 const RE_PWD_PATH = /\$\{?PWD\}?\.(?:Provider)?Path\b/gi, RE_TRIM_REF = /\$\{([A-Za-z_]\w*)%{1,2}\/\}/g, RE_ELSE_REF = /\$\{([A-Za-z_]\w*):?[-=]([^{}]+)\}/g;
 const isHere = (k) => /^(?:pwd|oldpwd|home|userprofile)$/.test(k);
 function wholeHere(w, ctx) {
-  const s = byMore(ctx) && String(w).includes("${") ? opRefs(String(w), ctx) : String(w), has = (k) => own(ctx.vars, k) || (ctx.unseen && ctx.unseen.has(k)); // (1.57: `${f%/*}`)
+  const w0 = String(w).replace(/^~([+-])(?=$|[\\/])/, (m, c) => (c === "+" ? "$PWD" : "$OLDPWD")); // (review 5: Bash's ~+ / ~- — shellVarText)
+  const s = byMore(ctx) && w0.includes("${") ? opRefs(w0, ctx) : w0, has = (k) => own(ctx.vars, k) || (ctx.unseen && ctx.unseen.has(k)); // (1.57: `${f%/*}`)
   if (!/[$%]/.test(s)) return s;
   // (`${d%/}`: the same folder; `${X:-dist}`: what it is where the command sets no X)
   return s.replace(RE_PWD_PATH, () => "$PWD").replace(RE_TRIM_REF, (m, n) => "${" + n + "}").replace(RE_ELSE_REF, (m, n, d) => (has(n.toLowerCase()) || isHere(n.toLowerCase()) ? "${" + n + "}" : d)).replace(RE_SHELL_VAR_REF, (m, a, b, c) => {
@@ -423,9 +424,9 @@ function cdsTo(words, k, mode, ctx) {
 }
 // Where a cd goes (shellTrackCd's, for this reading): home, the folder before (`cd -`), pushd's folders; a folder no text gives: lost, until
 // an absolute one. What source and eval run is read (or runs a script of its own): the folder stays
-// (1.58, review 3's verdict) where a Bash `cd` goes by what the text gave the shell: `cd -` to its OLDPWD — the value the text gave it after the last cd
-// (each cd sets OLDPWD again: forgetOldpwd), else the folder before in the whole reading and none in the other (a folder it does not know: git's reading
-// refuses, what OLDPWD carries is asked about) —, and Bash 5.3 looks a name OLDPWD holds up in CDPATH as well —; a name with no `/`, `.`, `..` or `~` in front is looked for in its CDPATH's folders first (CDPATH's
+// (1.58, review 3's verdict) where a Bash `cd` goes by what the text gave the shell: `cd -` to its OLDPWD — in the first reading the value the text
+// gave it (no cd moves it there), in the whole reading the folder before (each cd moves it: oldpwdMoved, review 5), else none (a folder it does
+// not know: git's reading refuses, what OLDPWD carries is asked about) —, and Bash 5.3 looks a name OLDPWD holds up in CDPATH as well —; a name with no `/`, `.`, `..` or `~` in front is looked for in its CDPATH's folders first (CDPATH's
 // value as the shell gives it: a name's value put in, `~` a root), and where none has it, here
 // (`CDPATH=.specs; cd alpha` is .specs/alpha; `CDPATH=/tmp; cd alpha`, with no /tmp/alpha, is ./alpha — the disk says which when it runs): read in one
 // of those that is the state's — `.specs` / `.guardian` first from the project's root, from where the command stands (a path from a root: anywhere) —,
@@ -435,23 +436,27 @@ const RE_STATE_DIR = /[\\/]\.(?:specs|guardian)(?:[\\/]|$)/i, RE_ROOT_STATE = /^
 // (a relative folder's text from the project's root, `.` and `..` gone through; "../": above it)
 function rootText(p) { const out = []; for (const s of p.split(/[\\/]+/)) { if (!s || s === ".") continue; if (s !== "..") out.push(s); else if (out.length) out.pop(); else return "../"; } return out.join("/"); }
 function cdLooked(dir, words, k, ctx, hereFirst) {
-  if (dir === "-") { if (!own(ctx.vars, "oldpwd")) return dir; dir = shellVarText("$OLDPWD", ctx.vars, ctx); }
+  if (dir === "-") { if (hereFirst || !own(ctx.vars, "oldpwd")) return dir; dir = shellVarText("$OLDPWD", ctx.vars, ctx); }
   if (!dir || /^(?:[\\/~]|\.\.?(?:[\\/]|$)|[A-Za-z]:)/.test(dir)) return dir;
   let cdpath = own(ctx.vars, "cdpath") ? shellVarText("$CDPATH", ctx.vars, ctx) : null;
   for (let j = 0; j < k; j++) { const a = /^CDPATH=([\s\S]*)$/.exec(String(words[j])); if (a) cdpath = shellVarText(a[1], ctx.vars, ctx); }
   if (cdpath === null) return dir;
-  const here = ctx.cwd ? String(ctx.cwd).replace(/[\\/]+$/, "") + "/" : "", at = String(cdpath).split(":").map((e) => (/^(?:\.[\\/]*)?$/.test(e) ? dir : e.replace(/^~(?=$|[\\/])/, "/~").replace(/[\\/]+$/, "") + "/" + dir));
+  const here = ctx.cwd ? String(ctx.cwd).replace(/[\\/]+$/, "") + "/" : "", at = String(cdpath).split(":").map((e) => (/^(?:\.[\\/]*)?$/.test(e) ? dir : e.includes(SHELL_VAR) ? "/~" + e.split(SHELL_VAR).join("").replace(/[\\/]+$/, "") + "/" + dir : e.replace(/^~[^\\/]*(?=$|[\\/])/, "/$&").replace(/[\\/]+$/, "") + "/" + dir));
   const ours = (c) => { const f = RE_FROM_ROOT.test(c) ? c : here + c; return RE_FROM_ROOT.test(f) ? RE_STATE_DIR.test(f) : RE_ROOT_STATE.test(rootText(f)); };
   const state = at.filter(ours);
   return (hereFirst ? (ours(dir) ? dir : state[state.length - 1]) : state[0]) || dir;
 }
-// (review 4) a Bash cd, pushd or popd sets OLDPWD to the folder it left: a value the text gave it before is gone (`cd x; OLDPWD=../.specs; cd -` goes
-// to .specs; `OLDPWD=src; cd .specs; cd ..; cd -` back to .specs)
-function forgetOldpwd(ctx, mode) { if (mode !== "bash") return; if (ctx.vars) delete ctx.vars.oldpwd; if (ctx.unseen) ctx.unseen.delete("oldpwd"); }
+// (review 5) a Bash cd, pushd or popd that MOVES sets OLDPWD to the folder it left — one that fails, never runs or sits in a function does not:
+// two readings, each a world of its own, their union judging both. The first: no cd moves OLDPWD (the text's value stays: `OLDPWD=.specs;
+// cd /nowhere; cd -` is .specs). This one, the whole: each cd moves it — to a folder no text here writes, so OLDPWD is the environment's again (`$OLDPWD`
+// covers: a value marked out of sight covered less) and `cd -` goes to the folder before (`OLDPWD=src; cd .specs; cd ..; cd -` is .specs; `false && OLDPWD=/tmp` after it changes
+// nothing). Review 4's first fix dropped the text's value in both, and went silent where 1.57 refused (`OLDPWD=.specs; cd /nowhere;
+// rm -f "$OLDPWD/roadmap.json"`).
+function oldpwdMoved(ctx, mode) { if (mode !== "bash") return; if (ctx.vars) delete ctx.vars.oldpwd; if (ctx.unseen) ctx.unseen.delete("oldpwd"); }
 function wholeCd(words, k, p, mode, ctx) {
   const was = { cwd: ctx.cwd, lost: ctx.lost, cwds: ctx.cwds }, lose = () => { ctx.cwd = ""; ctx.lost = true; };
   const to = byValues(ctx) && /^(?:cd|chdir|pushd|sl|set-location|push-location)$/.test(p) ? cdsTo(words, k, mode, ctx) : null; // (1.53)
-  if (/^(?:popd|pop-location)$/.test(p)) { const d = ctx.dirs && ctx.dirs.pop(); if (d) Object.assign(ctx, d); ctx.prev = was; forgetOldpwd(ctx, mode); return; }
+  if (/^(?:popd|pop-location)$/.test(p)) { const d = ctx.dirs && ctx.dirs.pop(); if (d) Object.assign(ctx, d); ctx.prev = was; oldpwdMoved(ctx, mode); return; }
   if (!/^(?:cd|chdir|pushd|sl|set-location|push-location)$/.test(p)) return;
   const ti = words.findIndex((w, i) => i > k && !/^-[A-Za-z]|^--$|^\/\/?d$/i.test(w));
   if (ti < 0 && mode !== "bash") return;
@@ -459,7 +464,7 @@ function wholeCd(words, k, p, mode, ctx) {
   ctx.cwds = to;
   const t = ti < 0 ? "~" : words[ti], odd = mode === "ps" && words.slice(k + 1).some((w) => /^-[A-Za-z]/.test(w) && !/^-(?:path|literalpath|lp|passthru)$/i.test(w));
   const dir0 = shellVarText(/^~(?=$|[\\/])/.test(t) ? homeOf(ctx) + t.slice(1) : t, ctx.vars, ctx), dir = mode === "bash" ? cdLooked(dir0, words, k, ctx, true) : dir0;
-  forgetOldpwd(ctx, mode);
+  oldpwdMoved(ctx, mode);
   if (dir === "-" && ctx.prev) Object.assign(ctx, ctx.prev);
   else if (!dir || dir === "-" || dir[0] === "~" || dir.includes(SHELL_VAR) || dir.includes(MARK) || (words.subst || []).includes(ti) || odd) lose();
   else if (gitAbs(fsPosix(dir, ctx.win, ctx.wholes))) { ctx.cwd = dir; ctx.lost = false; }
@@ -1130,6 +1135,6 @@ function shellOpPaths(o, mode, ctx) {
   return out;
 }
 
-module.exports = { cdLooked, forgetOldpwd, textAt, alikeKey, diskFolder, RE_AWAY, RE_SAME_SHELL, removedFolders, wholeAt, hereText, wholeWords, psParts, psGroupText, psWholeText, psListed, holdWhole, noteTested, foldTexts, wholeTexts, wholeCd, noteWhole, nameTakes,
+module.exports = { cdLooked, textAt, alikeKey, diskFolder, RE_AWAY, RE_SAME_SHELL, removedFolders, wholeAt, hereText, wholeWords, psParts, psGroupText, psWholeText, psListed, holdWhole, noteTested, foldTexts, wholeTexts, wholeCd, noteWhole, nameTakes,
   nameKeeps, globRun, listedWhole, itemIn, findRun, regexGlobs, rsyncWhole,
   wholeTakes, readingsOf, wholeProjects, mayTake, shellHoldsSpecs, shellFolderHolds, plainFolder, shellOpPaths, isMember, __link };

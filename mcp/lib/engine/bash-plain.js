@@ -21,8 +21,15 @@ function bashPlain(text) {
   // (review 4) a line's continuation is gone before Bash reads a word — `$\⏎[ 1 << 2 ]`, `(\⏎( 1 << 2 ))` are a sum —: the text without them, outside
   // single quotes, read as well (a reading added: one that splits a quote wrongly is asked about at worst) — WHOLE, not only where Bash's reading of it
   // differs (the oracle's nested texts: `"… $\⏎(cmd)"`, `${x:-$\⏎(cmd)}`, a here-document's `$\⏎(`, `{\⏎ cmd; }` — the lexer took `{` for a word there)
-  if (text.includes("\\\n")) { const joined = joinLines(text); if (joined !== text) return mayDiffer(text).concat(mayDiffer(joined), [[joined]]); }
-  return mayDiffer(text);
+  if (!text.includes("\\\n")) return mayDiffer(text);
+  // (review 5) and once more NAIVELY, every `\` + newline gone but one an escaped backslash makes (joinLines misses what Bash joins where its
+  // model of quotes is wrong: a here-document's body has none — `it's $\⏎(cmd)` —, a `"` inside `$( … )` within "…" is no closing quote, a `#`
+  // right after a joined line is no comment): a reading added, so one a quote or a comment makes wrong is asked about at worst
+  const joined = joinLines(text), naive = text.replace(/(?<!\\)((?:\\\\)*)\\\n/g, "$1"), first = mayDiffer(text);
+  let out = first;
+  if (joined !== text) out = out.concat(mayDiffer(joined), [[joined]]);
+  if (naive !== text && naive !== joined) out = out.concat(mayDiffer(naive), [[naive]]);
+  return out;
 }
 // … that text: each `\` + newline gone — never one in '…', in a comment (`# a \` ends at the line), or behind an escaped backslash (`\\` + newline:
 // a backslash, then a line's end) — a `$'…'` to its quote past `\'`, and in "…" a `${ … }`'s own quotes (`"${x#"'"} …"`: the oracle's) —; a here-document's

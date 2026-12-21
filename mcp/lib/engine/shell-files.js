@@ -54,8 +54,10 @@ const APPROVAL_CHILD_WORK = 256 * 1024, APPROVAL_CHILD_SEG = 64; // (a segment t
 // a path word (the work budget too). unseen (FX2, git's pathspec and root readings): a variable whose value the reading could not
 // read (ctx.unseen — shellTrack) is put in followed by SHELL_VAR — uncertain, it covers.
 const RE_SHELL_VAR_REF = /\$\{(?:env:)?([A-Za-z_]\w*)\}|\$\{[^{}]*\}|\$(?:env:)?([A-Za-z_]\w*)|\$[0-9@*#?$!]|%([A-Za-z_]\w*)%/gi;
+// (review 5) Bash's `~+` and `~-` at a word's head are $PWD and $OLDPWD (`cd ~+/.specs/alpha`, `rm -f ~-/.state.json`): read as those
+const RE_TILDE_DIR = /^~([+-])(?=$|[\\/])/;
 function shellVarText(w, vars, ctx, inPath, unseen) {
-  const s = String(w);
+  const s = String(w).replace(RE_TILDE_DIR, (m, c) => (c === "+" ? "$PWD" : "$OLDPWD"));
   let size = s.length;
   return s.replace(RE_SHELL_VAR_REF, (m, a, b, c) => {
     const k = String(a || b || c || "").toLowerCase();
@@ -1089,10 +1091,15 @@ function shellSegOps(words, raw, mode, nextSeg) {
     if (o.pos.length) ops.push({ op: "write", paths: [pair(o.pos[0])] });
     return ops;
   }
-  // (review 4: Windows' sort.exe writes the file its /o names — PowerShell's sort is Sort-Object, its sort.exe the program)
-  if ((p === "sort" || p === "iconv" || p === "base64") && (mode !== "ps" || /\.exe$/i.test(words[k]))) {
+  // (review 4: Windows' sort.exe writes the file its /o names — PowerShell's sort is Sort-Object, its sort.exe the program — or a path to it,
+  // review 5: `C:\Windows\System32\sort`, which PowerShell runs as the program. Its switch is any prefix of /output, in any case (`/ou`, `/OUT`
+  // — measured on the real sort.exe, which refuses `/o:file` and `-o`); in Bash a bare `sort` is GNU sort, whose `/o` is a file it reads: the
+  // switch there only for a word that names Windows' sort (`sort.exe`, a System32 path) — the GNU `-o` stays read for both, a cautious union —, and
+  // with two slashes too: Git Bash's MSYS hands a program `//o` as `/o` (measured: `/c/Windows/System32/sort //o '.specs\roadmap.json' x.json` writes))
+  if ((p === "sort" || p === "iconv" || p === "base64") && (mode !== "ps" || /\.exe$/i.test(words[k]) || /[\\/]/.test(words[k]))) {
+    const winSort = p === "sort" && (mode !== "bash" || /\.exe$/i.test(words[k]) || /(?:^|[\\/])system32[\\/]sort$/i.test(words[k]));
     for (let i = k + 1; i < words.length; i++) {
-      const m = /^(?:-o|--output)(?:=?([\s\S]+))?$/.exec(words[i]) || (p === "sort" && /^\/o(?:utput)?$/i.test(words[i]) ? [words[i]] : null);
+      const m = /^(?:-o|--output)(?:=?([\s\S]+))?$/.exec(words[i]) || (winSort && /^\/\/?o(?:u(?:t(?:p(?:u(?:t)?)?)?)?)?$/i.test(words[i]) ? [words[i]] : null);
       if (m) { const v = m[1] ? [m[1], m[1]] : i + 1 < words.length ? pair(++i) : null; if (v) ops.push({ op: "write", paths: [v] }); }
     }
     return ops;
