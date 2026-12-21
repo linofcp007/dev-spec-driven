@@ -3,6 +3,44 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.59.0] — 2026-12-21
+
+A small round. In subagent execution, a fix that adds a new mechanism is now the controller's call. The autopilot run's limit is
+written down, and the CLI suite is faster. Update if you use subagent execution. No new tool, command, operation or dependency; the
+MCP tool list is unchanged.
+
+### Changed
+- **A fix narrows; a new mechanism is the controller's call.** In subagent execution the implementer is now told to fix a review
+  finding by narrowing or deleting code. A new helper, cache, option or mechanism is for the controller to decide. Each fix round's
+  ledger line ends with how much the task has grown since BASE, `+A/-D since BASE`, from `git diff --shortstat BASE HEAD`. That
+  figure never stops anything. When a fix report names a new mechanism, the controller accepts it by name in the ledger or sends
+  it back to be narrowed. In this project's own rounds, a fix that added a mechanism is how one fix broke the next round. The idea
+  comes from tstack's sol-loop (MIT).
+- **A speed-up is an experiment first.** The improvement specs reference now says to try each candidate speed-up as a spike, one
+  worktree per candidate, measured before and after with the experiment protocol of dev-guardian's guardian-performance skill. Only
+  a win larger than the runs' spread becomes an improvement spec, with its METRIC line as the baseline. A claim of "N× faster"
+  needs the numbers before and after.
+- **One autopilot run per project at a time.** The READMEs now say it: nothing stops two sessions that run
+  `/executeTask --autopilot run` on the same project from taking the same feature.
+
+### Measured, not built
+- **A plain intake for people who can't code.** Four new behaviour evals, in EN, PT-PT, PT-BR and ES, ask for a feature the way
+  someone who can't code would, such as card payments on the site or an app that keeps working without internet. Each checks four
+  things: the agent starts the spec, writes nothing outside `.specs/`, names the risk the everyday words hide, and asks only
+  questions a non-developer can answer. EN, ES and PT-BR passed both runs. PT-PT passed 0.75: one run did not name the risk of a
+  card being charged twice, and in the other the spec was not started. Every run asked plain questions and wrote no code. The skill
+  already translates, so no separate intake mode was built.
+
+### Tests
+- `node mcp/test.js` 4522 assertions (was 4520), `node cli/test-cli.js` 788.
+- `10-guards-autopilot-run.js`: a notifier's contract, last clause. A run that goes on rewrites the grant as a new file
+  renamed over the old one, so the file has another identity. Writing the grant in place fails the row.
+- `17-docs.js` pins the implementer's "fix by narrowing" line, the ledger's `+A/-D since BASE` and where the controller's rule sits.
+- **The CLI suite runs in about 56 s instead of 95 s.** Its two longest files, `12-lifecycle-branch.js` and `09-evidence-guardian.js`,
+  are split by topic into six files each, with every row and assertion as it was. The 26 `finish --run`s of the first now run
+  in-process, as the second's always did. This was a best-of-2 trial. Another candidate split only the first file and reached
+  87 s. Both were measured against the base after a warm-up, in three rounds in rotating order, with 788 passed on every run.
+
 ## [1.58.0] — 2026-12-21
 
 The approval guard asks fewer questions, and follows `.specs/` through more of what a command does with it. Update if you use the

@@ -564,8 +564,8 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, __dirname }) => {
     }
 
     // ---- 1.59: the contract's last clause — a run that goes on REWRITES the grant ---------------------------------------------------
-    // dev-master-operator's Stop wait reads the grant's lstat alone (ino / mtimeMs / size, never its content) and takes another
-    // identity for "the run goes on" (its CLAUDE.md → the order the Stop's wait relies on). writeGrant's temp twin renamed over the
+    // A notifier's Stop wait may read the grant's lstat alone (ino / mtimeMs / size, never its content) and take another identity
+    // for "the run goes on" (claude-code-integration.md → the end notice and its order). writeGrant's temp twin renamed over the
     // grant is what makes that hold: a new file (another ino), written whole — an in-place write would keep the ino and could be read half.
     {
       const p = proj();
@@ -576,7 +576,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, __dirname }) => {
       [1, 2, 3, 4].forEach((n) => tick(p, "alpha", n));
       const out = stop(p, stopPl(p, g.sid, g.pid, MSG_WORK));
       const after = id();
-      all("1.59 autopilot (the operator's contract, last clause): a run that goes on rewrites the grant — still there, with another lstat identity (ino / mtimeMs / size), a new file renamed over it (another ino), never one written in place (got " + js({ before, after, pushed: !!ctxOf(out) }) + ")", {
+      all("1.59 autopilot (a notifier's contract, last clause): a run that goes on rewrites the grant — still there, with another lstat identity (ino / mtimeMs / size), a new file renamed over it (another ino), never one written in place (got " + js({ before, after, pushed: !!ctxOf(out) }) + ")", {
         "granted": () => !!before,
         "the run went on": () => !!ctxOf(out) && !noticeIn(g.sid),
         "the grant is still there": () => !!after,
