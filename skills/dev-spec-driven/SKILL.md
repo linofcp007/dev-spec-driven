@@ -129,8 +129,8 @@ dev-guardian read it) and `_Verify: <command>_` (no pipe); `_Expect: fail_` on a
 ## Phase 6 — Execute
 
 **Asked to work alone up to a story or feature** ("until the login works"): don't start; they type the
-autopilot's line (`references/subagent-execution.md` → The autopilot). Re-read the spec chain first. **Search before
-you write:** the design's Reuse & Integration, the brief, the codebase by concept and synonyms — reuse, else extend, else create; a refactor outside the task goes to the backlog
+autopilot's line (`references/subagent-execution.md` → The autopilot). Re-read the spec chain first.
+**Search before you write:** the design's Reuse & Integration, the brief, the codebase by concept and synonyms — reuse, else extend, else create; a refactor outside the task goes to the backlog
 (`references/code-reuse-and-quality.md`). Tasks in order (`spec_next_task`), each with its loop:
 
 - **core task (no +tdd):** implement per design → the existing tests and the `_Verify:_` → `spec_complete_task {evidence}`.
