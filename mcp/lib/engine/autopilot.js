@@ -141,12 +141,13 @@ const storyNumber = (w) => {
 const storyId = (n) => "US-" + n;
 // The stories a heading names: each US-n or USn after no letter or digit and before no digit (US-1 never names US-12, nor PLUS-1) → [n…].
 const headingStories = (text) => (typeof text === "string" ? [...text.matchAll(/(?:^|[^A-Za-z0-9])US-?(\d{1,6})(?![0-9])/gi)].map((m) => Number(m[1])).filter((n) => n >= 1) : []);
-// The ONE reading of "a task of US-n", read once per file (`run plan` asks it of every story): a block is story n's when it is tagged
-// [USn] (tasks.js `story`) or sits under a heading naming it → { of: each block's stories, order: every story in the order of its first
-// task in the file, first / last: story → the index of its first / last block, lastOfNumber: a task number → the index of its last
-// block (a number written twice — doctor's duplicate-tasks, a warning — is told apart by it) }.
+// The ONE reading of "a task of US-n", read once per file (`run plan` asks it of every story): a block tagged [USn] (tasks.js `story`)
+// is story n's alone — its tag decides, whatever its heading names (review 3's fuzz: a [US3] task under "Story US-1" was both, so
+// US-1's stop took it unrefused); an untagged or [shared] block is the stories its heading names → { of: each block's stories, order:
+// every story in the order of its first task in the file, first / last: story → the index of its first / last block, lastOfNumber: a
+// task number → the index of its last block (a number written twice — doctor's duplicate-tasks, a warning — is told apart by it) }.
 function storyIndex(blocks) {
-  const of = blocks.map((b) => uniq([storyNumber(b.story), ...headingStories(b.phase)].filter(Boolean)));
+  const of = blocks.map((b) => { const t = storyNumber(b.story); return t ? [t] : uniq(headingStories(b.phase)); });
   const order = [], first = new Map(), last = new Map(), lastOfNumber = new Map();
   of.forEach((ns, i) => { for (const n of ns) { if (!first.has(n)) { first.set(n, i); order.push(n); } last.set(n, i); } });
   blocks.forEach((b, i) => lastOfNumber.set(b.number, i));

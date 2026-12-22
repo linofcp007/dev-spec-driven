@@ -268,8 +268,11 @@ exports.run = async ({ all, S, tmp, hookIn, __dirname }) => {
         "## Phase: Polish", "", ...task(5, "US1", "US-1 docs"), "**Checkpoint:** polish.", ""].join("\n");
       const DUP = (name) => ["# Tasks: " + name, "", "## Story US-1 (P1)", "", ...task(1, "US1", "Charge"), ...task(2, "US1", "Decline", "US-1.AC-2"), "**Checkpoint:** one.", "",
         "## Story US-2 (P2)", "", ...task(3, "US2", "Receipt"), ...task(2, "US2", "Email it"), "**Checkpoint:** two.", ""].join("\n");
+      // a [US3] task under US-1's heading is US-3's alone — its tag decides (review 3's fuzz): before US-1's last task, it refuses US-1
+      const TAGHEAD = (name) => ["# Tasks: " + name, "", "## Story US-1 (P1)", "", ...task(1, "US1", "Charge"), ...task(2, "US3", "Refund hook", "US-1.AC-2"), ...task(3, "US1", "Decline"),
+        "**Checkpoint:** one.", "", "## Story US-3 (P3)", "", ...task(4, "US3", "Refund"), "**Checkpoint:** three.", ""].join("\n");
       const pm = proj();
-      feat(pm, "mid", MID); feat(pm, "both", BOTH); feat(pm, "verify", TWO); feat(pm, "tie", TIE); feat(pm, "dup", DUP);
+      feat(pm, "mid", MID); feat(pm, "both", BOTH); feat(pm, "verify", TWO); feat(pm, "tie", TIE); feat(pm, "dup", DUP); feat(pm, "taghead", TAGHEAD);
       const midPlan = call("runPlan", pm, {});
       const gm = granted(pm, "/executeTask mid --autopilot until US-1"), mid0 = grantIn(gm.sid);
       [1, 2].forEach((n) => tick(pm, "mid", n)); const midEnd = stop(pm, stopPl(pm, gm.sid, gm.pid, MSG_WORK));
@@ -277,6 +280,7 @@ exports.run = async ({ all, S, tmp, hookIn, __dirname }) => {
       const atLast = grantIn(granted(pm2, "/executeTask mid --autopilot until US-1").sid);
       const gb = granted(pm, "/executeTask both --autopilot until US-1");
       const gt = granted(pm, "/executeTask tie --autopilot until US-1"), gd = granted(pm, "/executeTask dup --autopilot until US-1");
+      const gh = granted(pm, "/executeTask taghead --autopilot until US-1");
       const tdPlan = call("runPlan", pm, {});
       [1, 2].forEach((n) => tick(pm, "verify", n));
       const sf = path.join(pm, ".specs", "verify", ".state.json"), st = JSON.parse(fs.readFileSync(sf, "utf8"));
@@ -294,6 +298,7 @@ exports.run = async ({ all, S, tmp, hookIn, __dirname }) => {
         "two stories in one heading at the stop: US-1's own": () => !!grantIn(gb.sid) && js(grantIn(gb.sid).tasks) === "[1,2]",
         "a story sharing US-1's first heading: refused": () => js(gt.out) === js(refused(R.untilMixed("tie", "US-1", "US-2"))) && grantIn(gt.sid) === null,
         "a number written again after the stop: refused": () => js(gd.out) === js(refused(R.untilDuplicate("dup", "US-1", "#2"))) && grantIn(gd.sid) === null,
+        "a tag under another story's heading: its tag decides": () => js(gh.out) === js(refused(R.untilMixed("taghead", "US-1", "US-3"))) && grantIn(gh.sid) === null,
         "neither among the stops": () => !stopsOf(tdPlan, "tie").some((s) => s.startsWith("US-1:")) && !stopsOf(tdPlan, "dup").some((s) => s.startsWith("US-1:")),
         "one to verify: open in the plan as in the grant": () => !!vPlan && vPlan.ok === true && vPlan.until.open === 1 && js(stopsOf(vStops, "verify")) === js(["US-1:1"]) &&
           !!vg.out && vg.out.systemMessage === R.onUntil("verify", "US-1", "#2", 1, false),

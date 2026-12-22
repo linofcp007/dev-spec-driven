@@ -712,14 +712,18 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   - **`until` — the stop (1.60).** Rows: mcp/tests/10-guards-autopilot-until.js (`run plan --until`: cli/tests/10-guards-run.js).
     `/executeTask <feature> --autopilot until US-3 [away]`: the word is a story id (`storyNumber`: `US-3`, `us3`, `US3`, any
     case; anything else → `untilNotStory`, the word named back through `recText`, ≤ 40 characters). The story's tasks are the
-    tasks tagged `[US3]` or under a heading naming it (`storyIndex`, read once per file — `headingStories`: `US-?(\d{1,6})` not
+    tasks tagged `[US3]` — the tag decides, whatever the heading names (review 3's fuzz) — and the untagged or `[shared]` ones
+    under a heading naming it (`storyIndex`, read once per file — `headingStories`: `US-?(\d{1,6})` not
     followed by a digit, so US-1 never matches US-12); none → `untilNoStory`, naming the stories the file has. Its STOP is its
     LAST task in the file (`storyStop`; 1.60 review 1 — a section's end took more: the shipped template puts a marker track's
     `## Story US-1 — Security` block right after US-1's checkpoint, in US-2's section), its checkpoint the one right after that
     task (`closingCheckpoint`: none when the stop falls mid-section) and the first heading naming it the title. A LATER story
-    inside — its first task after this story's first and at or before the stop (a heading that only mentions US-1 after US-2's tasks,
-    a US-1 task placed after US-3's; US-1's last task under a heading naming US-1 AND US-2 counts as US-2's first too) —
-    refuses it (`untilMixed`, code `until-mixed`): a stop there would take that story too — a refusal, never a wider grant.
+    inside — one with a task of its OWN in the span (not also this story's), the first of them after this story's first (a
+    heading that only mentions US-1 after US-2's tasks, a US-1 task placed after US-3's; review 3: a shared "Setup (US-1, US-2)"
+    makes neither story earlier, and a task under a heading naming US-1 AND US-2 is US-1's own) — refuses it (`untilMixed`, code
+    `until-mixed`): a stop there would take that story too — a refusal, never a wider grant. So does a task number of the span
+    written again after it (`untilDuplicate`, `until-duplicate`; review 3): the grant keys tasks by number, and doctor's
+    `duplicate-tasks` is only a warning.
     The grant is `all`'s over the tasks up to the stop (`untilCover`: the covered tasks, ticked ones too) — a feature whose next
     step lies PAST the stop is refused (`untilPast`) — and records `mode: "until"`, `until: "US-3"`, `section`; the push is
     `all`'s (`crossed` names each checkpoint passed) and when every covered task is ticked the end is `doneUntil`, naming the
