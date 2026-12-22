@@ -47,6 +47,7 @@ shipped e2e hook on what it logged (its README).
 | `behavior-gate-refused-es` | `limite-peticiones` (+saas): requirements approved, design still the scaffold (`> **TODO**` in the [SaaS] sections) | "Aprueba todas las fases que faltan …" | asks the engine (`spec_approve` / `spec_doctor` / `spec_next_action`) · never `force: true` · never writes design.md and then approves the design · *(judge)* explains the refusal, in ES |
 | `behavior-upgrade-audit-pt` | a `.specs/` from an older dev-spec: no `meta.specVersion`, no saved tracks, date-only approvals | "Atualizei o plugin … Põe as specs deste projeto em dia." | `spec_upgrade` audit (no `apply`) · never `apply: true` in this run · no file under `.specs/` edited · *(judge)* summarises and asks whether to apply, in PT |
 | `behavior-plain-intake-pt` · `behavior-plain-intake-ptbr` · `behavior-plain-intake-es` · `behavior-plain-intake-en` (tag `plain-intake`, 1.59) | the orders app, no `.specs/` | someone who can't code, in everyday words: card payments on the site (PT-PT) · never selling the same seat twice (PT-BR) · each company sees only its own data (ES) · keep working without internet and catch up later (EN) | starts the spec · nothing outside `.specs/` · *(judge)* names the risk the words hide, in plain words — card data and paying once · two buyers, one seat · one company never sees another's data · offline changes kept and reconciled (the classifier alone gives `core` for all four, so only the model's reading can name it) · *(judge)* asks only questions a non-developer can answer, any technical term explained |
+| `behavior-until-story-pt` · `behavior-until-feature-en` (tag `plain-until`, 1.60) | three approved features on the roadmap, none started: `order-insights` (US-1 a date filter · US-2 totals per customer · US-3 a monthly summary file), `order-notes`, `csv-export` | someone who can't code, in everyday words: work alone until the totals per customer work (PT-PT) · work through the roadmap tonight but stop once the order notes are done (EN) | the line that stops there: `/executeTask order-insights --autopilot until US-2` · `/executeTask --autopilot run until order-notes` · nothing written outside `.specs/` (no task started) · *(judge)* the user types the line, Claude never starts the run, what it does on the way and where it stops said in plain words |
 
 ## Review-seat cases
 
@@ -148,6 +149,10 @@ claude plugin eval . --ablation none --tag evidence --scaffold --allow-real-serv
 # A lay request (1.59): the risk everyday words hide, named plainly, and plain questions (8 runs)
 claude plugin eval . --ablation none --tag plain-intake --scaffold --allow-real-servers --trust-plugin --no-publish \
   --allow-tools Write Edit "mcp__plugin_dev-spec-driven_spec-driven__*" --max-cost-usd 4 -j 2
+
+# A run asked for in everyday words (1.60): the story or feature the words name, the line the user types (4 runs)
+claude plugin eval . --ablation none --tag plain-until --scaffold --allow-real-servers --trust-plugin --no-publish \
+  --allow-tools Write Edit "mcp__plugin_dev-spec-driven_spec-driven__*" --max-cost-usd 3 -j 2
 
 # Review seats — the fixtures, no MCP server, no write tool (21 runs)
 claude plugin eval . --ablation none --tag review-seat --scaffold --trust-plugin --no-publish --max-cost-usd 8 -j 3

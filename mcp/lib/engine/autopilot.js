@@ -6,14 +6,18 @@
  * no tool). The session's grant lives in the OS temp folder (the hook's), never under .specs/; the one write here is the last run's
  * record (autopilotRecord).
  *
- *   - autopilotGrant(projectDir, {feature, away, mode, watchdog, cwd}) — may the user's typed `/executeTask <feature> --autopilot
- *     [all|run] [away]` be granted: away mode needs the approval guard on (ask or deny, 1.46: at ask the approval hook raises the
+ *   - autopilotGrant(projectDir, {feature, away, mode, until, watchdog, cwd}) — may the user's typed `/executeTask <feature> --autopilot
+ *     [all|run|until <stop>] [away]` be granted: away mode needs the approval guard on (ask or deny, 1.46: at ask the approval hook raises the
  *     away turn's asks to deny — hooks/autopilot-hook.js awayRaise). Its mode (1.47):
  *       section (no mode word, 1.45) — the feature's next step is task work (implement a task, or verify one); the grant covers ONE
  *         section: the tasks up to the next `**Checkpoint:**` line (tasks.js `section`);
  *       all — the same feature, every task of it, across its checkpoints (each one summarized, never presented);
  *       run — no feature named: the roadmap's runnable features (autopilotPlan), in roadmap order, each one's every task, one at a
- *         time. The queue is fixed now: a boundary only re-checks the next one, never adds one.
+ *         time. The queue is fixed now: a boundary only re-checks the next one, never adds one. 1.60: `run until <feature>` — the
+ *         queue cut at that roadmap feature (planUntil): the ones at or before it in roadmap order; the run stops after it;
+ *       until (1.60, `--autopilot until US-3`) — the feature's tasks up to the story's stop (untilCover: its last task in the file
+ *         — storyIndex, a [US3] tag or a heading naming US-3 — and every task before it; refused when a later story's task lies
+ *         before it), pushed as all (each checkpoint on the way summarized); once those are ticked it ends for the user.
  *   - autopilotStep(projectDir, {feature, tasks, best, stops, mode, section, run, paused, agent, interrupted, cwd}) — one stop of a granted
  *     turn: push it on while the next step is a covered task, else end (done · stopped · gone) — and end it too after
  *     AUTOPILOT_STALL_STOPS stops in a row with no covered task ticked past the most ever ticked (`best`: an untick and the same
@@ -25,7 +29,8 @@
  *   - autopilotPause(message) — the agent's `Status: BLOCKED` / `Status: NEEDS_CONTEXT` line, or null.
  *   - autopilotRecord(projectDir, entries, {start}) — .specs/.execution/run.jsonl, the LAST run's record (a report, never evidence):
  *     the start truncates it, the rest append, through the write gate. Its keys are English-stable (RUN_KEYS).
- *   - runPlan(projectDir, {watchdog, cwd}) / runReport(projectDir) — what `dev-spec run plan | report` prints.
+ *   - runPlan(projectDir, {watchdog, cwd, until, feature}) / runReport(projectDir) — what `dev-spec run plan | report` prints; 1.60:
+ *     each queued feature's stops (its stories still ahead) and, with until, the stop's plan and its line.
  * watchdog: CLAUDE_CODE_RETRY_WATCHDOG's value as the caller's environment holds it (watchdogOn reads it, the one reading); cwd: the
  * session's working folder — the branch rule reads ITS checkout (sessionCheckout), never the project folder the hooks mapped it to.
  * The step is the status line's own reading (statusLine {feature}: that feature's row and the task blocks its step was read from) —
@@ -39,17 +44,18 @@ const i18n = require("../i18n.js");
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let existingFeature, featureLang, projectLang, statusLine, approvalGuardLevel, statusProse, STATUS_NOT_DONE_RE, STOP_MESSAGE_MAX,
   roadmap, readState, featureBranchRecord, gitRepoFacts, gitDirsOf, sessionSame, locateFeatures, projectChecks, isGuardianCheck, suiteStatus,
-  decisionLog, DECISIONS_FILE, readIfExists, specsRoot, isDirSafe, writeFileAtomic, writeIfAbsent, specWrite, readLogTail;
+  decisionLog, DECISIONS_FILE, readIfExists, specsRoot, isDirSafe, writeFileAtomic, writeIfAbsent, specWrite, readLogTail, criteriaText, storyContext;
 function __link(E) {
   ({ existingFeature, featureLang, projectLang, statusLine, approvalGuardLevel, statusProse, STATUS_NOT_DONE_RE, STOP_MESSAGE_MAX,
     roadmap, readState, featureBranchRecord, gitRepoFacts, gitDirsOf, sessionSame, locateFeatures, projectChecks, isGuardianCheck, suiteStatus,
-    decisionLog, DECISIONS_FILE, readIfExists, specsRoot, isDirSafe, writeFileAtomic, writeIfAbsent, specWrite, readLogTail } = E);
+    decisionLog, DECISIONS_FILE, readIfExists, specsRoot, isDirSafe, writeFileAtomic, writeIfAbsent, specWrite, readLogTail, criteriaText, storyContext } = E);
 }
 
 const AUTOPILOT_STALL_STOPS = 3; // stops in a row without a covered task ticked → the end (Claude Code's own cap, 8, resets on every tool call)
 const PAUSE_LINE_MAX = 300; // characters of the agent's Status line the user is shown
 const TASK_LIST_MAX = 8; // task numbers named, then "+N more"
-const MODES = ["section", "all", "run"];
+const MODES = ["section", "all", "run", "until"];
+const UNTIL_WORD_MAX = 40; // characters of an `until` word a refusal names back
 const RUN_NO_TICK_MAX = 2; // features in a row that end with no task ticked (whatever their end) → the run ends
 const RUN_LOG = "run.jsonl";
 const RUN_LOG_READ_MAX = 1024 * 1024; // bytes of run.jsonl read, its newest (one run: a start, a line per feature, an end — ~20 KB at 40)
@@ -79,7 +85,7 @@ const WATCHDOG_LAUNCH = {
 const watchdogOn = (v) => typeof v === "string" && /^(?:1|true|yes|on)$/i.test(v.trim());
 // The record's lines, each key in this order and no other key (a line is built from these, never passed through).
 const RUN_KEYS = {
-  start: ["ev", "run", "at", "session", "mode", "away", "lang", "queue", "skipped", "decisions"],
+  start: ["ev", "run", "at", "session", "mode", "away", "lang", "queue", "skipped", "decisions", "until"], // until: 1.60, run until <feature>
   "feature-end": ["ev", "run", "feature", "code", "line", "why", "ticked", "decisions"],
   end: ["ev", "run", "code"],
 };
@@ -113,10 +119,125 @@ function coverOf(pdir, slug, lng, mode) {
   const { next, blocks, label } = rowOf(pdir, slug, lng);
   const at = taskStep(next) ? blocks.find((b) => b.number === next.task) || null : null;
   if (!at) return { at: null, label };
-  const covered = mode === "section" ? blocks.filter((b) => b.section === at.section) : blocks;
+  return coverFrom(next, at, label, mode === "section" ? blocks.filter((b) => b.section === at.section) : blocks);
+}
+function coverFrom(next, at, label, covered) {
   const openNumbers = uniq(covered.filter((b) => !b.done).map((b) => b.number));
   return { at, label, tasks: uniq(covered.map((b) => b.number)), best: covered.filter((b) => b.done).length, section: at.section,
     open: openNumbers.length ? openNumbers : [next.task], was: uniq(covered.filter((b) => b.done).map((b) => b.number)) }; // every one ticked: the task to verify
+}
+
+// ---------------------------------------------------------------------------
+// Until a story (1.60): `--autopilot until US-3`, `run plan`'s stops
+// ---------------------------------------------------------------------------
+
+// A story's id as the grant line and `run plan --until` take it — US-3, us-3, US3, us3 (tasks.js's [US3] tag too) → its number (≥ 1),
+// or null.
+const storyNumber = (w) => {
+  const m = /^us-?(\d{1,6})$/i.exec(typeof w === "string" ? w.trim() : "");
+  const n = m ? Number(m[1]) : 0;
+  return n >= 1 ? n : null;
+};
+const storyId = (n) => "US-" + n;
+// The stories a heading names: each US-n or USn after no letter or digit and before no digit (US-1 never names US-12, nor PLUS-1) → [n…].
+const headingStories = (text) => (typeof text === "string" ? [...text.matchAll(/(?:^|[^A-Za-z0-9])US-?(\d{1,6})(?![0-9])/gi)].map((m) => Number(m[1])).filter((n) => n >= 1) : []);
+// The ONE reading of "a task of US-n", read once per file (`run plan` asks it of every story): a block tagged [USn] (tasks.js `story`)
+// is story n's alone — its tag decides, whatever its heading names (review 3's fuzz: a [US3] task under "Story US-1" was both, so
+// US-1's stop took it unrefused); an untagged or [shared] block is the stories its heading names → { of: each block's stories, order:
+// every story in the order of its first task in the file, first / last: story → the index of its first / last block, lastOfNumber: a
+// task number → the index of its last block (a number written twice — doctor's duplicate-tasks, a warning — is told apart by it) }.
+function storyIndex(blocks) {
+  const of = blocks.map((b) => { const t = storyNumber(b.story); return t ? [t] : uniq(headingStories(b.phase)); });
+  const order = [], first = new Map(), last = new Map(), lastOfNumber = new Map();
+  of.forEach((ns, i) => { for (const n of ns) { if (!first.has(n)) { first.set(n, i); order.push(n); } last.set(n, i); } });
+  blocks.forEach((b, i) => lastOfNumber.set(b.number, i));
+  return { of, order, first, last, lastOfNumber };
+}
+// The checkpoint right after block i — its text when i is the last block of its section and a `**Checkpoint:**` line closes that
+// section (cut to CHECKPOINT_TEXT_MAX code points), else null (the next block shares its section, or no checkpoint follows).
+function closingCheckpoint(blocks, i) {
+  const b = blocks[i];
+  if (!b || (blocks[i + 1] && blocks[i + 1].section === b.section)) return null;
+  return typeof b.checkpoint === "string" && b.checkpoint.trim() ? cutPoints(b.checkpoint.trim(), CHECKPOINT_TEXT_MAX) : null;
+}
+// A story's stop (1.60 review 1): its LAST task in the file — the run covers every task up to it and none after (a section's end
+// would take more: the template puts a track's US-1 tasks after US-1's checkpoint, in US-2's section) → { n, id, last (its index),
+// checkpoint (closingCheckpoint: null when the stop falls mid-section or after the last checkpoint), title (the first heading naming
+// it; null: tags alone), later: the stories with a task of their OWN inside the span — not also this story's — whose first such task
+// comes after this story's first (review 3: a story sharing this one's first heading, "Setup (US-1, US-2)", is no earlier for it):
+// a heading that only mentions US-1 after US-2's tasks, a US-1 task placed after US-3's — a stop there would take them too; a task
+// that is this story's AND another's (a heading naming both) is its own, dup: the task numbers inside the span written again after
+// it — the grant keys tasks by number, so it can't tell the two apart (review 3) }, or null.
+function storyStop(blocks, n, ix = storyIndex(blocks)) {
+  if (!ix.first.has(n)) return null;
+  const first = ix.first.get(n), last = ix.last.get(n);
+  const foreign = new Map(); // another story → its first task in the span that is not this story's
+  for (let i = 0; i <= last; i++) if (!ix.of[i].includes(n)) for (const m of ix.of[i]) if (!foreign.has(m)) foreign.set(m, i);
+  const titled = blocks.find((b, i) => ix.of[i].includes(n) && headingStories(b.phase).includes(n));
+  return { n, id: storyId(n), last, checkpoint: closingCheckpoint(blocks, last),
+    title: titled ? cutPoints(titled.phase.trim(), CHECKPOINT_TEXT_MAX) : null,
+    later: ix.order.filter((m) => m !== n && foreign.has(m) && foreign.get(m) > first),
+    dup: uniq(blocks.slice(0, last + 1).filter((b) => ix.lastOfNumber.get(b.number) > last).map((b) => b.number)) };
+}
+// A word a refusal names back: no control character, at most UNTIL_WORD_MAX code points.
+const wordBack = (w) => recText(String(w == null ? "" : w), UNTIL_WORD_MAX); // recText: the report's own cleaning
+// What `until <word>` covers in a feature: every task up to the story's last one in the file (the earlier ones too: they come first)
+// → coverFrom's shape + { until (US-n), checkpoint }, or { at: null, label } (no task work), or { at, label, refused: code, word,
+// stories | later | dup } — not-story (the word is no story id), no-story (no task of it), duplicate (a task number of the span
+// written again after it: storyStop's `dup`), past (the next task lies past its stop), mixed (a later story's tasks lie before its
+// stop: storyStop's `later`).
+function untilCover(pdir, slug, lng, word) {
+  const { next, blocks, label } = rowOf(pdir, slug, lng);
+  const at = taskStep(next) ? blocks.find((b) => b.number === next.task) || null : null;
+  if (!at) return { at: null, label };
+  const n = storyNumber(word);
+  if (!n) return { at, label, refused: "not-story", word: wordBack(word) };
+  const ix = storyIndex(blocks);
+  const s = storyStop(blocks, n, ix);
+  if (!s) return { at, label, refused: "no-story", word: storyId(n), stories: ix.order.map(storyId) };
+  if (s.dup.length) return { at, label, refused: "duplicate", word: s.id, dup: s.dup }; // before past: `at` is the number's first block
+  if (blocks.indexOf(at) > s.last) return { at, label, refused: "past", word: s.id };
+  if (s.later.length) return { at, label, refused: "mixed", word: s.id, later: s.later.map(storyId) };
+  return { ...coverFrom(next, at, label, blocks.slice(0, s.last + 1)), until: s.id, checkpoint: s.checkpoint };
+}
+// A story's name for `run plan` — what a request in words is matched against: requirements.md's `### US-n (P1 — MVP): <name>`, its
+// words after the id, a priority in brackets and a colon or dash (tasks.js storyContext, the brief's reading of the heading); else
+// the tasks.md heading naming it (storyStop's title — the template's `## Story US-1 (P1 — MVP)` names no more than the id); else null.
+function storyName(reqText, s) {
+  const ctx = reqText ? storyContext(reqText, s.n) : null;
+  const name = ctx ? ctx[0].replace(/^US-\d+\s*(?:\([^)]*\))?\s*[:—–-]?\s*/, "").trim() : "";
+  return name ? cutPoints(name, CHECKPOINT_TEXT_MAX) : s.title;
+}
+// A feature's stories still ahead — whose last task is not behind its next task (task work) — each with its stop: [{ s: storyStop's,
+// blocks }] in file order. `grantable`: only the stops a grant takes (no `later` story inside, no `dup` number: untilCover would
+// refuse it).
+function storiesAhead(pdir, slug, lng, grantable) {
+  const { next, blocks } = rowOf(pdir, slug, lng);
+  const at = taskStep(next) ? blocks.find((b) => b.number === next.task) || null : null;
+  if (!at) return [];
+  const ix = storyIndex(blocks), from = blocks.indexOf(at);
+  return ix.order.map((n) => storyStop(blocks, n, ix)).filter((s) => s.last >= from && !(grantable && (s.later.length || s.dup.length)))
+    .map((s) => ({ s, blocks }));
+}
+// A queued feature's stops for `run plan`: each story still ahead whose stop a grant takes, in file order → [{ story, title, open (the
+// open tasks up to its last one — every one ticked, the one left to verify counts: the grant's count, coverFrom), checkpoint }].
+function featureStops(pdir, slug, lng) {
+  const ahead = storiesAhead(pdir, slug, lng, true);
+  if (!ahead.length) return [];
+  const f = existingFeature(pdir, slug);
+  const reqText = f.ok ? criteriaText(f.dir) : null;
+  return ahead.map(({ s, blocks }) => ({ story: s.id, title: storyName(reqText, s),
+    open: uniq(blocks.slice(0, s.last + 1).filter((b) => !b.done).map((b) => b.number)).length || 1, checkpoint: s.checkpoint }));
+}
+// The run's queue up to a roadmap feature (`run until <feature>`): the plan's queue and skipped, each feature at or before it in roadmap
+// order → { queue, skipped, target } — or null: no active feature of the roadmap has that name.
+function planUntil(pdir, lng, cwd, word) {
+  const names = roadmap(pdir).features.map((f) => f.name);
+  const at = typeof word === "string" ? names.indexOf(word) : -1;
+  if (at === -1) return null;
+  const plan = autopilotPlan(pdir, lng, cwd);
+  const upTo = (f) => names.indexOf(f) <= at;
+  return { queue: plan.queue.filter(upTo), skipped: plan.skipped.filter((s) => upTo(s.feature)), target: word };
 }
 // The checkpoints a push went past: moving FORWARD from the grant's section (`prev`) to the next task's, each section on the way
 // — `prev` included, the next task's not — whose every task is ticked and a `**Checkpoint:**` closes → its text (≤
@@ -221,12 +342,13 @@ function autopilotGrant(projectDir, opts = {}) {
   const pdir = path.resolve(projectDir);
   const mode = MODES.includes(opts.mode) ? opts.mode : "section";
   const away = opts.away === true;
-  if (mode === "run") return runGrant(pdir, away, watchdogOn(opts.watchdog), opts.cwd);
+  if (mode === "run") return runGrant(pdir, away, watchdogOn(opts.watchdog), opts.cwd, opts.until);
   const f = existingFeature(pdir, opts.feature);
   if (!f.ok) { const A = i18n.msg(projectLang(pdir)).autopilot; return refusal(A, "no-feature", A.noFeature(f.slug || "")); } // a slug, never the raw word
   const lng = featureLang(pdir, f.slug), A = i18n.msg(lng).autopilot;
-  const c = coverOf(pdir, f.slug, lng, mode);
+  const c = mode === "until" ? untilCover(pdir, f.slug, lng, opts.until) : coverOf(pdir, f.slug, lng, mode);
   if (!c.at) return refusal(A, "not-tasks", A.notTasks(f.slug, c.label));
+  if (c.refused) return refusal(A, "until-" + c.refused, untilWhy(lng, f.slug, c));
   // away needs the approval guard on (1.46): refused only at off — at ask the approval hook raises the away turn's asks to deny (an ask
   // can be answered while nobody watches: a PermissionRequest hook, --permission-prompt-tool, an SDK host's callback). The one reader of
   // the level: approvalGuardLevel, the effective one.
@@ -235,13 +357,30 @@ function autopilotGrant(projectDir, opts = {}) {
   const base = { ok: true, feature: f.slug, tasks: c.tasks, best: c.best, lang: lng };
   if (mode === "section") return { ...base, message: A.on(f.slug, open, away), context: A.onContext(f.slug, open, away) };
   const R = i18n.msg(lng).autopilotRun;
+  if (mode === "until") {
+    const count = c.open.length;
+    return { ...base, mode, section: c.section, until: c.until, message: R.onUntil(f.slug, c.until, open, count, away),
+      context: R.onUntilContext(f.slug, c.until, open, away) };
+  }
   return { ...base, mode, section: c.section, message: R.onAll(f.slug, open, away), context: R.onAllContext(f.slug, open, away) };
 }
-// The run's grant, in the project's language (a run spans features): the plan, its first feature's cover, the texts.
-function runGrant(pdir, away, watchdog, cwd) {
+// An `until` the feature can't take → its reason (untilCover's refused codes), in the feature's language.
+function untilWhy(lng, slug, c) {
+  const R = i18n.msg(lng).autopilotRun;
+  if (c.refused === "not-story") return c.word ? R.untilNotStory(c.word) : R.untilBare();
+  if (c.refused === "no-story") return R.untilNoStory(slug, c.word, c.stories.length ? nameList(lng, c.stories) : "");
+  if (c.refused === "mixed") return R.untilMixed(slug, c.word, nameList(lng, c.later));
+  if (c.refused === "duplicate") return R.untilDuplicate(slug, c.word, taskList(lng, c.dup));
+  return R.untilPast(slug, c.word, c.label);
+}
+// The run's grant, in the project's language (a run spans features): the plan, its first feature's cover, the texts. until: a roadmap
+// feature's name (1.60) — the run takes the runnable features at or before it in roadmap order, and stops after it.
+function runGrant(pdir, away, watchdog, cwd, until) {
   const lng = projectLang(pdir), A = i18n.msg(lng).autopilot, R = i18n.msg(lng).autopilotRun;
   if (away && approvalGuardLevel(pdir) === "off") return refusal(A, "away-guard", A.awayGuard());
-  const plan = autopilotPlan(pdir, lng, cwd);
+  const bounded = until !== undefined && until !== null;
+  const plan = bounded ? planUntil(pdir, lng, cwd, until) : autopilotPlan(pdir, lng, cwd);
+  if (!plan) return refusal(A, "until-no-feature", until ? R.untilNoFeature(wordBack(until)) : R.untilBare());
   const skipped = skipsText(lng, plan.skipped);
   if (!plan.queue.length) return refusal(A, "no-runnable", R.noRunnable(skipped || R.noFeatures()));
   const first = plan.queue[0];
@@ -251,8 +390,9 @@ function runGrant(pdir, away, watchdog, cwd) {
   const checks = projectChecks(pdir).checks.length > 0; // D5: the checks' sentence only when there are checks to run
   return { ok: true, mode: "run", feature: first, tasks: c.tasks, best: c.best, section: c.section, was: c.was, lang: lng, queue: plan.queue,
     skipped: plan.skipped.map(({ feature, code, detail }) => ({ feature, code, detail })),
-    decisions: Object.fromEntries(plan.queue.map((s) => [s, decisionEntries(pdir, s).length])),
-    message: R.onRun(plan.queue.length, queue, skipped, away, watchdog), context: R.onRunContext(queue, first, c.label, away, checks) };
+    decisions: Object.fromEntries(plan.queue.map((s) => [s, decisionEntries(pdir, s).length])), ...(bounded ? { until: plan.target } : {}),
+    message: R.onRun(plan.queue.length, queue, skipped, away, watchdog) + (bounded ? R.runUntilPart(plan.target, plan.queue.includes(plan.target)) : ""),
+    context: R.onRunContext(queue, first, c.label, away, checks) + (bounded ? R.runUntilContext(plan.target, plan.queue.includes(plan.target)) : "") };
 }
 
 // ---------------------------------------------------------------------------
@@ -262,7 +402,8 @@ function runGrant(pdir, away, watchdog, cwd) {
 // A run object as the hook's grant keeps it (hooks/autopilot-hook.js validGrant checks the same shape).
 const validRun = (r) => !!r && typeof r === "object" && typeof r.id === "string" && r.id !== "" && Array.isArray(r.queue) && r.queue.length > 0 &&
   r.queue.every((s) => typeof s === "string" && s !== "") && isCount(r.i) && r.i < r.queue.length && isCount(r.noTick) &&
-  Array.isArray(r.was) && r.was.every(isCount) && Array.isArray(r.ends) && r.ends.every((e) => Array.isArray(e) && e.length === 2 && e.every((s) => typeof s === "string"));
+  Array.isArray(r.was) && r.was.every(isCount) && Array.isArray(r.ends) && r.ends.every((e) => Array.isArray(e) && e.length === 2 && e.every((s) => typeof s === "string")) &&
+  (r.until === undefined || (typeof r.until === "string" && r.until !== "")); // 1.60: the roadmap feature it stops after
 
 // → { push: true, code: "push" | "checkpoint" | "next", stops, best, reason, grant?, records? } or { push: false, code: done | stopped |
 // stalled | gone (mode run: the run's end — done | no-progress | paused | prompt), message, records? }. grant: the fields the hook's
@@ -278,7 +419,15 @@ function autopilotStep(projectDir, opts = {}) {
   const covered = blocks.filter((b) => tasks.includes(b.number));
   if (!taskStep(next) || !tasks.includes(next.task)) {
     const allDone = tasks.length > 0 && tasks.every((n) => covered.some((b) => b.number === n && b.done));
-    return allDone ? { push: false, code: "done", message: A.done(f.slug, taskList(lng, tasks), label) } : { push: false, code: "stopped", message: A.stopped(f.slug, label) };
+    if (!allDone) return { push: false, code: "stopped", message: A.stopped(f.slug, label) };
+    if (opts.mode === "until" && typeof opts.until === "string" && opts.until) {
+      // 1.60: the story's stop reached — the checkpoint right after the last covered task named (none when the stop falls
+      // mid-section: closingCheckpoint), for the user to look at
+      const lastAt = blocks.reduce((m, b, i) => (tasks.includes(b.number) ? i : m), -1);
+      return { push: false, code: "done", message: i18n.msg(lng).autopilotRun.doneUntil(f.slug, recText(opts.until, UNTIL_WORD_MAX),
+        closingCheckpoint(blocks, lastAt) || "", label) };
+    }
+    return { push: false, code: "done", message: A.done(f.slug, taskList(lng, tasks), label) };
   }
   const best = Number.isSafeInteger(opts.best) ? opts.best : 0, done = covered.filter((b) => b.done).length;
   const stops = done > best ? 0 : (Number.isSafeInteger(opts.stops) ? opts.stops : 0) + 1;
@@ -286,7 +435,7 @@ function autopilotStep(projectDir, opts = {}) {
   const open = uniq(covered.filter((b) => !b.done).map((b) => b.number));
   const pushed = { push: true, code: "push", stops, best: Math.max(best, done),
     reason: A.push(f.slug, label, open.length ? taskList(lng, open) : "", stops ? A.stallNote(stops, AUTOPILOT_STALL_STOPS) : "") };
-  if (opts.mode !== "all") return pushed; // section (1.45): the grant's shape unchanged
+  if (opts.mode !== "all" && opts.mode !== "until") return pushed; // section (1.45): the grant's shape unchanged; until (1.60) pushes as all
   const at = blocks.find((b) => b.number === next.task);
   const cps = crossed(blocks, opts.section, at);
   return { ...pushed, ...(cps.length ? { code: "checkpoint", reason: pastCheckpoints(lng, cps, pushed.reason) } : {}), grant: { section: at.section } };
@@ -376,7 +525,8 @@ function runStep(pdir, opts) {
     return { push: true, code: "next", stops: 0, best: c.best, reason: pastCheckpoints(lng, cps, reason), records,
       grant: { feature: nextSlug, tasks: c.tasks, section: c.section, run: { ...run, i, noTick, was: c.was, ends } } };
   }
-  return end(R.endDone(), "done", []);
+  // 1.60 review 1: a target the run never took (not runnable at the grant) is said so — never "stops after" it
+  return end(run.until ? R.endDoneUntil(recText(run.until, UNTIL_WORD_MAX), run.queue.includes(run.until)) : R.endDone(), "done", []);
 }
 
 // The closing message's `Status: BLOCKED | NEEDS_CONTEXT` → the line holding it (≤ PAUSE_LINE_MAX), or null. Read on the raw tail OR
@@ -414,19 +564,61 @@ function autopilotRecord(projectDir, entries, opts = {}) {
     return false;
   }
 }
-// `dev-spec run plan` → { ok, lang, queue: [{feature, next}], skipped: [{feature, code, detail, reason}], approvalGuard, checks: [name],
-// guardian (dev-guardian's gate is one of them), line (what to type), watchdog (set in this environment: watchdogOn), launch:
-// {powershell, posix} }. opts.cwd: the folder the user would launch Claude Code from (sessionCheckout).
+// `dev-spec run plan` → { ok, lang, queue: [{feature, next, stops: featureStops' (1.60)}], skipped: [{feature, code, detail, reason}],
+// approvalGuard, checks: [name], guardian (dev-guardian's gate is one of them), line (what to type), watchdog (set in this environment:
+// watchdogOn), launch: {powershell, posix} }. opts.cwd: the folder the user would launch Claude Code from (sessionCheckout).
+// 1.60 opts.until — what to stop at, the grant's own readings: a story (US-3; of opts.feature, else of the one queued feature that has
+// it) → until: { kind: "story", feature, story, open, checkpoint } and the line `/executeTask <feature> --autopilot until US-3`; else a
+// roadmap feature → until: { kind: "feature", feature, queue, skipped } (the queue and skipped cut at it) and the line `--autopilot run
+// until <feature>` — a feature named makes the word a story. A word it can't take → { ok: false, code, error, lang }: no-feature,
+// until-ambiguous (several queued features have the story), until-no-story, until-not-story, until-past, until-no-feature, not-tasks
+// (the feature named is no task work now).
 function runPlan(projectDir, opts = {}) {
   const pdir = path.resolve(projectDir);
   const lng = projectLang(pdir);
-  const plan = autopilotPlan(pdir, lng, opts.cwd);
-  const { checks } = projectChecks(pdir);
+  const R = i18n.msg(lng).autopilotRun;
   const level = approvalGuardLevel(pdir);
-  return { ok: true, lang: lng, queue: plan.queue.map((s) => ({ feature: s, next: rowOf(pdir, s, lng).label })),
+  const awayWord = level === "off" ? "" : " away";
+  const bounded = opts.until !== undefined && opts.until !== null;
+  const named = typeof opts.feature === "string" && opts.feature !== "";
+  const fail = (code, error) => ({ ok: false, code, error, lang: lng });
+  let plan = autopilotPlan(pdir, lng, opts.cwd), until = null, line = "/executeTask --autopilot run" + awayWord;
+  if (bounded) {
+    const word = String(opts.until);
+    if (!word.trim()) return fail("until-not-story", R.untilBare()); // 1.60 review 1: an empty word names nothing — the hook's reading
+    const asStory = named || (storyNumber(word) && !roadmap(pdir).features.some((f) => f.name === word));
+    if (asStory) {
+      // the feature: the one named, else the queued features that have the story — one of them, or say which
+      let slug;
+      if (named) {
+        const f = existingFeature(pdir, opts.feature);
+        if (!f.ok) return fail("no-feature", i18n.msg(lng).autopilot.noFeature(f.slug || ""));
+        slug = f.slug;
+      } else {
+        const n = storyNumber(word);
+        // the features where the story is still ahead (featureStops' rule — one whose story is behind it is no candidate)
+        const having = plan.queue.filter((s) => storiesAhead(pdir, s, lng, false).some(({ s: st }) => st.n === n));
+        if (having.length !== 1) return having.length ? fail("until-ambiguous", R.untilAmbiguous(storyId(n), nameList(lng, having))) : fail("until-no-story", R.untilNoQueued(storyId(n)));
+        slug = having[0];
+      }
+      const c = untilCover(pdir, slug, lng, word); // the plan's texts: the project's language
+      if (!c.at) return fail("not-tasks", i18n.msg(lng).autopilot.notTasks(slug, c.label));
+      if (c.refused) return fail("until-" + c.refused, untilWhy(lng, slug, c));
+      until = { kind: "story", feature: slug, story: c.until, open: c.open.length, checkpoint: c.checkpoint }; // open: the grant's count
+      line = `/executeTask ${slug} --autopilot until ${c.until}` + awayWord;
+    } else {
+      const cut = planUntil(pdir, lng, opts.cwd, word);
+      if (!cut) return fail("until-no-feature", R.untilNoFeature(wordBack(word)));
+      plan = cut;
+      until = { kind: "feature", feature: word, queue: cut.queue, taken: cut.queue.includes(word) };
+      line = `/executeTask --autopilot run until ${word}` + awayWord;
+    }
+  }
+  const { checks } = projectChecks(pdir);
+  return { ok: true, lang: lng, queue: plan.queue.map((s) => ({ feature: s, next: rowOf(pdir, s, lng).label, stops: featureStops(pdir, s, lng) })),
     skipped: plan.skipped.map((s) => ({ feature: s.feature, code: s.code, detail: s.detail, reason: s.text })), approvalGuard: level,
-    checks: checks.map((c) => c.name), guardian: checks.some((c) => isGuardianCheck(c.name, c.command)),
-    line: level === "off" ? "/executeTask --autopilot run" : "/executeTask --autopilot run away", watchdog: watchdogOn(opts.watchdog), launch: { ...WATCHDOG_LAUNCH } };
+    checks: checks.map((c) => c.name), guardian: checks.some((c) => isGuardianCheck(c.name, c.command)), ...(until ? { until } : {}),
+    line, watchdog: watchdogOn(opts.watchdog), launch: { ...WATCHDOG_LAUNCH } };
 }
 // A string of the record as the report shows it: no control character (a hand-written line never moves the terminal), cut by code
 // points (cutPoints).
@@ -453,6 +645,7 @@ function runReport(projectDir) {
   const skipped = (Array.isArray(start.skipped) ? start.skipped : []).filter((x) => x && typeof x === "object" && typeof x.feature === "string")
     .map((x) => ({ feature: recText(x.feature, 120), code: recText(x.code, 40), detail: recText(x.detail, 200) }));
   return { ok: true, found: true, lang: lng, run: recText(start.run, 64), at: recText(start.at, 64), away: start.away === true, queue, skipped,
+    ...(typeof start.until === "string" && start.until ? { until: recText(start.until, 120) } : {}), // 1.60: run until <feature>
     end: last ? recText(last.code, 40) : null, features: queue.map((slug) => featureReport(pdir, lng, slug, ends.get(slug) || null, start.decisions)) };
 }
 function featureReport(pdir, lng, slug, end, startDecisions) {

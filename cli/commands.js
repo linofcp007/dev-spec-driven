@@ -108,6 +108,7 @@ const VALUE_FLAG_SPECS = [
   // spike / create --kind spike --question … --timebox … · decide <f> --title … --decision … [--context …] [--consequences …] [--affects …] [--supersedes …]
   ["question"], ["timebox"], ["title"], ["decision"], ["context"], ["consequences"], ["affects", { repeatable: true }], ["supersedes", { repeatable: true }],
   ["cause"], ["target"], // decide <f> --kind lesson --cause <code> [--target <path>] (1.41: a review finding's cause)
+  ["until"], // run plan [<feature>] --until <story|feature> (1.60: the autopilot's stop)
   ["depends", { repeatable: true }], // append-tasks --depends 3,5 (repeatable)
   ["reason"], ["expires"], // undone --reason · approve --revoke --reason · approve --force --reason --expires · feature unprotect --reason
   ["file", { values: "@file" }], // feature protect|unprotect <name> --file <test file> (= spec_feature {file}) — 1.36
@@ -1722,33 +1723,50 @@ const COMMANDS = [
   },
   {
     name: "run",
-    options: [], max: 1,
-    args: ["plan report"],
+    options: ["until"], max: 2,
+    args: ["plan report", "@feature"],
     help: `  run plan | report               The autopilot's run (/executeTask's run mode): plan — the features it would take now, in
-                                  roadmap order, why each other one is not taken, the approval guard, the project checks, the line
-                                  to type and the retry watchdog (how to launch Claude Code with it); report — the last run
-                                  (.specs/.execution/run.jsonl): each feature's end, the tasks it ticked, the checkpoints passed and
-                                  the decisions made without you, its checks and its next step now (read-only; no MCP tool)`,
+                                  roadmap order, each one's stops (its stories still ahead: the autopilot's until US-n), why each other
+                                  one is not taken, the approval guard, the project checks, the line to type and the retry watchdog
+                                  (how to launch Claude Code with it); report — the last run (.specs/.execution/run.jsonl): each
+                                  feature's end, the tasks it ticked, the checkpoints passed and the decisions made without you, its
+                                  checks and its next step now (read-only; no MCP tool)
+  run plan [<feature>] --until <story|feature>   What the autopilot would take up to a stop, and the line that grants it: a story
+                                  (US-3 — of <feature>, else of the one queued feature that has it: the autopilot's until US-3)
+                                  or a roadmap feature (the run up to it: the autopilot's run until <feature>)`,
     run(c) {
       // dev-spec run plan | report — 1.47, CLI-only (the record is the autopilot hooks', not an operation): the engine's runPlan /
       // runReport (engine/autopilot.js). plan reads the retry watchdog from THIS process's environment — the shell the user would
       // launch Claude Code from — handing the raw value to the engine's one reading (watchdogOn), and the branch from the working
       // folder's checkout (the folder Claude Code would start in: sessionCheckout). Both read only; the report's values come from a
-      // file anyone can write, each one checked there.
-      const { pos, out, usage, log } = c;
-      if (pos.length !== 1 || (pos[0] !== "plan" && pos[0] !== "report")) usage("dev-spec run plan | report");
+      // file anyone can write, each one checked there. 1.60: plan [<feature>] --until <story|feature> — the engine's own readings of
+      // the grant's `until` (a feature named only with --until; report takes neither).
+      const { pos, out, usage, log, fail } = c;
+      const until = c.flags.until;
+      if (pos.length < 1 || (pos[0] !== "plan" && pos[0] !== "report") || (pos.length === 2 && (pos[0] !== "plan" || until === undefined)) ||
+        (pos[0] === "report" && until !== undefined)) usage("dev-spec run plan [<feature>] [--until <story|feature>] | report");
       const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
       if (pos[0] === "plan") {
-        const r = spec.runPlan(c.projectDir, { watchdog: c.env.CLAUDE_CODE_RETRY_WATCHDOG, cwd: c.cwd });
+        const r = spec.runPlan(c.projectDir, { watchdog: c.env.CLAUDE_CODE_RETRY_WATCHDOG, cwd: c.cwd,
+          ...(until !== undefined ? { until: String(until) } : {}), ...(pos[1] ? { feature: pos[1] } : {}) });
+        if (!r.ok) return fail(r);
         const R = c.cliText(r.lang).run;
         return out(r, (r) => {
           log(R.queueHead(r.queue.length));
-          for (const q of r.queue) log(R.queueItem(q.feature, q.next));
+          for (const q of r.queue) {
+            log(R.queueItem(q.feature, q.next));
+            for (const s of q.stops.slice(0, 30)) log(R.stop(s.story, s.title, s.open));
+            if (q.stops.length > 30) log(R.stopsMore(q.stops.length - 30));
+          }
           if (r.skipped.length) { log(R.skippedHead(r.skipped.length)); for (const s of r.skipped) log(R.item(s.reason)); }
+          if (r.until && r.until.kind === "story") log(R.untilStory(r.until.feature, r.until.story, r.until.open, r.until.checkpoint));
+          if (r.until && r.until.kind === "feature") log(R.untilFeature(r.until.feature, r.until.queue.join(", "), r.until.taken));
           log(R.guard(r.approvalGuard));
           log(r.checks.length ? R.checks(r.checks.join(", ")) : R.noChecks);
           log(r.guardian ? R.guardianOn : R.guardianOff);
-          if (r.queue.length) log(R.line(r.line));
+          // a story's line grants its feature alone: it needs no run queue (1.60 review 1)
+          if (r.queue.length || (r.until && r.until.kind === "story")) log(R.line(r.line));
+          if (r.queue.length && !r.until && r.queue.some((q) => q.stops.length)) log(R.untilHint);
           if (r.watchdog) log(R.watchdogOn);
           else { log(R.watchdogOff); log(R.launch("PowerShell", r.launch.powershell)); log(R.launch("bash / zsh", r.launch.posix)); }
         });
@@ -1758,6 +1776,7 @@ const COMMANDS = [
       return out(r, (r) => {
         if (!r.found) return log(R.none);
         log(R.head(r.at, r.queue.length, r.away));
+        if (r.until) log(R.untilReport(r.until));
         log(r.end ? (has(R.ended, r.end) ? R.ended[r.end] : r.end) : R.noEnd);
         if (r.skipped.length) { log(R.skippedHead(r.skipped.length)); for (const s of r.skipped) log(R.skipItem(s.feature, s.code, s.detail)); }
         const STATUS = { pass: "pass", failed: "failed", "no-run": "none", "before-last-tick": "none", changed: "stale", "code-changed": "stale", unobserved: "unobserved" };

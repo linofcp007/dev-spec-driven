@@ -3,6 +3,75 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.60.0] — 2026-12-22
+
+The autopilot can now stop where you say: at a story, or after a roadmap feature. You can also ask for it in your own words.
+Update if you use the autopilot. No new tool, command, operation or dependency; the MCP tool list is unchanged.
+
+### Added
+- **`--autopilot until US-3`.** `/executeTask <feature> --autopilot until US-3` runs the feature's tasks up to US-3's last task
+  in tasks.md, and none after it, then stops for you. A task of US-3 is one tagged `[US3]` (the tag decides), or an
+  untagged or `[shared]` one under a heading naming US-3; US-1 never matches US-12. The checkpoints on the way are summarized as under `all`, so you see those stories at the end. The end
+  names the checkpoint right after that last task, when there is one. It is refused when:
+  - the file has no task of that story (the refusal names the stories it has);
+  - the feature is already past it;
+  - `until` comes together with `all`;
+  - a later story's own tasks sit before that last task, for example a heading that only mentions US-1 after US-2's tasks. A
+    stop there would take that story too, so the refusal names it;
+  - a task number before that last task is written again after it. The stop can't tell the two apart, so you renumber first.
+- **`--autopilot run until <feature>`.** `/executeTask --autopilot run until <feature>` runs the roadmap's queue up to that
+  feature and stops after it. The features after it are neither taken nor listed as skipped. If that feature can't run now, the
+  run takes the ones before it, and both the grant and the run's end say it stops before that feature. The run's record keeps
+  the stop, and `dev-spec run report` names it.
+- **Stops in `dev-spec run plan`.** Under each queued feature, the plan lists the stories still ahead: each one's title, its open
+  tasks up to its last one, and the checkpoint right after it. The title comes from requirements.md's `### US-n …` heading, else
+  from tasks.md's heading. A story the autopilot would refuse is left out. `dev-spec run plan [<feature>] --until
+  <story|feature>` prints that stop's plan and the line to type, even when the run's queue is empty, since a story's line grants
+  its feature alone. `--json` gives the same as the engine's `runPlan`, with `stops` per queued feature and an `until` object.
+- **Asking in words.** "Work alone until the totals per customer work" or "run the roadmap up to the order notes": the skill finds
+  the ONE story or roadmap feature the words name, by its id or its title. If two fit, it asks which; if none, it lists them. It
+  then gives you the line to type, explained in your words. It never types the line or starts the work, not even the first task,
+  because the grant is your own typed line. The pointer opens Phase 6 of the skill, where it is read before any task starts.
+
+### Changed
+- The autopilot's grammar: the mode words after `--autopilot` are `all`, `run`, `until <word>` and `away`. A feature named
+  `until` is typed before the flag, like one named `all`, `run` or `away`.
+- `dev-spec run plan`'s help names the `--until` option. The usage error is now
+  `dev-spec run plan [<feature>] [--until <story|feature>] | report`.
+
+### Known limits
+- The words are read by the model, never by the engine. The engine takes only a story id (`US-3`, `us3`) or a roadmap feature's
+  name. A word that is both, such as a feature named `us-1`, reads as the feature unless a feature is named before `--until`.
+- `run until` takes the roadmap name exactly, case included; `Order-Notes` is refused, not widened.
+- A story task whose `_Depends:_` points past the story's last task puts the next step past the stop. The line is refused and
+  the plan shows no stop for that story.
+- `run plan` prints at most 30 stops per feature, then how many more.
+
+### Tests
+- `node mcp/test.js` 4536 assertions (was 4522), `node cli/test-cli.js` 791 (was 788).
+- New `mcp/tests/10-guards-autopilot-until.js` covers the grammar, the grant and its file, the pushes and the end at the stop, and
+  `run until`. It also covers `run plan`'s stops and `--until`, whose printed line grants what the plan shows. It checks the
+  shipped template's layout first: with a marker track, US-1's track block sits after US-1's checkpoint, in US-2's section.
+  Then it runs each shape the reviews found:
+  - a heading that only mentions a story;
+  - a shared first heading;
+  - a task number written twice;
+  - a `[US3]` task under US-1's heading;
+  - a stop in the middle of a section;
+  - a task left to verify.
+- `cli/tests/10-guards-run.js`: `run plan --until`, the 30-stop cut, and the line printed when the run's queue is empty.
+- `17-docs.js` pins the docs. `17-docs-evals.js` checks the premise of the two plain-until evals: the queue, the stops and the
+  lines.
+- **Evals.** `evals/behavior-until-story-pt` and `evals/behavior-until-feature-en` (tag `plain-until`) are each run twice.
+  - First run: 0.00 and 0.33. The pointer was buried in the subagents paragraph, and the model began the tasks.
+  - Third run: 1.00 and 1.00. All 4 runs gave the line and started nothing, and the judges were unanimous.
+- **Mutation passes.** Three passes over the round, 50 mutants in all: every one that still applies is killed, but for two
+  equivalent ones where the engine refuses what the hook would. A fuzz of
+  688 random tasks.md files was checked against an independent oracle of the rule, with 0 issues:
+  - the grant is never wider than 1.59's;
+  - nothing is ticked past the stop;
+  - the checkpoint named at the end is the one at the stop.
+
 ## [1.59.0] — 2026-12-21
 
 A small round. In subagent execution, a fix that adds a new mechanism is now the controller's call. The autopilot run's limit is

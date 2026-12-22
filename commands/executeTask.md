@@ -1,7 +1,7 @@
 ---
 description: Implement a feature's next task (or task N) with evidence; --subagents adds an implementer + reviewer per task.
 disable-model-invocation: true
-argument-hint: "[feature | task number] [--subagents] [--autopilot [all|run] [away]] | commit [note]"
+argument-hint: "[feature | task number] [--subagents] [--autopilot [all|run] [until <story|feature>] [away]] | commit [note]"
 ---
 
 Use the **dev-spec-driven** skill, Phase 6 (Execute). Target: $ARGUMENTS
@@ -58,8 +58,14 @@ guard on; at ask it refuses approvals): AskUserQuestion is refused — take the 
 Any message of the user's ends it. `all` (`/executeTask <feature> --autopilot all`) covers every task of the feature, across its
 checkpoints (each summarized, not presented — what that loses: `subagent-execution.md` → More autonomy); `run`
 (`/executeTask --autopilot run`, no feature) runs the roadmap's runnable features one at a time (`subagent-execution.md` →
-The autopilot). The line holds only the command's flags, task numbers, the feature and these words — any other word refuses
-it; a feature named `all`, `run` or `away` goes before the flag (`/executeTask run --autopilot`).
+The autopilot). `until` sets where it stops: `/executeTask <feature> --autopilot until US-3` runs the feature's tasks up to US-3's last
+one and none after (the checkpoints on the way summarized, as under `all`; refused when another story's tasks sit
+before that last one);
+`/executeTask --autopilot run until <feature>` runs the queue up to that feature. `dev-spec run plan [<feature>] --until
+<story|feature>` prints what it would take and the line to type. The line holds only the command's flags, task numbers, the
+feature and these words (the word after `until` too) — any other word refuses it; a feature named `all`, `run`, `until` or
+`away` goes before the flag (`/executeTask run --autopilot`). Asked in words ("work alone until the Google login works"):
+find the ONE story or feature they mean (`subagent-execution.md` → The autopilot) and give them its line — never type it.
 
 **`commit [note]`** — draft a conventional commit (`type(scope): summary`) whose body cites the chain: `Part of
 .specs/<feature>/ task #N.`, `Makes T-xx green` (+tdd), the eval delta (+ai); Phase 4 tests and a red regression test in
