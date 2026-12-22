@@ -24,7 +24,6 @@ exports.run = async ({ all, S, tmp }) => {
     features: features.map(([min, ticked], i) => ({ feature: "f" + i, end: "done", ticked, at: min === null ? null : iso(run + min) })), ...o });
 
   // ---- fixtures --------------------------------------------------------------------------------------------------------------
-  // ---- fixtures --------------------------------------------------------------------------------------------------------------
   const fill = (dir, name) => {
     const w = (rel, txt) => fs.writeFileSync(path.join(dir, rel), txt);
     w("classification.md", `# Classification: ${name}\n\n## Mode\nSpec\n\n## Active Tracks\ncore\n\n## Signals\n- none, plain feature\n\n## Blast Radius\nLow; one module.\n\n## Compliance Tags\nnone\n`);
@@ -64,8 +63,10 @@ exports.run = async ({ all, S, tmp }) => {
     start(p, 100, { away: true, queue: ["alpha", "beta"] }); // the same run's start again: nothing kept twice
     const h2 = histOf(p);
     end(p, 100, [{ ev: "feature-end", at: iso(130), feature: "alpha", code: "paused", line: "x", ticked: [5, 6], decisions: 0 }]);
+    // a second end line of the same feature in the same run: the first one counts (run report's rule), once
+    end(p, 100, [{ ev: "feature-end", at: iso(150), feature: "alpha", code: "done", ticked: [7], decisions: 0 }]);
     const r = call("runHistory", p);
-    all("1.61 run history: a start keeps the record's earlier run as one summary line of .specs/.execution/runs.jsonl (none before a second run; a start of the SAME run keeps nothing); runHistory lists every run newest first — the record's own last, marked — with each feature's end, its tasks ticked (a count) and its time (got " +
+    all("1.61 run history: a start keeps the record's earlier run as one summary line of .specs/.execution/runs.jsonl (none before a second run; a start of the SAME run keeps nothing); runHistory lists every run newest first — the record's own last, marked — with each feature's end (its first end line, once), its tasks ticked (a count) and its time (got " +
       js({ h0, h1, h2, r }).slice(0, 2400) + ")", {
       "no history before a second run": () => h0 === null,
       "the first run kept, summarized": () => !!h1 && h1.length === 1 && js(h1[0]) === js({ run: iso(0), at: iso(0), endAt: iso(40), mode: "run", away: false, end: "done",
