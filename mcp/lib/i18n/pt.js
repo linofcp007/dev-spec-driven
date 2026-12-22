@@ -1849,6 +1849,17 @@ const msg = {
         untilStory: (feature, story, open, checkpoint) => `Até à ${story} (${feature}): ${open} ${open === 1 ? "tarefa aberta" : "tarefas abertas"}` + (checkpoint ? `, até ao checkpoint "${checkpoint}"` : "") + ".",
         untilFeature: (feature, queue, taken) => `Até ${feature}: o run leva ${queue || "—"}` + (taken ? ` e pára depois de ${feature}.` : ` — ${feature} fica de fora agora (acima): o run pára antes dela.`),
         untilReport: (feature) => `Era para parar depois de ${feature}.`,
+        // 1.61 a estimativa do run plan e o run report --history. Os códigos de fim e de salto ficam em inglês.
+        estimate: (minutes, tasks, mpt, samples) => { const h = Math.floor(minutes / 60), m = minutes % 60; const d = h ? `${h} h` + (m ? ` ${m} min` : "") : `${m} min`; return `Estimativa: ~${d} para ${tasks} ${tasks === 1 ? "tarefa por fazer" : "tarefas por fazer"} ao ritmo recente (${mpt} min por tarefa, a mediana de ${samples} ${samples === 1 ? "feature" : "features"} de runs anteriores).`; },
+        noEstimate: "Estimativa: ainda nenhuma — nenhum run neste projeto registou os tempos (o dev-spec-driven regista os tempos a partir da 1.61).",
+        historyNone: "Não há nenhum run do piloto automático registado neste projeto (.specs/.execution/runs.jsonl guarda os últimos 100).",
+        historyHead: (n) => `Runs do piloto automático registados aqui: ${n}, do mais recente para o mais antigo`,
+        historyRun: (at, endAt, n, ended, away, until, last) => `${at}` + (endAt ? ` → ${endAt}` : "") + ` — ${n} ${n === 1 ? "feature" : "features"}` + (away ? ", ausente" : "") + (until ? `, até ${until}` : "") + (last ? " (o último run)" : "") + ` — ${ended}`,
+        historyFeature: (feature, end, ticked) => `${feature}: ${end}` + (ticked ? ` (${ticked} ${ticked === 1 ? "marcada" : "marcadas"})` : ""),
+        historyNoEnd: "sem fim registado",
+        historyMore: (n) => `+${n} mais antigos`,
+        pace: (mpt, samples) => `Ritmo recente: ${mpt} min por tarefa (a mediana dos últimos ${samples} ${samples === 1 ? "fim de feature" : "fins de feature"} com tarefas marcadas).`,
+        noPace: "Ritmo recente: ainda nenhum — nenhum run neste projeto registou os tempos.",
       },
     },
 

@@ -3,6 +3,42 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.61.0] — 2026-12-22
+
+The autopilot's runs now leave a history, and `dev-spec run plan` says how long the next run should take. Update if you use the
+autopilot. No new tool, command, operation or dependency; the MCP tool list is unchanged.
+
+### Added
+- **The run history.** When a run starts, the record of the run before it becomes one summary line of
+  `.specs/.execution/runs.jsonl`: when it started and ended, its mode, away, its stop, how it ended, and each feature's end, the
+  number of tasks it ticked and when. The last 100 runs are kept, the oldest dropped first. A run is kept once, even if its start
+  is written again. The folder ignores itself, as before, so nothing of it is committed.
+- **`dev-spec run report --history`.** It lists every run, newest first: the history's, then the record's own, marked as the last.
+  Each run shows its start and end time, how it ended, away and its stop, and up to 8 features with their ends and ticks. It ends
+  with the pace: the median minutes per ticked task over the newest 20 feature ends. `--json` gives the engine's `runHistory`.
+- **The estimate in `dev-spec run plan`.** The plan multiplies the open tasks the run would take by that pace. A story's stop
+  counts only its own tasks. With no past run that has times, the plan says it has no estimate yet. `--json` adds `estimate`:
+  `{tasks, minutesPerTask, minutes, samples}`, or `null`.
+- **A time on each end line.** The run's record (`run.jsonl`) now writes `at` on each feature's end and on the run's end. A
+  record written by 1.60 or older still reads; its ends just have no time.
+
+### Known limits
+- The pace is this project's own, from its past runs, and the estimate is a guess. A feature end without a time breaks the chain
+  of times, so the next end is not a sample. An end that ticked nothing is not a sample, and neither is more than a day per task.
+- A run that never wrote its end, for example because the terminal was closed, shows no end in the history.
+- The history is written when the next run starts. Until then, the last run is read from its record.
+
+### Tests
+- `node mcp/test.js` 4541 assertions (was 4536), `node cli/test-cli.js` 792 (was 791).
+- New `mcp/tests/10-guards-autopilot-history.js` covers the history: keeping a run once, the bound of 100 runs, and the order. It
+  also reads a hostile history line value by value and covers the pace (the median, the window of 20, a broken chain, an end
+  with no tick, a day-long task, a 1.60 record) and the plan's estimate.
+- `mcp/tests/10-guards-autopilot-run.js` compares the record with its new fixture, `run-record.v2.jsonl`; the v1 fixture is kept.
+- `cli/tests/10-guards-run.js`: `run report --history` with no history, its lines and JSON, and the refusal of `run plan
+  --history`; `run plan` prints the estimate line.
+- **Mutation pass.** 17 mutants: 16 killed (one needed a new row: a second end line of a feature counts once), and one
+  equivalent, where the day cap drops what the tick check would.
+
 ## [1.60.0] — 2026-12-22
 
 The autopilot can now stop where you say: at a story, or after a roadmap feature. You can also ask for it in your own words.

@@ -1723,28 +1723,34 @@ const COMMANDS = [
   },
   {
     name: "run",
-    options: ["until"], max: 2,
+    options: ["until", "history"], max: 2,
     args: ["plan report", "@feature"],
     help: `  run plan | report               The autopilot's run (/executeTask's run mode): plan — the features it would take now, in
                                   roadmap order, each one's stops (its stories still ahead: the autopilot's until US-n), why each other
-                                  one is not taken, the approval guard, the project checks, the line to type and the retry watchdog
-                                  (how to launch Claude Code with it); report — the last run (.specs/.execution/run.jsonl): each
-                                  feature's end, the tasks it ticked, the checkpoints passed and the decisions made without you, its
-                                  checks and its next step now (read-only; no MCP tool)
+                                  one is not taken, the approval guard, the project checks, the estimate (the open tasks it would take
+                                  at the recent pace), the line to type and the retry watchdog (how to launch Claude Code with it);
+                                  report — the last run (.specs/.execution/run.jsonl): each feature's end, the tasks it ticked, the
+                                  checkpoints passed and the decisions made without you, its checks and its next step now (read-only;
+                                  no MCP tool)
   run plan [<feature>] --until <story|feature>   What the autopilot would take up to a stop, and the line that grants it: a story
                                   (US-3 — of <feature>, else of the one queued feature that has it: the autopilot's until US-3)
-                                  or a roadmap feature (the run up to it: the autopilot's run until <feature>)`,
+                                  or a roadmap feature (the run up to it: the autopilot's run until <feature>)
+  run report --history            Every autopilot run recorded here, newest first (the last 100: .specs/.execution/runs.jsonl
+                                  and the last run): when, how it ended, each feature's end and its tasks ticked — and the pace`,
     run(c) {
       // dev-spec run plan | report — 1.47, CLI-only (the record is the autopilot hooks', not an operation): the engine's runPlan /
       // runReport (engine/autopilot.js). plan reads the retry watchdog from THIS process's environment — the shell the user would
       // launch Claude Code from — handing the raw value to the engine's one reading (watchdogOn), and the branch from the working
       // folder's checkout (the folder Claude Code would start in: sessionCheckout). Both read only; the report's values come from a
       // file anyone can write, each one checked there. 1.60: plan [<feature>] --until <story|feature> — the engine's own readings of
-      // the grant's `until` (a feature named only with --until; report takes neither).
-      const { pos, out, usage, log, fail } = c;
+      // the grant's `until` (a feature named only with --until; report takes neither). 1.61: report --history — the engine's
+      // runHistory (every run recorded here); plan prints its estimate.
+      const { pos, out, usage, log, fail, on } = c;
       const until = c.flags.until;
       if (pos.length < 1 || (pos[0] !== "plan" && pos[0] !== "report") || (pos.length === 2 && (pos[0] !== "plan" || until === undefined)) ||
-        (pos[0] === "report" && until !== undefined)) usage("dev-spec run plan [<feature>] [--until <story|feature>] | report");
+        (pos[0] === "report" && until !== undefined) || (pos[0] === "plan" && on("history"))) {
+        usage("dev-spec run plan [<feature>] [--until <story|feature>] | report [--history]");
+      }
       const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
       if (pos[0] === "plan") {
         const r = spec.runPlan(c.projectDir, { watchdog: c.env.CLAUDE_CODE_RETRY_WATCHDOG, cwd: c.cwd,
@@ -1761,6 +1767,9 @@ const COMMANDS = [
           if (r.skipped.length) { log(R.skippedHead(r.skipped.length)); for (const s of r.skipped) log(R.item(s.reason)); }
           if (r.until && r.until.kind === "story") log(R.untilStory(r.until.feature, r.until.story, r.until.open, r.until.checkpoint));
           if (r.until && r.until.kind === "feature") log(R.untilFeature(r.until.feature, r.until.queue.join(", "), r.until.taken));
+          // 1.61 the estimate — none while no run with times is recorded (a queue to take, or a story's stop)
+          if (r.estimate) log(R.estimate(r.estimate.minutes, r.estimate.tasks, r.estimate.minutesPerTask, r.estimate.samples));
+          else if (r.queue.length || (r.until && r.until.kind === "story")) log(R.noEstimate);
           log(R.guard(r.approvalGuard));
           log(r.checks.length ? R.checks(r.checks.join(", ")) : R.noChecks);
           log(r.guardian ? R.guardianOn : R.guardianOff);
@@ -1769,6 +1778,24 @@ const COMMANDS = [
           if (r.queue.length && !r.until && r.queue.some((q) => q.stops.length)) log(R.untilHint);
           if (r.watchdog) log(R.watchdogOn);
           else { log(R.watchdogOff); log(R.launch("PowerShell", r.launch.powershell)); log(R.launch("bash / zsh", r.launch.posix)); }
+        });
+      }
+      if (on("history")) {
+        const h = spec.runHistory(c.projectDir);
+        const H = c.cliText(h.lang).run;
+        // a stored UTC instant as the local "YYYY-MM-DD HH:MM" (dayOf: the local calendar date — conventions.md)
+        const when = (at) => { if (!at) return "—"; const d = new Date(at); const p = (n) => String(n).padStart(2, "0"); return spec.dayOf(at) + " " + p(d.getHours()) + ":" + p(d.getMinutes()); };
+        const endOf = (code) => (code ? (has(H.endLabel, code) ? H.endLabel[code] : code) : H.notReached);
+        return out(h, (h) => {
+          if (!h.runs.length) return log(H.historyNone);
+          log(H.historyHead(h.runs.length));
+          for (const x of h.runs.slice(0, 30)) {
+            log(H.historyRun(when(x.at), x.endAt ? when(x.endAt) : null, x.features.length, x.end ? (has(H.ended, x.end) ? H.ended[x.end] : x.end) : H.historyNoEnd, x.away, x.until || "", x.last === true));
+            const items = x.features.slice(0, 8).map((f) => H.historyFeature(f.feature, endOf(f.end), f.ticked));
+            if (items.length) log("    " + items.join(" · ") + (x.features.length > 8 ? " " + H.stopsMore(x.features.length - 8).trim() : ""));
+          }
+          if (h.runs.length > 30) log(H.historyMore(h.runs.length - 30));
+          log(h.pace ? H.pace(h.pace.minutesPerTask, h.pace.samples) : H.noPace);
         });
       }
       const r = spec.runReport(c.projectDir);

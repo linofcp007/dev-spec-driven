@@ -30,7 +30,10 @@
  *   - autopilotRecord(projectDir, entries, {start}) — .specs/.execution/run.jsonl, the LAST run's record (a report, never evidence):
  *     the start truncates it, the rest append, through the write gate. Its keys are English-stable (RUN_KEYS).
  *   - runPlan(projectDir, {watchdog, cwd, until, feature}) / runReport(projectDir) — what `dev-spec run plan | report` prints; 1.60:
- *     each queued feature's stops (its stories still ahead) and, with until, the stop's plan and its line.
+ *     each queued feature's stops (its stories still ahead) and, with until, the stop's plan and its line; 1.61: the plan's estimate
+ *     (the open tasks it would take at the recent pace).
+ *   - runHistory(projectDir) — `dev-spec run report --history` (1.61): every run recorded here, newest first — .specs/.execution/
+ *     runs.jsonl's summaries (one per earlier run, written when the next run starts: keepRun) and the last run's — and the pace.
  * watchdog: CLAUDE_CODE_RETRY_WATCHDOG's value as the caller's environment holds it (watchdogOn reads it, the one reading); cwd: the
  * session's working folder — the branch rule reads ITS checkout (sessionCheckout), never the project folder the hooks mapped it to.
  * The step is the status line's own reading (statusLine {feature}: that feature's row and the task blocks its step was read from) —
@@ -59,6 +62,13 @@ const UNTIL_WORD_MAX = 40; // characters of an `until` word a refusal names back
 const RUN_NO_TICK_MAX = 2; // features in a row that end with no task ticked (whatever their end) → the run ends
 const RUN_LOG = "run.jsonl";
 const RUN_LOG_READ_MAX = 1024 * 1024; // bytes of run.jsonl read, its newest (one run: a start, a line per feature, an end — ~20 KB at 40)
+// 1.61 the run history: .specs/.execution/runs.jsonl, one summary line per earlier run — written when the next run starts
+const RUN_HISTORY = "runs.jsonl";
+const RUN_HISTORY_MAX = 100; // runs kept (the oldest go first): a line is ~0.3–3 KB, the file stays under ~300 KB
+const RUN_HISTORY_READ_MAX = 512 * 1024; // bytes of runs.jsonl read, its newest
+const HISTORY_FEATURES_MAX = 200; // features a summary line keeps (a run's queue is the roadmap's active features)
+const PACE_SAMPLES = 20; // the newest feature ends whose minutes per ticked task make the pace (their median)
+const PACE_TASK_MAX_MIN = 24 * 60; // a sample over a day per task is no pace (a run left waiting): dropped
 const CHECKPOINT_TEXT_MAX = 200; // characters of a checkpoint's text a push names
 // s cut to `max` code points, the last one "…" — never inside a surrogate pair, where a UTF-16 slice left a lone half (U+FFFD in the
 // end notice, a lone surrogate in the bell): the pause line, a checkpoint's text a push names, the report's strings (1.47 review 1,
@@ -86,8 +96,8 @@ const watchdogOn = (v) => typeof v === "string" && /^(?:1|true|yes|on)$/i.test(v
 // The record's lines, each key in this order and no other key (a line is built from these, never passed through).
 const RUN_KEYS = {
   start: ["ev", "run", "at", "session", "mode", "away", "lang", "queue", "skipped", "decisions", "until"], // until: 1.60, run until <feature>
-  "feature-end": ["ev", "run", "feature", "code", "line", "why", "ticked", "decisions"],
-  end: ["ev", "run", "code"],
+  "feature-end": ["ev", "run", "at", "feature", "code", "line", "why", "ticked", "decisions"], // at: 1.61, when it ended (UTC)
+  end: ["ev", "run", "at", "code"], // at: 1.61
 };
 
 const own = (o, k) => !!o && typeof o === "object" && Object.prototype.hasOwnProperty.call(o, k);
@@ -485,12 +495,13 @@ function runStep(pdir, opts) {
         grant: { section: at.section }, records: [] };
     }
   }
-  // the feature's end
-  const records = [runEntry({ ev: "feature-end", run: run.id, feature: slug, code, line, ticked, decisions: decisionEntries(pdir, slug).length })];
+  // the feature's end — 1.61: each line stamped with when it was written (UTC), the run history's pace (runPace)
+  const now = new Date().toISOString();
+  const records = [runEntry({ ev: "feature-end", run: run.id, at: now, feature: slug, code, line, ticked, decisions: decisionEntries(pdir, slug).length })];
   const ends = [...run.ends, [slug, code]];
   const rest = run.queue.slice(run.i + 1);
   const end = (why, endCode, unreached) => ({ push: false, code: endCode, message: runEndMessage(lng, why, ends, unreached),
-    records: [...records, runEntry({ ev: "end", run: run.id, code: endCode })] });
+    records: [...records, runEntry({ ev: "end", run: run.id, at: now, code: endCode })] });
   if (code === "prompt") return { ...end("", "prompt", rest), message: R.offRun() };
   // a pause while an agent runs (or the payload can't tell): the run ends — the next feature's edits would void that agent's review
   if (code === "paused" && opts.agent !== false) return end(R.endPaused(slug, line), "paused", rest);
@@ -516,7 +527,7 @@ function runStep(pdir, opts) {
     const c = why ? null : coverOf(pdir, nextSlug, lng, "all");
     if (!c || !c.at) {
       const w = why || { code: "step", detail: "", text: R.skip.step(nextSlug, c ? c.label : "—") };
-      records.push(runEntry({ ev: "feature-end", run: run.id, feature: nextSlug, code: "skipped", why: { code: w.code, detail: w.detail }, ticked: [],
+      records.push(runEntry({ ev: "feature-end", run: run.id, at: now, feature: nextSlug, code: "skipped", why: { code: w.code, detail: w.detail }, ticked: [],
         decisions: decisionEntries(pdir, nextSlug).length }));
       ends.push([nextSlug, "skipped"]);
       continue;
@@ -557,12 +568,97 @@ function autopilotRecord(projectDir, entries, opts = {}) {
     if (!text) return false;
     const file = runLogFile(pdir);
     writeIfAbsent(path.join(path.dirname(file), ".gitignore"), "*\n");
-    if (opts.start === true) writeFileAtomic(file, text);
+    if (opts.start === true) { keepRun(pdir, file, entries); writeFileAtomic(file, text); }
     else specWrite(file, text, { append: true });
     return true;
   } catch {
     return false;
   }
+}
+
+// 1.61 The run history — .specs/.execution/runs.jsonl (the folder ignores itself): one summary line per earlier run, written when
+// the next run starts (keepRun, before the start truncates run.jsonl), the last RUN_HISTORY_MAX kept. A summary is built from a
+// record anyone can write, and read back the same way: every value checked (historyEntry), never evidence.
+const runHistoryFile = (pdir) => path.join(specsRoot(pdir), ".execution", RUN_HISTORY);
+// A UTC instant as the hooks and runStep write it (toISOString) — anything else is no time.
+const isInstant = (s) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(s) && !Number.isNaN(Date.parse(s));
+// One summary, its keys in this order: { run, at, endAt, mode, away, until?, end, features: [{ feature, end, ticked (a count), at }] }
+// — null when it names no run.
+function historyEntry(e) {
+  if (!e || typeof e !== "object" || typeof e.run !== "string" || !e.run.trim()) return null;
+  const features = (Array.isArray(e.features) ? e.features : []).filter((f) => f && typeof f === "object" && typeof f.feature === "string" && f.feature)
+    .slice(0, HISTORY_FEATURES_MAX).map((f) => ({ feature: recText(f.feature, 120), end: typeof f.end === "string" ? recText(f.end, 40) || null : null,
+      ticked: isCount(f.ticked) ? f.ticked : 0, at: isInstant(f.at) ? f.at : null }));
+  return { run: recText(e.run, 64), at: isInstant(e.at) ? e.at : null, endAt: isInstant(e.endAt) ? e.endAt : null, mode: recText(e.mode, 16) || "run",
+    away: e.away === true, ...(typeof e.until === "string" && e.until ? { until: recText(e.until, 120) } : {}),
+    end: typeof e.end === "string" ? recText(e.end, 40) || null : null, features };
+}
+// A record's last run (its latest start, and that run's lines) as a summary — runReport's reading of the lines: a feature's FIRST
+// end counts (the queue's features end once) — or null (no start).
+function runSummary(recs) {
+  let s = -1;
+  for (let k = recs.length - 1; k >= 0 && s === -1; k--) if (recs[k].ev === "start" && typeof recs[k].run === "string" && recs[k].run) s = k;
+  if (s === -1) return null;
+  const start = recs[s];
+  const mine = recs.slice(s + 1).filter((e) => e.run === start.run);
+  const seen = new Set(), features = [];
+  for (const e of mine) {
+    if (e.ev !== "feature-end" || typeof e.feature !== "string" || !e.feature || seen.has(e.feature)) continue;
+    seen.add(e.feature);
+    features.push({ feature: e.feature, end: e.code, ticked: Array.isArray(e.ticked) ? uniq(e.ticked.filter(isCount)).length : 0, at: e.at });
+  }
+  const last = mine.filter((e) => e.ev === "end" && typeof e.code === "string").pop();
+  return historyEntry({ run: start.run, at: start.at, endAt: last ? last.at : null, mode: start.mode, away: start.away, until: start.until,
+    end: last ? last.code : null, features });
+}
+// The history's summaries, oldest first (the lines that read as one).
+const pastRuns = (pdir) => readLogTail(runHistoryFile(pdir), RUN_HISTORY_READ_MAX).records.map(historyEntry).filter(Boolean);
+// At a start: the record's run (if another than the one starting) becomes the history's newest line — the file rewritten whole
+// (writeFileAtomic, the write gate), the last RUN_HISTORY_MAX kept, a run already there replaced (one line per run). Best effort.
+function keepRun(pdir, file, entries) {
+  try {
+    const prev = runSummary(readLogTail(file, RUN_LOG_READ_MAX).records);
+    const next = (Array.isArray(entries) ? entries : []).find((e) => e && e.ev === "start");
+    if (!prev || (next && next.run === prev.run)) return;
+    const lines = [...pastRuns(pdir).filter((h) => h.run !== prev.run), prev].slice(-RUN_HISTORY_MAX);
+    writeFileAtomic(runHistoryFile(pdir), lines.map((h) => JSON.stringify(h) + "\n").join(""));
+  } catch { /* a report: the run never waits on it */ }
+}
+// Every run recorded here, oldest first: the history's, then the record's own (the last run — `last: true` —, unless the history
+// already holds it).
+function allRuns(pdir) {
+  const past = pastRuns(pdir);
+  const cur = runSummary(readLogTail(runLogFile(pdir), RUN_LOG_READ_MAX).records);
+  return cur ? [...past.filter((h) => h.run !== cur.run), { ...cur, last: true }] : past;
+}
+// The recent pace: minutes per ticked task, for each feature end with a time and a tick — the time since the run's boundary
+// before it (its start, or the end line before it: features run one after the other) over the tasks it ticked —, the median of the
+// newest PACE_SAMPLES → { minutesPerTask (one decimal), samples } | null (none). A line with no time breaks the chain: the next
+// one's span would hold two features' work.
+function runPace(runs) {
+  const samples = [];
+  for (const h of runs) {
+    let prev = h.at ? Date.parse(h.at) : NaN;
+    for (const f of h.features) {
+      const t = f.at ? Date.parse(f.at) : NaN;
+      if (f.ticked > 0 && Number.isFinite(prev) && Number.isFinite(t) && t > prev) {
+        const m = (t - prev) / 60000 / f.ticked;
+        if (m <= PACE_TASK_MAX_MIN) samples.push(m);
+      }
+      prev = t;
+    }
+  }
+  const last = samples.slice(-PACE_SAMPLES).sort((a, b) => a - b);
+  if (!last.length) return null;
+  const mid = last.length >> 1;
+  const median = last.length % 2 ? last[mid] : (last[mid - 1] + last[mid]) / 2;
+  return { minutesPerTask: Math.max(0.1, Math.round(median * 10) / 10), samples: last.length };
+}
+// `dev-spec run report --history` → { ok, lang, runs: [summary…] newest first (the last one `last: true`), pace: runPace's | null }.
+function runHistory(projectDir) {
+  const pdir = path.resolve(projectDir);
+  const runs = allRuns(pdir);
+  return { ok: true, lang: projectLang(pdir), runs: runs.slice(-RUN_HISTORY_MAX).reverse(), pace: runPace(runs) };
 }
 // `dev-spec run plan` → { ok, lang, queue: [{feature, next, stops: featureStops' (1.60)}], skipped: [{feature, code, detail, reason}],
 // approvalGuard, checks: [name], guardian (dev-guardian's gate is one of them), line (what to type), watchdog (set in this environment:
@@ -615,10 +711,16 @@ function runPlan(projectDir, opts = {}) {
     }
   }
   const { checks } = projectChecks(pdir);
+  // 1.61 the estimate: the open tasks the run would take (a story's stop: its cover's; else each queued feature's open tasks) at the
+  // recent pace (runPace over the history) → { tasks, minutesPerTask, minutes, samples } | null (no pace yet, or nothing to take)
+  const pace = runPace(allRuns(pdir));
+  const tasks = until && until.kind === "story" ? until.open
+    : plan.queue.reduce((n, s) => { const c = coverOf(pdir, s, lng, "all"); return n + (c.at ? c.open.length : 0); }, 0);
+  const estimate = pace && tasks > 0 ? { tasks, minutesPerTask: pace.minutesPerTask, minutes: Math.round(tasks * pace.minutesPerTask), samples: pace.samples } : null;
   return { ok: true, lang: lng, queue: plan.queue.map((s) => ({ feature: s, next: rowOf(pdir, s, lng).label, stops: featureStops(pdir, s, lng) })),
     skipped: plan.skipped.map((s) => ({ feature: s.feature, code: s.code, detail: s.detail, reason: s.text })), approvalGuard: level,
     checks: checks.map((c) => c.name), guardian: checks.some((c) => isGuardianCheck(c.name, c.command)), ...(until ? { until } : {}),
-    line, watchdog: watchdogOn(opts.watchdog), launch: { ...WATCHDOG_LAUNCH } };
+    line, estimate, watchdog: watchdogOn(opts.watchdog), launch: { ...WATCHDOG_LAUNCH } };
 }
 // A string of the record as the report shows it: no control character (a hand-written line never moves the terminal), cut by code
 // points (cutPoints).
@@ -670,4 +772,4 @@ function featureReport(pdir, lng, slug, end, startDecisions) {
     next: row.mine ? row.label : null };
 }
 
-module.exports = { autopilotGrant, autopilotStep, autopilotPause, autopilotRecord, runPlan, runReport, __link };
+module.exports = { autopilotGrant, autopilotStep, autopilotPause, autopilotRecord, runPlan, runReport, runHistory, __link };

@@ -1291,6 +1291,7 @@ CLI_SWITCHES.add("dry-run"); // import … --dry-run (= spec_import {dryRun: tru
 CLI_SWITCHES.add("tests"); // dupes [feature] --tests (= spec_scan {duplicates: true, tests: true} — test files too)
 CLI_SWITCHES.add("accept"); // feature protect <f> <file> --accept --reason "…" (= spec_feature {action: "protect", accept: true}) — 1.36.0 review 3
 CLI_SWITCHES.add("all"); // doctor --all (= spec_doctor {all: true} — 1.43 the garden: the whole project by priority, read-only)
+CLI_SWITCHES.add("history"); // run report --history (1.61: every autopilot run recorded here, newest first, and the recent pace)
 
 // Did-you-mean — the one edit distance behind every suggestion: a track (tracks.js suggestTrack), a tool argument (the MCP server's
 // unknown-argument refusal), a CLI flag (cli/main.js — before the engine loads), an eval-harness flag. The engine's closestName IS this

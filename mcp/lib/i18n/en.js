@@ -1928,6 +1928,17 @@ const msg = {
         untilStory: (feature, story, open, checkpoint) => `Until ${story} (${feature}): ${open} open ${open === 1 ? "task" : "tasks"}` + (checkpoint ? `, up to the checkpoint "${checkpoint}"` : "") + ".",
         untilFeature: (feature, queue, taken) => `Until ${feature}: the run takes ${queue || "—"}` + (taken ? ` and stops after ${feature}.` : ` — ${feature} itself is not taken now (above): the run stops before it.`),
         untilReport: (feature) => `It was to stop after ${feature}.`,
+        // 1.61 run plan's estimate (the open tasks at the recent pace) and run report --history. The end and skip codes stay English.
+        estimate: (minutes, tasks, mpt, samples) => { const h = Math.floor(minutes / 60), m = minutes % 60; const d = h ? `${h} h` + (m ? ` ${m} min` : "") : `${m} min`; return `Estimate: ~${d} for ${tasks} open ${tasks === 1 ? "task" : "tasks"} at the recent pace (${mpt} min per task, the median of ${samples} ${samples === 1 ? "feature" : "features"} of past runs).`; },
+        noEstimate: "Estimate: none yet — no run here has recorded its times (dev-spec-driven records them from 1.61 on).",
+        historyNone: "No autopilot run is recorded in this project (.specs/.execution/runs.jsonl keeps the last 100).",
+        historyHead: (n) => `Autopilot runs recorded here: ${n}, newest first`,
+        historyRun: (at, endAt, n, ended, away, until, last) => `${at}` + (endAt ? ` → ${endAt}` : "") + ` — ${n} ${n === 1 ? "feature" : "features"}` + (away ? ", away" : "") + (until ? `, until ${until}` : "") + (last ? " (the last run)" : "") + ` — ${ended}`,
+        historyFeature: (feature, end, ticked) => `${feature}: ${end}` + (ticked ? ` (${ticked} ticked)` : ""),
+        historyNoEnd: "no end recorded",
+        historyMore: (n) => `+${n} older`,
+        pace: (mpt, samples) => `Recent pace: ${mpt} min per task (the median of the last ${samples} ${samples === 1 ? "feature end" : "feature ends"} with a task ticked).`,
+        noPace: "Recent pace: none yet — no run here has recorded its times.",
       },
     },
 

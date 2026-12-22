@@ -171,7 +171,8 @@ project at a time: nothing stops two sessions running it on one project from tak
 `/executeTask --autopilot run until <feature>` ends a run after that feature (before it, when it can't run now); `dev-spec run plan --until <story|feature>`
 prints what it would take and the line to type. Ask in your own words ("work alone until the Google login works") and
 Claude finds the story and gives you that line: you type it.
-`dev-spec run plan` shows what a run would take, `dev-spec run report` how the last one went. When the autopilot ends, the
+`dev-spec run plan` shows what a run would take and how long it should last at your recent pace, `dev-spec run report` how
+the last one went, and `dev-spec run report --history` every run before it (the last 100). When the autopilot ends, the
 terminal is notified (where it reads OSC 9), and a short end notice is left in the OS temp folder for any notifier to read.
 While the session has a scheduled task pending (a `/loop`, a CronCreate), the line is refused — a scheduled prompt can't be
 told from a typed one: cancel the task, then type the line once a turn has ended.
