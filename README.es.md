@@ -182,7 +182,8 @@ está marcada — y `/executeTask --autopilot run until <función>` termina un r
 ejecutarse ahora);
 `dev-spec run plan --until <historia|función>` muestra lo que tomaría y la línea a escribir. Pídelo con tus palabras
 ("trabaja solo hasta que funcione el login con Google") y Claude encuentra la historia y te da esa línea: la escribes tú.
-`dev-spec run plan` muestra lo que un run tomaría, `dev-spec run report` cómo fue el último.
+`dev-spec run plan` muestra lo que un run tomaría y cuánto debería durar a tu ritmo reciente, `dev-spec run report` cómo
+fue el último, y `dev-spec run report --history` todos los anteriores (los últimos 100).
 Cuando el autopilot termina, se notifica al terminal (donde lee OSC 9) y queda un aviso breve en la carpeta temporal del
 sistema para que cualquier notificador lo lea. Mientras la sesión tenga una tarea programada pendiente (un `/loop`, un
 CronCreate), la línea se rechaza — un prompt programado no se distingue de uno escrito por ti: cancela la tarea y escribe la

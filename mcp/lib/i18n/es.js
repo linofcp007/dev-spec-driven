@@ -1838,6 +1838,17 @@ const msg = {
         untilStory: (feature, story, open, checkpoint) => `Hasta ${story} (${feature}): ${open} ${open === 1 ? "tarea abierta" : "tareas abiertas"}` + (checkpoint ? `, hasta el checkpoint "${checkpoint}"` : "") + ".",
         untilFeature: (feature, queue, taken) => `Hasta ${feature}: el run toma ${queue || "—"}` + (taken ? ` y para después de ${feature}.` : ` — ${feature} queda fuera ahora (arriba): el run para antes de ella.`),
         untilReport: (feature) => `Debía parar después de ${feature}.`,
+        // 1.61 la estimación del run plan y el run report --history. Los códigos de final y de salto quedan en inglés.
+        estimate: (minutes, tasks, mpt, samples) => { const h = Math.floor(minutes / 60), m = minutes % 60; const d = h ? `${h} h` + (m ? ` ${m} min` : "") : `${m} min`; return `Estimación: ~${d} para ${tasks} ${tasks === 1 ? "tarea pendiente" : "tareas pendientes"} al ritmo reciente (${mpt} min por tarea, la mediana de ${samples} ${samples === 1 ? "función" : "funciones"} de runs anteriores).`; },
+        noEstimate: "Estimación: aún ninguna — ningún run en este proyecto registró sus tiempos (dev-spec-driven los registra desde la 1.61).",
+        historyNone: "No hay ningún run del piloto automático registrado en este proyecto (.specs/.execution/runs.jsonl guarda los últimos 100).",
+        historyHead: (n) => `Runs del piloto automático registrados aquí: ${n}, del más reciente al más antiguo`,
+        historyRun: (at, endAt, n, ended, away, until, last) => `${at}` + (endAt ? ` → ${endAt}` : "") + ` — ${n} ${n === 1 ? "función" : "funciones"}` + (away ? ", ausente" : "") + (until ? `, hasta ${until}` : "") + (last ? " (el último run)" : "") + ` — ${ended}`,
+        historyFeature: (feature, end, ticked) => `${feature}: ${end}` + (ticked ? ` (${ticked} ${ticked === 1 ? "marcada" : "marcadas"})` : ""),
+        historyNoEnd: "sin final registrado",
+        historyMore: (n) => `+${n} más antiguos`,
+        pace: (mpt, samples) => `Ritmo reciente: ${mpt} min por tarea (la mediana de los últimos ${samples} ${samples === 1 ? "final de función" : "finales de función"} con tareas marcadas).`,
+        noPace: "Ritmo reciente: aún ninguno — ningún run en este proyecto registró sus tiempos.",
       },
     },
 

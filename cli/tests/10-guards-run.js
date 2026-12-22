@@ -77,8 +77,9 @@ exports.run = ({ all, skip, spawnIn, tmp, require, __dirname }) => {
     const R = MSG("en").cliOutput.run, steps = MSG("en").claudeCode.statusLine.steps;
     const eng0 = S.runPlan(p, { watchdog: false });
     const beta = (eng0.skipped || []).find((s) => s.feature === "beta") || {};
-    // 1.60: alpha's stops — every task tagged [US1], no heading naming it: one stop, its last section's, no title
-    const want0 = [R.queueHead(1), R.queueItem("alpha", steps.implement({ task: 1 })), R.stop("US-1", "Pay", 4), R.skippedHead(1), R.item(beta.reason), R.guard("ask"), R.checks("test"),
+    // 1.60: alpha's stops — every task tagged [US1], no heading naming it: one stop, its last section's, no title; 1.61: no run with
+    // times recorded here — the estimate's "none yet" line
+    const want0 = [R.queueHead(1), R.queueItem("alpha", steps.implement({ task: 1 })), R.stop("US-1", "Pay", 4), R.skippedHead(1), R.item(beta.reason), R.noEstimate, R.guard("ask"), R.checks("test"),
       R.guardianOff, R.line("/executeTask --autopilot run away"), R.untilHint, R.watchdogOff, R.launch("PowerShell", eng0.launch && eng0.launch.powershell), R.launch("bash / zsh", eng0.launch && eng0.launch.posix)];
     all("1.47 run plan: --json prints the engine's runPlan (the queue, each skip with its code and reason, the approval guard, the checks, dev-guardian's gate, the line to type, the watchdog read from the CLI's own environment, the launch lines); the human lines say the same in order; nothing written; 1.60: each queued feature's stops under it and the until hint after the line (got " +
       js({ j0: J0.j, h0: lines(H0.out), h1: lines(H1.out) }).slice(0, 2400) + ")", {
@@ -86,7 +87,7 @@ exports.run = ({ all, skip, spawnIn, tmp, require, __dirname }) => {
       "the queue and the skip": () => !!J0.j && js(J0.j.queue) === js([{ feature: "alpha", next: steps.implement({ task: 1 }), stops: [{ story: "US-1", title: "Pay", open: 4, checkpoint: "US-3 works." }] }]) && beta.code === "deps" && beta.detail === "alpha",
       "the watchdog set": () => !!J1.j && J1.j.watchdog === true && J0.j.watchdog === false,
       "the lines": () => H0.code === 0 && js(lines(H0.out)) === js(want0),
-      "the watchdog set: said, no launch lines": () => js(lines(H1.out)) === js([...want0.slice(0, 10), R.watchdogOn]),
+      "the watchdog set: said, no launch lines": () => js(lines(H1.out)) === js([...want0.slice(0, 11), R.watchdogOn]),
       "read only": () => before === after,
     });
   }
@@ -269,6 +270,41 @@ exports.run = ({ all, skip, spawnIn, tmp, require, __dirname }) => {
       "--until on report": () => U.reportUntil.code === 1 && U.reportUntil.out.includes(USAGE),
       "a feature without --until": () => U.featureAlone.code === 1 && U.featureAlone.out.includes(USAGE),
       "report: the stop": () => rep.code === 0 && lines(rep.out)[1] === R.untilReport("zeta") && !!repJ.j && repJ.j.until === "zeta",
+      "read only": () => before === after,
+    });
+  }
+
+  // ---- 1.61 run report --history: every run recorded here, newest first, and the pace ----------------------------------------------
+  {
+    const R = MSG("en").cliOutput.run;
+    const p0 = path.join(tmp, "run-history-none"); S.initProject(p0, ["core"], "en");
+    const p = path.join(tmp, "run-history"); S.initProject(p, ["core"], "en");
+    const T0 = Date.UTC(2026, 11, 20, 10, 0), iso = (min) => new Date(T0 + min * 60000).toISOString();
+    const exec = path.join(p, ".specs", ".execution");
+    fs.mkdirSync(exec, { recursive: true });
+    fs.writeFileSync(path.join(exec, "runs.jsonl"), js({ run: iso(0), at: iso(0), endAt: iso(40), mode: "run", away: false, end: "done",
+      features: [{ feature: "alpha", end: "done", ticked: 4, at: iso(40) }, { feature: "beta", end: "skipped", ticked: 0, at: iso(40) }] }) + "\n");
+    S.autopilotRecord(p, [{ ev: "start", run: iso(100), at: iso(100), session: "s", mode: "run", away: true, lang: "en", queue: ["alpha"], skipped: [], decisions: {}, until: "alpha" }], { start: true });
+    S.autopilotRecord(p, [{ ev: "feature-end", run: iso(100), at: iso(130), feature: "alpha", code: "paused" + ESC + "[2J", line: "x", ticked: [5, 6], decisions: 0 }]);
+    const before = tree(p);
+    const none = cli(p0, ["run", "report", "--history"], false), noneJ = cli(p0, ["run", "report", "--history", "--json"], false);
+    const H = cli(p, ["run", "report", "--history"], false), J = cli(p, ["run", "report", "--history", "--json"], false);
+    const planH = cli(p, ["run", "plan", "--history"], false);
+    const after = tree(p);
+    const eng = S.runHistory(p);
+    const when = (at) => { const d = new Date(at); const q = (n) => String(n).padStart(2, "0"); return S.dayOf(at) + " " + q(d.getHours()) + ":" + q(d.getMinutes()); };
+    const want = [R.historyHead(2),
+      R.historyRun(when(iso(100)), null, 1, R.historyNoEnd, true, "alpha", true), "    " + R.historyFeature("alpha", "paused [2J", 2),
+      R.historyRun(when(iso(0)), when(iso(40)), 2, R.ended.done, false, "", false), "    " + [R.historyFeature("alpha", R.endLabel.done, 4), R.historyFeature("beta", R.endLabel.skipped, 0)].join(" · "),
+      R.pace(12.5, 2)];
+    all("1.61 run report --history: --json prints the engine's runHistory; the human lines — how many, each run newest first (its local start and end, its features, away, until, the last run marked, how it ended) and its features' ends with their ticks, then the pace; none recorded: one line; plan takes no --history; both only read (got " +
+      js({ none: lines(none.out), h: lines(H.out), planH: planH.out.slice(0, 200) }).slice(0, 2400) + ")", {
+      "none: one line": () => none.code === 0 && js(lines(none.out)) === js([R.historyNone]),
+      "none, --json": () => noneJ.code === 0 && !!noneJ.j && js(noneJ.j) === js({ ok: true, lang: "en", runs: [], pace: null }),
+      "--json = runHistory": () => J.code === 0 && js(J.j) === js(eng) && eng.runs.length === 2,
+      "the lines": () => H.code === 0 && js(lines(H.out)) === js(want),
+      "no control character reaches the terminal": () => !H.out.includes(ESC),
+      "plan --history: the usage": () => planH.code === 1 && planH.out.includes("| report [--history]"),
       "read only": () => before === after,
     });
   }

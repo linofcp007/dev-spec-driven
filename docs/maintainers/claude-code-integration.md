@@ -755,9 +755,10 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     the in-place-write mutant killed).
   - **The record** — `.specs/.execution/run.jsonl` (the folder ignores itself), the LAST run only: the grant's `start` line
     truncates it (`writeFileAtomic`), `feature-end` and `end` lines append through the write gate (git-ignored, so a line written
-    while an agent runs — the run's end at its pause — voids no review). Its keys are fixed (`RUN_KEYS`; frozen in mcp/tests/fixtures/run-record.v1.jsonl): `start {run, at, session (sha256 of
-    the session id, 16 hex), mode, away, lang, queue, skipped, decisions}` · `feature-end {run, feature, code, line?, why?,
-    ticked, decisions}` · `end {run, code}`. A report anyone can write, never evidence: `runReport` checks every value it shows
+    while an agent runs — the run's end at its pause — voids no review). Its keys are fixed (`RUN_KEYS`; frozen in mcp/tests/fixtures/run-record.v2.jsonl — v1, the 1.47–1.60 lines without an end's
+    time, is still read: cli/tests/10-guards-run.js reports one): `start {run, at, session (sha256 of
+    the session id, 16 hex), mode, away, lang, queue, skipped, decisions, until?}` · `feature-end {run, at (1.61: when it was
+    written, a UTC instant — runStep's one `now` per stop), feature, code, line?, why?, ticked, decisions}` · `end {run, at, code}`. A report anyone can write, never evidence: `runReport` checks every value it shows
     (control characters out, lengths cut — by code points, `cutPoints`, as the pause line and a checkpoint's text a push names:
     never half a surrogate pair, NOTICE-3's class —, counts as counts). `dev-spec run plan | report` (CLI-only — cli/tests/02-surfaces-
     parity.js NOT_OPERATIONS): the plan — queue, skips, the approval guard, the checks and dev-guardian's gate, the line to type,
@@ -765,6 +766,20 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     the hooks read the main checkout's, guards.js worktreeProject: when the two copies differ the plan is not the run's queue, and
     `--project <the main checkout>` makes them agree — stated, review 2's R2-RUNFIX-02); the report — each feature's end, its ticks, the checkpoints passed unseen (a section the run ticked into, every
     task of it ticked now, a checkpoint closing it), the decisions past the start's count, each check's standing, its next step.
+  - **The history (1.61)** — `.specs/.execution/runs.jsonl`: one summary line per EARLIER run — `{run, at, endAt, mode, away,
+    until?, end, features: [{feature, end, ticked (a count), at}]}` (`historyEntry`'s key order) —, written when the next run
+    starts (`keepRun`, inside `autopilotRecord`'s start, before the truncation: the record's run if it is another run than the one
+    starting; the file rewritten whole through `writeFileAtomic`, the last `RUN_HISTORY_MAX` = 100 kept, a run already there
+    replaced). A summary is `runReport`'s reading of the lines (a feature's FIRST end counts) and is read back the same way: every
+    value checked (`recText` cuts, a time only a UTC instant, a count only a count, ≤ 200 features). `runHistory` (`dev-spec run
+    report --history`, CLI-only) lists every run newest first — the history's, then the record's own (`last: true`) — and the
+    pace. **The pace** (`runPace`): for each feature end with a time and a tick, the minutes since the run's boundary before it
+    (its start, or the end line before it — features run one after the other) over the tasks it ticked; the median of the newest
+    `PACE_SAMPLES` (20); a line with no time breaks the chain (the next span would hold two features), a feature with no tick is no
+    sample but still a boundary, over a day per task (`PACE_TASK_MAX_MIN`) is no pace. **The estimate** in `runPlan`: the open
+    tasks the run would take — a story's stop: its cover's (`until.open`); else each queued feature's (`coverOf(…, "all").open`)
+    — × the pace, rounded → `{tasks, minutesPerTask, minutes, samples}` | null; the plan prints it, or "none yet". Rows:
+    mcp/tests/10-guards-autopilot-history.js (cli/tests/10-guards-run.js `run report --history`).
   - **The end** — every end the Stop answers (`done`, `stopped`, `stalled`, `paused`, `gone`, a run's end) adds
     `terminalSequence`: ESC `]9;` + its text without a C0 / DEL / C1 character, ≤ 200 characters, + BEL (built with
     `String.fromCharCode`); it shows only where the terminal reads OSC 9 — never in the VS Code extension, `-p`, the SDK or a
@@ -3324,6 +3339,10 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   named only the section left — a turn ticking two sections' tasks named one — and named a section on a step back: it names
   every section a push moves forward past, whole. The end notice's order (written before the grant goes) and its removal at any
   prompt came from a notifier's reading: a Stop-time reader that sees neither file knows no end is coming.
+- **1.61 (the run history)** — the user's ask (2026-12-22): every run kept and how long a run should take. 1.47 had cut "a run
+  history and its trim, `run report --all`" for scope, not on a finding. Built: an end line's time, `runs.jsonl` (written at the
+  NEXT start, so a run that never wrote its end is kept too), `run report --history`, the pace and the plan's estimate. The
+  record's format moved to v2 (the fixture); v1 lines still read (no time: no pace from them).
 
 ### Guard mode
 - **1.13** — guard mode (`meta.guard`, `hooks/guard-hook.js`), first written up with the catalog / drift / restore notes.

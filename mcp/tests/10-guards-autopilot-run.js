@@ -273,9 +273,11 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, __dirname }) => {
       const sha = crypto.createHash("sha256").update(g.sid).digest("hex").slice(0, 16);
       const label = (f, n) => steps.implement({ task: n });
       const endText = Rn.endDone() + Rn.endTicked("alpha") + Rn.endWaiting(Rn.endWord.paused("beta")) + Rn.reportHint();
-      // the record against the fixture: its lines, keys in order, the codes — the run id, the time and the session hash stood in
-      const fixture = fs.readFileSync(path.join(__dirname, "tests", "fixtures", "run-record.v1.jsonl"), "utf8").split("\n").filter(Boolean);
-      const norm = (log1 || []).map((e) => js(e).split(js(f0 && f0.at)).join('"<at>"').split(js(sha)).join('"<session>"'));
+      // the record against the fixture: its lines, keys in order, the codes — the run id, the time and the session hash stood in;
+      // 1.61 (v2): an end line's own time (a UTC instant, when it was written) stands in as "<t>" — a line without one stays as it is
+      const fixture = fs.readFileSync(path.join(__dirname, "tests", "fixtures", "run-record.v2.jsonl"), "utf8").split("\n").filter(Boolean);
+      const instant = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(v);
+      const norm = (log1 || []).map((e) => js(e.ev !== "start" && instant(e.at) ? { ...e, at: "<t>" } : e).split(js(f0 && f0.at)).join('"<at>"').split(js(sha)).join('"<session>"'));
       all("1.47 autopilot (D2 / D3): `--autopilot run` grants the queue's first feature, every task, with subagents (its texts: the queue, the subagents, the stated limits); at the feature's last tick the push names the next one (the parent: done, no next); a pause with no agent running leaves that feature to the user and the run goes on — here to its end; the end rings; the record's lines equal fixtures/run-record.v1.jsonl (got " +
         js({ out: g.out && g.out.systemMessage, f0, next, f1, nextBeta, log1 }).slice(0, 3000) + ")", {
         "the grant": () => !!f0 && f0.mode === "run" && f0.feature === "alpha" && f0.subagents === true && js(f0.tasks) === "[1,2,3,4]" && f0.section === 0 &&

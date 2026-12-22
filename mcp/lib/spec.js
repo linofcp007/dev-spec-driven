@@ -83,7 +83,7 @@ const { addTrack, affectsWarnings, agentCosts, appendTasks, APPROVAL_GUARD_LEVEL
   parseGitLog, parseTasks, parseTracks, PHASES, placeholderReport, planBridge, planPaths,
   posixPwshScript, posixShellSyntax, projectChecks, protectHashFirst, protectWalkFirst, projectLang, pwshParseFailure, runsPwsh, readRoadmap, readState, removeFeature, removeTrack, renameFeature,
   renderRoadmapHtml, renderRoadmapMd, resolveFeature, resolveProjectDir, unexpandedVar, expandHome, notProjectFolder, resolveRunShell, resolveTask, restoreFeature,
-  roadmap, roadmapData, roadmapReport, roadmapTailLines, RTM_STATUSES, runPlan, runReport, scaffoldSteeringFile, scanCodebase, scanTestCode,
+  roadmap, roadmapData, roadmapReport, roadmapTailLines, RTM_STATUSES, runPlan, runReport, runHistory, scaffoldSteeringFile, scanCodebase, scanTestCode,
   setDependency, SIGNAL_CONCEPTS, SIGNALS, SIZE_POINTS, slugify, specDoctor, specsRoot, specUpgrade, specVersionStatus, garden, gardenLines,
   spikeInfo, statusFeature, statusLine, statusLineProject, steeringFrontMatter, steeringGlobMatch, STEERING_IMPORT_TOOLS,
   STOP_RECENT_HOURS, stopCheck, stopCheckEnabled, stopClaims, stripHtmlComments, summarizeRunOutput,
@@ -346,6 +346,7 @@ module.exports = {
   autopilotRecord, // (projectDir, entries, {start}) → the run's lines into .specs/.execution/run.jsonl (the start truncates it) → written?
   runPlan, // (projectDir, {watchdog, cwd}) → the runnable features in roadmap order, the skipped ones and why, the guard, the checks, the line to type
   runReport, // (projectDir) → the last run's record read against each feature now: its end, ticks, checkpoints passed unseen, decisions, checks
+  runHistory, // (projectDir) → 1.61 every run recorded here, newest first (.specs/.execution/runs.jsonl + the last one), and the recent pace
 
   decide: featureLocked(decide), // spec_decide / `dev-spec decide` — append a D-n entry to decisions.md (under the feature lock)
   decisionLog, // decisions.md text → its entries [{ id, n, title, kind, date, at, affects, supersedes, context, decision, consequences, line }]

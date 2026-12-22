@@ -178,7 +178,8 @@ marcada — e o `/executeTask --autopilot run until <feature>` termina um run de
 pode correr agora); o
 `dev-spec run plan --until <história|feature>` mostra o que levaria e a linha a escrever. Pede-o por palavras tuas ("trabalha
 sozinho até o login com Google funcionar") e o Claude encontra a história e dá-te essa linha: és tu que a escreves.
-O `dev-spec run plan` mostra o que um run levaria, o `dev-spec run report` como correu o último. Quando o
+O `dev-spec run plan` mostra o que um run levaria e quanto deve demorar ao teu ritmo recente, o `dev-spec run report`
+como correu o último, e o `dev-spec run report --history` todos os anteriores (os últimos 100). Quando o
 autopilot termina, o terminal é notificado (onde lê OSC 9) e fica um aviso curto na pasta temporária do sistema para
 qualquer notificador ler. Enquanto a sessão tiver uma tarefa agendada pendente (um `/loop`, um CronCreate), a linha é
 recusada — um prompt agendado não se distingue de um escrito por ti: cancela a tarefa e escreve a linha depois de um turno
