@@ -4260,6 +4260,15 @@
       "added": "2026-11-27T01:02:20.330Z"
     },
     {
+      "identity": "8be07544789a5b922ef476a1d6b7be9541c5bee7b9dcb132eb036c0f781e3dd1",
+      "match_id": "82ecea8be4e5dbd04dc2282ad28562520a25815c170282354644918d9dfe01b1",
+      "fingerprint": "7d02d103d9a525be947f2084352ffa7c40eb350db53a1715c9b9669c5c3b9977",
+      "severity": "medium",
+      "title": "RegExp() called with a `alts` function argument, this might allow an attacker to cause a Regular Expression Denial-of-Service (ReDoS) wit…",
+      "file_path": "mcp/lib/engine/exposed.js",
+      "added": "2026-12-23T19:02:44.474Z"
+    },
+    {
       "identity": "8c0b450e4c129ff8fe34c443791d4795b2a398ce8c3f4b006d0886052a2f39ac",
       "match_id": "ae4ea4f574a085e63cee33639b9d4f53d354650fd9921284ab643e679e45fc71",
       "fingerprint": "56160fd5642db059c94071966d7790a882848f5b81f1fb96b561f9ef7f49248a",
@@ -4294,6 +4303,15 @@
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "scripts/shell-lex-check.js",
       "added": "2026-12-21T13:30:54.993Z"
+    },
+    {
+      "identity": "8d31be2cd77cce393c76e6e10b7826885d340903a766916206513fa32fd16d72",
+      "match_id": "54e60642cf96beeeef199ba2ea053808e91bc4622bb0e4ef35654073b47d0a01",
+      "fingerprint": "ba070f9994ba2998e9a0db47eca409e47cf2658117c18f580182410b96f9771e",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "mcp/lib/engine/quality.js",
+      "added": "2026-12-23T19:02:44.474Z"
     },
     {
       "identity": "8d38b5545a4a41179f1dcdc01c8a7943db430ee3dbda5a5158b9b00fc7db6f80",
