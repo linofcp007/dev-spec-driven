@@ -927,7 +927,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   repository's root (a plain clone carries one) ran: `fromPathOnly` (cli/git.js) sets `NoDefaultCurrentDirectoryInExePath` on this
   process around the start alone — libuv reads the CALLER's environment; left set, a `_Verify:_` would not find its own `gradlew` —,
   precommit-check.js for its whole run. A new start of a bare name goes through it. And a `.git` file or a commondir naming
-  `//host/share` had every hook ask that host (Windows may send NTLM with it): probe.js `foreignShare`, read by gitSites and
+  `//host/share` had every hook ask that host (Windows may send NTLM with it): probe.js `foreignShare` (this computer's own drive as a share is no other host: 1.55 R4FIX pairs a record by it), read by gitSites and
   guards.js gitCheckoutOf before any call on the path; the folder's own share (a mapped drive's too) is still followed. **Stated:** the read-only review's check runs `git status` — the config's
   fsmonitor and clean filter with it —, as the reviewer it watches does a moment later; blanking a repository's own filters
   would read git-crypt's and a local git-lfs's files as changed, and a submodule's config is out of reach. `dev-spec log` still

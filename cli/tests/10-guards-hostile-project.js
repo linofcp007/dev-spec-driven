@@ -2,6 +2,7 @@
 // A project someone else prepared (a folder with its own .git/config, git hooks and .specs/): no hook of the plugin and no reading command runs anything it names, or holds, or asks a host it names; only --run does (1.62).
 
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const { spawn, spawnSync } = require("child_process");
 
@@ -194,8 +195,12 @@ exports.run = async ({ all, skip, runAsync, tmp, CLI, require, __dirname }) => {
       for (const n of ["a", "b"]) { S.sessionProject({ cwd: at(n), anchors: [at(n === "a" ? "b" : "a")] }); S.roadmapReport(at(n)); S.guardLevel(at(n)); }
     } finally { for (const k of Object.keys(real)) fs[k] = real[k]; }
     const share = "//srv/share/x", rule = [P.foreignShare(share, "C:/p"), P.foreignShare("//srv", "C:/p"), P.foreignShare(share, "//SRV/share/p"), P.foreignShare("C:/x", "C:/p")];
-    all("1.62 a .git that names a folder on another host (a zip can carry one) has no hook or command ask that host: a broken repository, its own share still read (got " + js({ far, seen, rule }) + ")", {
+    // This computer's own drive as a share is this computer; a share it offers, another host's drive or a WebDAV port on it is not.
+    const own = ["//localhost/c$/x", "//127.0.0.1/C$/x", "//" + os.hostname() + "/c$/x"].map((x) => P.foreignShare(x, "C:/p"));
+    const other = ["//localhost/share/x", "//localhost/ipc$/x", "//srv/c$/x", "//localhost@8080/c$/x", "//localhost.evil.test/c$/x", "//127.0.0.1.evil.test/c$/x"].map((x) => P.foreignShare(x, "C:/p"));
+    all("1.62 a .git that names a folder on another host (a zip can carry one) has no hook or command ask that host: a broken repository, its own share still read (got " + js({ far, seen, rule, own, other }) + ")", {
       silent: () => !far.length, broken: () => js(seen) === js([[0, true, true], [0, true, true]]), rule: () => js(rule) === js([true, true, false, false]),
+      own: () => own.every((x) => x === false), other: () => other.every((x) => x === true),
     });
   }
 };

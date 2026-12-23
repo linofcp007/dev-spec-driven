@@ -111,10 +111,12 @@ function shareOf(p) {
 }
 // (1.62) Does a path a project's own file names (a `.git` file's gitdir, a commondir) lie on a host the folder d does not? Such a path is
 // never touched: a folder from a zip whose `.git` says `gitdir: //host/x` had every hook knock on that host. A folder on that same share (by
-// its own path or its real one: a mapped drive) keeps its repository.
+// its own path or its real one: a mapped drive) keeps its repository. This computer's own drive written as a share (`//localhost/c$/…`, its
+// name or a loopback address for the host) is no other host: read as such, a respelled gitdir would hide a lowered guards' record (1.55 R4FIX).
 function foreignShare(p, d) {
   if (!isNetwork(p)) return false;
-  const s = shareOf(p);
+  const s = shareOf(p), own = s === null ? null : /^\\\\([^\\]+)\\[a-z]\$$/.exec(s);
+  if (own && (own[1] === "localhost" || /^127(?:\.\d{1,3}){3}$/.test(own[1]) || own[1] === require("os").hostname().toLowerCase())) return false;
   return s === null || (s !== shareOf(d) && s !== shareOf(realPathLoose(d) || d));
 }
 

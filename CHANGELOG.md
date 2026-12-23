@@ -32,7 +32,7 @@ or if you open projects that other people wrote, above all on Windows. No new to
   `taskkill` too. Every release up to 1.61.0 is affected.
 - **A `.git` file could name a folder on another computer.** With `gitdir: //host/share` in a prepared folder, the hooks asked
   that host for it, and Windows may send the user's sign-in proof with the request. Such a path is no longer touched, unless the
-  project lies on that same share.
+  project lies on that same share or the path is a drive of this computer (`//localhost/c$/…`).
 - **A folder's own git configuration could name a command that a read ran.** `dev-spec metrics` ran the program in
   `core.fsmonitor`. When a git object was missing, `metrics` and the after-check (after a Bash call that moved HEAD) let git
   fetch it with the program the folder's remote names. Neither happens now. The after-check reports the object as missing, and
@@ -49,7 +49,7 @@ All of these were found by our own review. We know of no use of them.
   filter). `SECURITY.md` says so.
 
 ### Tests
-- `node mcp/test.js` 4541 assertions (was 4541), `node cli/test-cli.js` 792 (was 792).
+- `node mcp/test.js` 4547 assertions (was 4541), `node cli/test-cli.js` 796 (was 792).
 - New `mcp/tests/15-quality-exposed.js`: each surface and each answer in EN / PT / ES, sentences that only mention one, the
   skips, the nudge, the warn with its stamp, the upgrade list and the guidance.
 - New `cli/tests/10-guards-hostile-project.js`: a project whose git configuration, git hooks, checks and `_Verify:_` lines all
