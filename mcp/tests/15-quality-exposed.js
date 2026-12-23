@@ -58,6 +58,8 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, root, tmp, approveBe
       section: () => js(sec("## Exposed surface\n\nNone: an internal tool on one machine, no route is served.\n")) === js({ open: [], answered: ["login", "upload"], section: true }),
       sectionPt: () => sec("## Superfície exposta\n\nNenhuma: ferramenta interna, sem rotas.\n", "pt").section === true,
       emptySection: () => sec("## Exposed surface\n\n## Overview\nx\n").open.length === 2,
+      designNames: () => open("The buyer sees the order.", "en", { design: "# Design\n\n## Overview\nThe route `GET /orders/:id` reads it.\n" }) === "record", // a route often appears in the design first
+      designAnswers: () => sec("## Overview\nLocked after 5 attempts; images only, 5 MB.\n").open.length === 0,
     });
   }
 
