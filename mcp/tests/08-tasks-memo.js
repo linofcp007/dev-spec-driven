@@ -132,4 +132,51 @@ exports.run = async ({ ok, all, eq, S, tmp, hookIn, require, __dirname }) => {
         E.taskPeerStamps(mine[0]) === E.taskPeerStamps(theirs[0]),
     });
   }
+
+  // (1.63) One call over more tasks.md characters than the process-wide memo keeps (4 M) scans each text ONCE however many passes it
+  // makes: a 114-feature project (6.7 M characters) scanned every one three times in each SessionStart. Outside a call the memo's own
+  // bound still holds (the second pass scans again), and nothing of the call's own is kept after it.
+  {
+    const { CTX } = require("./lib/engine/ctx.js");
+    const big = [0, 1, 2, 3].map((i) => "# Tasks " + i + "\n\n" + ("x" + i).repeat(700000) + "\n\n- [ ] 1. [US1] Step of " + i + "\n");
+    const pass = () => big.forEach((t) => E.taskBlocks(t));
+    const s0 = scans();
+    E.withReadCache(() => { pass(); pass(); pass(); });
+    const s1 = scans();
+    const left = CTX.TASK_BLOCKS;
+    pass(); pass();
+    const s2 = scans();
+    all("1.63: one engine call scans each tasks.md once past the memo's 4 M characters — three passes over 4 texts of 1.4 M: 4 scans; outside a call the bound stands (two passes re-scan), and the call's own scans are freed with it (got " +
+      js({ inCall: s1 - s0, outside: s2 - s1, left }) + ")", {
+      once: () => s1 - s0 === 4,
+      bound: () => s2 - s1 >= 5,
+      freed: () => left === null,
+      own: () => E.withReadCache(() => { const a = E.taskBlocks(big[0]); a[0].text = "mine"; return E.taskBlocks(big[0])[0].text !== "mine"; }),
+    });
+  }
+
+  // (1.63) SessionStart's two project-wide extras (drift, overlaps) give way once the hook's time runs out: the features still come —
+  // past its timeout the hook said nothing at all. The clock is Date.now(), moved on 6 s a call here by a preload.
+  {
+    const q = path.join(tmp, "proj-ss-budget");
+    S.initProject(q, ["core"], "en");
+    for (const n of ["Alpha", "Beta"]) {
+      const f = S.createFeature(q, n, ["core"], "", undefined, "en");
+      fs.writeFileSync(path.join(f.dir, "tasks.md"), "# Tasks\n\n- [ ] 1. [US1] Edit the shared module\n  - _Implements: src/shared.js_\n  - _Verify: node --test_\n");
+    }
+    const late = path.join(tmp, "ss-late.js");
+    fs.writeFileSync(late, "const d = Date.now; let n = 0; Date.now = () => d() + 6000 * n++;\n");
+    const start = (pre) => {
+      const r = spawnSync(process.execPath, [...pre, path.join(__dirname, "..", "hooks", "spec-hook.js")], { cwd: q, encoding: "utf8", timeout: 60000,
+        input: js({ session_id: "s", cwd: q, hook_event_name: "SessionStart", source: "compact" }), env: { ...process.env, CLAUDE_PROJECT_DIR: "", SPEC_PROJECT_DIR: "" } });
+      try { return JSON.parse(r.stdout).hookSpecificOutput.additionalContext; } catch { return "failed: " + String(r.stderr).slice(0, 200); }
+    };
+    const onTime = start([]), slow = start(["-r", late]);
+    const hj = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "hooks", "hooks.json"), "utf8")).hooks.SessionStart.flatMap((g) => g.hooks);
+    all("1.63: a slow SessionStart keeps the features and leaves out the overlap line (asked for on demand too); an ordinary one has both (got " + js({ onTime, slow }) + ")", {
+      onTime: () => /alpha/.test(onTime) && /beta/.test(onTime) && /↔/.test(onTime),
+      slow: () => /alpha/.test(slow) && /beta/.test(slow) && !/↔/.test(slow),
+      timeout: () => hj.length === 1 && hj[0].timeout === 20,
+    });
+  }
 };

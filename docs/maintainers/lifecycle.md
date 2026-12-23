@@ -245,7 +245,7 @@ ONE read-only report of the whole project by priority (engine/garden.js, the laz
 - **The lesson kind (1.41)** — why a confirmed review finding happened, as the agent that wrote the code gave it (the loop:
   references/subagent-execution.md → 7b). `spec_decide {kind: "lesson", cause, target?}` (CLI `decide <f> --kind lesson --cause
   <code> [--target <path>]`): `cause` one of `LESSON_CAUSES` (`guidance-missing` · `guidance-wrong` · `example-copied` ·
-  `tool-friction` · `model-error` — a string in the schema, the refusal lists them: `causeRequired`, `badCause`); `cause` /
+  `tool-friction` · `model-error` — an enum in the schema since 1.63, the refusal lists them: `causeRequired`, `badCause`); `cause` /
   `target` on another kind → `lessonOnly`; `target` decided on its TEXT (`lessonTarget`: backticks dropped, a control character
   or a line terminator — U+2028 / U+2029 too, `RE_LINE_TERMINATOR`: the marker reader ends the line there — none, then
   quality.js `projectPath` — `badTarget`) and, for `guidance-wrong` / `example-copied` (`LESSON_TARGET_THERE`: the
@@ -419,6 +419,11 @@ hits `api` in "fix the api timeout"):
 
 ## History
 How the rules above came to be, section by section — grep a release (`1.21.1`) or a finding id (`M8`, `r6 B3`) here.
+
+### Decisions (1.63, measured in use)
+- 86 of 1,283 `spec_decide` calls in 21 days were refused, each one made again: 32 for a title of 201–277 characters
+  (`DECISION_TITLE_MAX` 200 → 300; over 1,926 real titles the longest is 277), 40 for a sentence in `cause` or a `cause` on a decision
+  — the schema said only "string". It now lists `LESSON_CAUSES` and says the two fields are a lesson's.
 
 ### Catalog, drift, restore
 - **1.13** — `SPECS.md` became a generated catalog guarded like the roadmap; `_Supersedes:_`; the finish drift baseline and

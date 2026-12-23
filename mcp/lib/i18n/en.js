@@ -1985,6 +1985,7 @@ const msg = {
       fillMissing: "it doesn't exist yet",
       fillEmpty: "it has no content beyond headings",
       fillPlaceholders: (n, first) => `${n} template placeholder(s) left (first: ${first})`,
+      uiLibrary: "[UI] Before the design: if this session has a UI library's tools (`search_references`, `find_ui_references`), ask it one question per view and write the ones used in UI States — references/ui-design-patterns.md → Real screens first. None: go on.",
       fillHint: {
         "classification.md": (slug) => `confirm the tracks and write the blast radius and compliance tags (/spec ${slug}), then /approve ${slug} classification`,
         "requirements.md": (slug) => `check it with /clarify ${slug} and ears_validate (${DEV_SPEC} ears ${slug})`,

@@ -89,7 +89,7 @@ const { addTrack, affectsWarnings, agentCosts, appendTasks, APPROVAL_GUARD_LEVEL
   STOP_RECENT_HOURS, stopCheck, stopCheckEnabled, stopClaims, stripHtmlComments, summarizeRunOutput,
   supersedesWarnings, taskBlocks, taskBrief, taskCommits, taskDependsSpec, taskMarkers, taskSchedule, taskSize,
   taskWaves, TEMPLATE_ARTIFACTS, templateKey, templates, templateSets, traceCheck, traceGapLines,
-  traceGaps, traceMatrix, traceWarningLines, TRACK_MARKER, TRACK_SECTIONS, TRACKERS, trackLabel, trackPacks, FEATURE_SIZES, TRACK_OVERLAPS, TRACK_TASK_OVERLAPS,
+  traceGaps, traceMatrix, traceWarningLines, LESSON_CAUSES, TRACK_MARKER, TRACK_SECTIONS, TRACKERS, trackLabel, trackPacks, FEATURE_SIZES, TRACK_OVERLAPS, TRACK_TASK_OVERLAPS,
   changeViews, closestName, today, dayOf, decodeText, specsReadBlocked, featureBranch, IMPORT_TOOLS,
   userDefaults, VALID_TRACKS, verificationStatus, verifyPipeMasked, commandHasControl, controlVisible, windowsShellFailure, withFeatureLock, withinRoot,
   withReadCache, writeFileAtomic, writeRoadmapHtml, writeRoadmapMd, journalMergedState, afterCheck } = engine;
@@ -383,6 +383,7 @@ module.exports = {
 
   // right-sized rigor (data: the sizes; the sections / tasks two tracks both scaffold — the tiers are TRACK_SECTIONS' own)
   FEATURE_SIZES, // ["xs", "s", "m", "l"] — spec_create {size}
+  LESSON_CAUSES, // a lesson's causes, in order (frozen) — spec_decide {kind: "lesson", cause}
   TRACK_OVERLAPS, // [{drop: [track, section], by: [[track, section]…]}]
   TRACK_TASK_OVERLAPS, // [{drop: [track, position], by: track}]
   changeViews, // (change.md text) → { criteria, tasks }: its criteria without the task blocks / the task blocks alone, line for line

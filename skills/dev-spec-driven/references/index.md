@@ -72,7 +72,7 @@ the whole library.
   levels, locking, CAP / PACELC)
 - +api: `references/api-design-patterns.md` (versioning, breaking changes, problem+json, pagination, idempotency, ETag,
   rate limits, contract tests)
-- +ui: `references/ui-design-patterns.md` (design system first and its registry `.specs/steering/design-system.md`,
+- +ui: `references/ui-design-patterns.md` (real screens first, design system first and its registry `.specs/steering/design-system.md`,
   component contracts, UI states and the worst case, forms and interaction details, motion, how each state is
   announced and where focus goes, WCAG 2.2 AA and how to test it, i18n, performance budgets) ·
   `references/ui-code-scan.md` (what `spec_scan {designSystem}` reads in the code and what it doesn't, the UI checks it

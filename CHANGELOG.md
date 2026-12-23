@@ -3,6 +3,29 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.63.0] — 2026-12-23
+
+Found by reading three weeks of real use: what the plugin refused, what came too late and what nobody asked for. No new tool,
+command, operation or dependency.
+
+### Added
+- **Real screens first.** When the next step is a +ui feature's `design.md`, `spec_next_action` says to ask the session's UI
+  library one question per view, if there is one (`search_references`, `find_ui_references`). `references/ui-design-patterns.md` →
+  Real screens first says how: three screens at most, what each one changes, and the project's own design system wins. It is
+  never a gate, and a session without such a library goes on.
+
+### Fixed
+- **A big project could lose its context after a compaction.** The session-start hook scanned each `tasks.md` three times past
+  4 million characters of them. A project with 114 features took 4.4 seconds, and more than the 10-second limit on a busy machine:
+  the hook then said nothing at all. It now takes about 3 seconds, has 20, and leaves out its two optional lines (changed files,
+  overlapping features) when time runs short.
+- **`spec_decide` refused titles of 201 to 300 characters.** The limit is now 300.
+- **`spec_decide` did not say what `cause` takes.** Its schema now lists the five causes, and says that `cause` and `target` belong to
+  a lesson.
+
+### Tests
+- `node mcp/test.js` 4551 assertions (was 4547), `node cli/test-cli.js` 796 (was 796).
+
 ## [1.62.0] — 2026-12-23
 
 Attack tools driven by AI try the simple things first: a default password, a file left on the server, another user's id in the

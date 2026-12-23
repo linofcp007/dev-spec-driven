@@ -41,6 +41,7 @@ function loadSpec() {
 }
 
 const DRIFT_MAX_FILES = 200; // SessionStart hashes at most this many recorded _Implements:_ files, else skips the drift check
+const EXTRAS_BUDGET_MS = 5000; // SessionStart's project-wide extras (drift, overlaps) start only this long after the hook began (its timeout: 20 s)
 const SESSION_MAX_FEATURES = 20; // SessionStart lists at most this many features (the most relevant), then "+N more — /spec-status"
 // The hook's answer: exactly one JSON object — the context line(s) — the runner prints (hook-utils finish: it exits once the write is
 // flushed); no text → null, a silent exit. Callers `return emit(...)`.
@@ -98,6 +99,7 @@ function decide(raw) {
 }
 
 function handle(payload, event) {
+  const t0 = Date.now();
   if (event === "SessionStart") {
     try {
       // the session's project (spec.sessionProject — the nearest dev-spec .specs/ at or above the cwd, a
@@ -130,6 +132,10 @@ function handle(payload, event) {
           .sort((a, b) => a.r - b.r || b.t - a.t || (a.f.name < b.f.name ? -1 : 1)).slice(0, SESSION_MAX_FEATURES).map((x) => x.f));
         shown = list.features.filter((f) => keep.has(f));
       }
+      // (1.63) the features are what the session needs back after a compaction; the two project-wide extras below them (drift, overlaps)
+      // are asked for on demand too, so they give way once EXTRAS_BUDGET_MS of the hook's time is gone — a hook past its timeout says
+      // nothing at all (a 114-feature project under load: 5 of 479 compactions)
+      const extras = () => Date.now() - t0 < EXTRAS_BUDGET_MS;
       const lines = shown.map((f) => h.sessionLine(f.name, f.tracks, phase(f.phase), f.tasksDone, f.tasks));
       if (shown.length < list.features.length && h.sessionMore) lines.push(h.sessionMore(list.features.length - shown.length));
       // Drift since finish (finished features only — a reopened one is not; archived ones are left to `dev-spec drift`,
@@ -137,7 +143,7 @@ function handle(payload, event) {
       // recorded files (or ~8 MB of them) nothing is hashed — `dev-spec drift` still checks on demand. Never blocks or
       // breaks the session line.
       try {
-        const d = spec.drift(pdir, null, { maxFiles: DRIFT_MAX_FILES, maxBytes: 8 * 1024 * 1024, activeOnly: true });
+        const d = extras() && spec.drift(pdir, null, { maxFiles: DRIFT_MAX_FILES, maxBytes: 8 * 1024 * 1024, activeOnly: true });
         if (d && d.ok && !d.skipped) d.features.filter((x) => x.drifted).forEach((x) => lines.push(m.drift.hookLine(x.feature, x.changed.length + x.missing.length + x.nowPresent.length)));
       } catch { /* best-effort */ }
       // .specs/ from an older dev-spec (roadmap.json meta.specVersion absent or older than this engine — spec_init /
@@ -150,7 +156,7 @@ function handle(payload, event) {
       // cross-feature file overlap: ONE line when two active features' open tasks plan the same files (or an active
       // feature plans files a finished one recorded in its drift baseline). Text reads only — nothing hashed; never throws.
       try {
-        const ov = spec.featureOverlaps(pdir);
+        const ov = extras() ? spec.featureOverlaps(pdir) : null;
         if (ov && ov.pairs.length && m.forecast) {
           const names = ov.pairs.slice(0, 3).map((p) => p.a + (p.kind === "finished" ? " → " : " ↔ ") + p.b).join(", ") + (ov.pairs.length > 3 ? ", …" : "");
           lines.push(m.forecast.overlap.hookLine(ov.pairs.length, names));

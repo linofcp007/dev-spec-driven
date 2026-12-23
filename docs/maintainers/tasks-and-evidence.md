@@ -1113,6 +1113,9 @@ Engine: the `B5` block of `engine/evidence.js`.
   ~4 M characters held (~400 features of 10 KB; half that when a track-filtered text doubles the keys) or 1,024 texts, a
   project-wide call scans the oldest again; a long-lived process (the MCP server) keeps ≤ ~26 MB for it (the keys 4–8 MB, one- or
   two-byte, + ~17.5 MB of blocks — measured at 1,024 × 4 KB). `taskBlocks.scans` counts the misses (in-process, never in a result).
+  **One call keeps its own scans** (1.63, `CTX.TASK_BLOCKS`, freed with the withReadCache scope): past 4 M characters every pass of one
+  call — status, the light feature list, the overlaps — evicted what the next one asked for, and each text was scanned once per
+  pass; the process-wide bound is unchanged.
 - **A task line** is `[-*+] [ ] N. text`; the tasks fingerprint's tick normalization (`uncheckTasks`, state.js) takes the same
   bullets, and a fingerprint made on `- [x]` alone still matches. Task numbers are numeric (`01.` is task 1); `resolveTask(tasks,
   n, inactive)` picks the first OPEN task of a duplicated number — an ACTIVE one first (1.44): the first open active copy, else
