@@ -181,12 +181,7 @@ const expandHome = (p) => probe().expandHome(p);
 const unexpandedVar = (v) => probe().unexpandedVar(v);
 
 // The share a network path lies on (`\\host\share`, lower case, `\\?\UNC\` read as `\\`), or null.
-function shareOf(p) {
-  if (!isNetwork(p)) return null;
-  const s = String(p).replace(/\//g, "\\").replace(/^\\\\\?\\UNC\\/i, "\\\\");
-  const m = /^\\\\([^\\]+)\\([^\\]+)/.exec(s);
-  return m ? ("\\\\" + m[1] + "\\" + m[2]).toLowerCase() : null;
-}
+const shareOf = (p) => probe().shareOf(p);
 
 // ONE reading of an MCP tool's projectDir, shared by the approval hook and mcp/server.js (it accepted a
 // local file:// URI the hook read as a relative folder: spec_approve {projectDir: "file:///…/projA", force: true} went through at ask).

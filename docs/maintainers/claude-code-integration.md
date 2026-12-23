@@ -920,8 +920,15 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   payload fails the row — and the reading commands, and looks at what ran. Two paths did before 1.62: `spec_metrics`' `ls-files`
   ran `core.fsmonitor`, and a missing object was FETCHED by the command a promisor remote names
   (`remote.<n>.uploadpack`) — by `metrics` and, with nobody asking, by the after-check's `cat-file` once a Bash call had moved
-  HEAD. Now `LAZY_OFF` (cli/git.js: GIT_NO_LAZY_FETCH for git 2.44+, GIT_ALLOW_PROTOCOL=none for any git): the object reads as
-  missing, so the after-check reports the change. **Stated:** the read-only review's check runs `git status` — the config's
+  HEAD. Now the after-check reads with `LAZY_OFF` (cli/git.js: GIT_NO_LAZY_FETCH for git 2.44+, GIT_ALLOW_PROTOCOL=none for any
+  git): the object reads as missing, so it reports the change. `metrics` asks `mayFetch` first (a partial clone by its config) and
+  reads no history there — with LAZY_OFF alone it took a missing state file for "no revert took a finish away" (the review's M1).
+  Two more were older and Windows-only. A bare program name is looked for in the start folder BEFORE the PATH, so a `git.exe` at a
+  repository's root (a plain clone carries one) ran: `fromPathOnly` (cli/git.js) sets `NoDefaultCurrentDirectoryInExePath` on this
+  process around the start alone — libuv reads the CALLER's environment; left set, a `_Verify:_` would not find its own `gradlew` —,
+  precommit-check.js for its whole run. A new start of a bare name goes through it. And a `.git` file or a commondir naming
+  `//host/share` had every hook ask that host (Windows may send NTLM with it): probe.js `foreignShare`, read by gitSites and
+  guards.js gitCheckoutOf before any call on the path; the folder's own share (a mapped drive's too) is still followed. **Stated:** the read-only review's check runs `git status` — the config's
   fsmonitor and clean filter with it —, as the reviewer it watches does a moment later; blanking a repository's own filters
   would read git-crypt's and a local git-lfs's files as changed, and a submodule's config is out of reach. `dev-spec log` still
   fetches in a treeless clone, on the user's command.

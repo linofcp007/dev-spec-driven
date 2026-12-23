@@ -167,8 +167,8 @@ review findings — is in History at the end.
   phase's template), over the view `exposed`. The stamp scheme: `exposed: true` on every design approval and its record; one
   without it passes with "approved before 1.62". spec_upgrade lists it, never as `attention` (`EXPOSED_CHECK`). The best
   answer is a criterion: trace_check then asks for its test, so the attack becomes one with no check of its own. The words were
-  tuned on 45 sentences and on the suites' 1,223 spec strings (58 fire, nearly all rightly); a new word comes with its hard
-  negative in 15-quality-exposed.js. The guide: `references/exposed-surface.md`.
+  tuned on 45 sentences and on the suites' spec strings; a new word comes with its hard negative in 15-quality-exposed.js
+  (`clerk`, `entra` and `401` are everyday words too: read only next to what makes them the product or the status). The guide: `references/exposed-surface.md`.
 - **One question bank** — /clarify --grill's "Constraints round" skips a question an active track's design sections own
   (+dist: atomicity … dependency failure; +saas: volume; +api: idempotent creates, concurrent updates), and a sized design's
   Error Handling points at the IF…THEN criteria instead of asking again (prose only). The critical-flow nudge and checks

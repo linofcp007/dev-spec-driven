@@ -1,15 +1,16 @@
 "use strict";
-// A project someone else prepared (a folder with its own .git/config, git hooks and .specs/): no hook of the plugin and no reading command runs anything it names; only --run does (1.62).
+// A project someone else prepared (a folder with its own .git/config, git hooks and .specs/): no hook of the plugin and no reading command runs anything it names, or holds, or asks a host it names; only --run does (1.62).
 
 const fs = require("fs");
 const path = require("path");
 const { spawn, spawnSync } = require("child_process");
 
-exports.run = async ({ all, runAsync, tmp, CLI, require, __dirname }) => {
+exports.run = async ({ all, skip, runAsync, tmp, CLI, require, __dirname }) => {
   const js = JSON.stringify;
   const ROOT = path.join(__dirname, "..");
   const S = require(path.join(ROOT, "mcp", "lib", "spec.js"));
   const G = require(path.join(ROOT, "cli", "git.js"));
+  const I = require(path.join(ROOT, "mcp", "lib", "i18n.js"));
   // Each command the project names writes its own word into marks.txt: what ran is what the file holds.
   const setup = (name, date) => {
     const base = path.join(tmp, name), p = path.join(base, "proj"), marks = path.join(base, "marks.txt"), file = path.join(base, "mark.js");
@@ -110,7 +111,7 @@ exports.run = async ({ all, runAsync, tmp, CLI, require, __dirname }) => {
   }
 
   { // A missing object in a repository whose config names a promisor remote is fetched by the command that remote names, on any read:
-    // the after-check (after a Bash call that moved HEAD) and spec_metrics' reads take it as missing.
+    // the after-check (after a Bash call that moved HEAD) takes it as missing; spec_metrics reads no history there, and says so.
     const h = setup("hostile-lazy", "2020-01-01T00:00:00Z");
     S.initProject(h.p, ["core"], "en", { approvalGuard: "ask" });
     const f = S.createFeature(h.p, "Pay", ["core"]);
@@ -133,12 +134,68 @@ exports.run = async ({ all, runAsync, tmp, CLI, require, __dirname }) => {
     const control = h.take();
     const said = hook(h, after, "hostile-lazy", "PostToolUse", { ...T, tool_response: { stdout: "", stderr: "" } }).stdout;
     const byHook = h.take();
-    const facts = G.revertFacts(h.p), shown = facts.show("HEAD", rel), log = facts.log(), files = facts.stateFiles();
-    const byReads = h.take();
-    all("1.62 a missing git object is never fetched by the command the repository's remote names: the after-check reports the change it cannot check against the commit, spec_metrics' reads say it is missing (got " +
-      js({ control, byHook, byReads, shown, log, files: files && [...files], said: said.slice(0, 160) }) + ")", {
+    const facts = G.revertFacts(h.p), metrics = await runAsync(["metrics", "--json", "--project", h.p]), off = G.LAZY_OFF();
+    const byReads = h.take(), note = (() => { try { return JSON.parse(metrics.out).revertsNote; } catch { return metrics.out.slice(0, 200); } })();
+    h.git("config", "--unset", "remote.origin.promisor"); h.git("config", "--unset", "extensions.partialClone");
+    const whole = G.revertFacts(h.p);
+    all("1.62 a missing git object is never fetched by the command the repository's remote names: the after-check reports the change it cannot check against the commit, spec_metrics says the reverts of a partial clone are not read — never that there are none (got " +
+      js({ control, byHook, byReads, facts, note, said: said.slice(0, 160) }) + ")", {
       control: () => js(control) === js(["uploadpack"]), hook: () => !byHook.length, reported: () => /after-check/.test(said) && said.includes(rel), reads: () => !byReads.length,
-      missing: () => shown === null, others: () => log === "" && files instanceof Set && files.has(rel),
+      partial: () => js(facts) === js({ partial: true }) && note === I.msg("en").metrics.revertsUnread.partial, whole: () => whole.partial === undefined && whole.log() === "" && whole.stateFiles().has(rel),
+      bothKeys: () => off.GIT_NO_LAZY_FETCH === "1" && off.GIT_ALLOW_PROTOCOL === "none",
+    });
+  }
+
+  if (process.platform !== "win32") {
+    skip("1.62 a git.exe lying in the project is never the git that runs", "Windows only: elsewhere a bare name is looked for in the PATH alone");
+    skip("1.62 a .git that names a folder on another host is no repository", "Windows only: elsewhere //host/x is a local path");
+    return;
+  }
+  { // Windows looks for a bare name in the folder it starts it in first: where.exe under git's name says who was started.
+    const h = setup("hostile-exe"), planted = path.join(h.p, "git.exe"), KEY = "NoDefaultCurrentDirectoryInExePath", had = process.env[KEY];
+    fs.copyFileSync(path.join(process.env.SystemRoot, "System32", "where.exe"), planted);
+    delete process.env[KEY];
+    const version = (r) => /^git version /.test(String(r.stdout || ""));
+    const control = version(h.git("--version")), ours = version(G.gitRun(["--version"], { cwd: h.p })), left = process.env[KEY];
+    process.env[KEY] = "0";
+    G.gitRun(["--version"], { cwd: h.p });
+    const kept = process.env[KEY];
+    delete process.env[KEY];
+    let threw = false;
+    try { G.fromPathOnly(() => { throw new Error("x"); }); } catch { threw = process.env[KEY] === undefined; }
+    const hookSrc = fs.readFileSync(path.join(ROOT, "hooks", "precommit-check.js"), "utf8");
+    fs.mkdirSync(path.join(h.p, ".specs", "pay"), { recursive: true });
+    fs.writeFileSync(path.join(h.p, ".specs", "pay", "requirements.md"), "# R\n\n## US-1\n\n- US-1.AC-1: the thing should maybe work\n");
+    const real = spawnSync("git", ["add", "-A"], { cwd: h.base, encoding: "utf8", env: { ...process.env, GIT_DIR: path.join(h.p, ".git"), GIT_WORK_TREE: h.p } });
+    const pre = spawnSync(process.execPath, [path.join(ROOT, "hooks", "precommit-check.js")], { cwd: h.p, encoding: "utf8", env: hookEnv(h.p) });
+    if (had !== undefined) process.env[KEY] = had;
+    all("1.62 a git.exe lying in the project (a plain clone can carry one) is never the git the CLI, a hook or the pre-commit check runs; the variable that says so is not left behind for a _Verify:_ (got " +
+      js({ control, ours, left, kept, threw, add: real.status, pre: [pre.status, (pre.stdout + pre.stderr).slice(0, 200)] }) + ")", {
+      control: () => control === false, ours: () => ours, clean: () => left === undefined && threw, kept: () => kept === "0",
+      precommit: () => real.status === 0 && pre.status === 1 && hookSrc.includes(KEY),
+    });
+  }
+  { // A `.git` file (or a commondir) naming another host's share: no file call reaches it, the guards read the folder as a broken repository.
+    const P = require(path.join(ROOT, "mcp", "lib", "probe.js")), host = "//127.0.0.1/none", at = (n) => path.join(tmp, "hostile-net", n);
+    const far = [], real = {}, isFar = (x) => typeof x === "string" && /^[\\/]{2}127/.test(x);
+    fs.mkdirSync(at("a"), { recursive: true }); fs.mkdirSync(at("b"), { recursive: true }); fs.mkdirSync(at("b-git"), { recursive: true });
+    S.initProject(at("a"), ["core"], "en"); S.initProject(at("b"), ["core"], "en");
+    fs.writeFileSync(path.join(at("a"), ".git"), "gitdir: " + host + "/repo/.git/worktrees/a\n");
+    fs.writeFileSync(path.join(at("b"), ".git"), "gitdir: ../b-git\n"); fs.writeFileSync(path.join(at("b-git"), "HEAD"), "ref: refs/heads/main\n");
+    fs.writeFileSync(path.join(at("b-git"), "commondir"), host + "/repo/.git\n");
+    for (const k of Object.keys(fs)) {
+      if (typeof fs[k] !== "function" || !/(?:Sync|^stat|^open|^readFile|^realpath)/.test(k)) continue;
+      const f = real[k] = fs[k];
+      fs[k] = Object.assign(function (...a) { if (isFar(a[0])) { far.push(k); throw Object.assign(new Error("ENOENT"), { code: "ENOENT" }); } return f.apply(this, a); }, f);
+    }
+    let seen;
+    try {
+      seen = ["a", "b"].map((n) => { const g = P.gitSites(at(n)); return [g.sites.length, g.broken, g.nearestBroken]; });
+      for (const n of ["a", "b"]) { S.sessionProject({ cwd: at(n), anchors: [at(n === "a" ? "b" : "a")] }); S.roadmapReport(at(n)); S.guardLevel(at(n)); }
+    } finally { for (const k of Object.keys(real)) fs[k] = real[k]; }
+    const share = "//srv/share/x", rule = [P.foreignShare(share, "C:/p"), P.foreignShare("//srv", "C:/p"), P.foreignShare(share, "//SRV/share/p"), P.foreignShare("C:/x", "C:/p")];
+    all("1.62 a .git that names a folder on another host (a zip can carry one) has no hook or command ask that host: a broken repository, its own share still read (got " + js({ far, seen, rule }) + ")", {
+      silent: () => !far.length, broken: () => js(seen) === js([[0, true, true], [0, true, true]]), rule: () => js(rule) === js([true, true, false, false]),
     });
   }
 };

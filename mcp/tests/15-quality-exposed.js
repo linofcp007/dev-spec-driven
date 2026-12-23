@@ -21,13 +21,14 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, root, tmp, approveBe
       ["en", "admin", "Admin panel to manage customers."], ["en", "admin", "A back office for the support team."], ["pt", "admin", "Painel de administração para gerir clientes."], ["es", "admin", "Panel de administración para gestionar clientes."],
       ["en", "upload", "Users upload a profile picture."], ["en", "upload", "Customers attach their documents to the claim."], ["pt", "upload", "Os utilizadores enviam um ficheiro com a morada."], ["es", "upload", "El usuario puede subir un archivo."],
       ["en", "url", "Import a product image from a URL."], ["en", "url", "The owner enters the webhook URL of the shop."], ["pt", "url", "Importar a imagem a partir de um URL."], ["es", "url", "Importar la imagen desde una URL."],
+      ["en", "login", "The client authenticates with a password."], ["en", "login", "The store clerk logs in with email and password."], ["pt", "login", "O utilizador entra com o email e a palavra-passe."], ["pt", "link", "O dono partilha um link do relatório."],
       ["en", "link", "The owner creates a shareable link to the report."], ["pt", "link", "O dono cria um link público do relatório."], ["es", "link", "El dueño crea un enlace compartido."],
     ];
     const NEG = [
       ["en", "After login the user sees the dashboard."], ["en", "The page requires a login."], ["en", "Show the last login date on the profile."], ["pt", "Depois do login o utilizador vê o painel."], ["es", "Después del login el usuario ve el panel."],
       ["en", "Show the upload speed in the network widget."], ["en", "The logging in the worker is structured."], ["en", "The user signs the contract in the office."], ["en", "The administrator role is described in the handbook."],
       ["en", "The link in the footer opens the help page."], ["en", "Read the rate from src/lib/tax.ts and round it."], ["en", "See https://example.org/docs/orders for the format."], ["en", "Export the monthly report as CSV."],
-      ["en", "A CLI that renames files in a folder."], ["en", "Sort the table by name and by date."], ["en", "Group the sales by identity provider."],
+      ["en", "The orders are sorted by id."], ["en", "Show the sign-up numbers of the month."], ["en", "The job attaches the invoice PDF to the email."], ["en", "A CLI that renames files in a folder."], ["en", "Sort the table by name and by date."], ["en", "Group the sales by identity provider."],
     ];
     const posBad = POS.filter(([l, k, t]) => open(t, l) !== k).map(([l, k, t]) => [k, t, open(t, l)]);
     const negBad = NEG.filter(([l, t]) => js(state(t, l)) !== js({ open: [], answered: [], section: false })).map(([l, t]) => [t, state(t, l)]);
@@ -39,7 +40,7 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, root, tmp, approveBe
   }
 
   { // An answer closes ITS question alone; another surface's answer closes nothing.
-    const YES = [
+    const YES = [["record", "GET /orders/:id. IF there is no session THEN answer 401."], ["record", "GET /orders/:id answers 401 Unauthorized without a token."], ["login", "Users log in with a password, through Clerk Auth."], ["login", "Users log in with Microsoft Entra ID."], 
       ["login", "Users log in with a password. IF five attempts fail THEN THE SYSTEM SHALL wait."], ["login", "Users log in with a password, with rate limiting."], ["login", "Users can log in with a passkey."], ["login", "Os utilizadores podem iniciar sessão. SE falharem cinco tentativas ENTÃO espera.", "pt"],
       ["record", "GET /orders/:id. IF another user asks for it THEN 404."], ["record", "GET /products/:id is public by design."], ["record", "GET /orders/:id answers only the owner."], ["record", "Só o dono lê GET /faturas/:id.", "pt"], ["record", "Solo el dueño lee GET /facturas/:id.", "es"],
       ["admin", "Admin panel for customers. IF a user who is not an admin opens any route THEN 403."], ["admin", "Users without MFA must not access the admin panel."], ["admin", "Painel de administração: um utilizador que não é admin não pode aceder.", "pt"],
@@ -47,7 +48,7 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, root, tmp, approveBe
       ["url", "Import an image from a URL; private addresses are refused."], ["url", "Import from a URL, from an allow-list."], ["url", "Importar a partir de um URL; a rede interna é recusada.", "pt"],
       ["link", "A shareable link that expires after 7 days."], ["link", "A public link the owner can revoke."], ["link", "Un enlace compartido que caduca.", "es"],
     ];
-    const NO = [["record", "GET /orders/:id with rate limiting."], ["login", "Users log in with a password; only the owner sees the order."], ["upload", "Users upload a photo; IF another user asks for it THEN 404."], ["record", "GET /orders/:id. IF the order does not exist THEN 404."],
+    const NO = [["record", "GET /orders/:id shows 401 items at most."], ["login", "Users log in with a password; the store clerk entra na loja."], ["record", "GET /orders/:id with rate limiting."], ["login", "Users log in with a password; only the owner sees the order."], ["upload", "Users upload a photo; IF another user asks for it THEN 404."], ["record", "GET /orders/:id. IF the order does not exist THEN 404."],
       ["record", "GET /orders/:id returns the user's orders."], ["admin", "Admin panel to manage customers, 5 MB of data."]];
     const yesBad = YES.filter(([k, t, l]) => { const s = state(t, l); return s.open.some((o) => o.kind === k) || !s.answered.includes(k); }).map(([k, t, l]) => [k, t, state(t, l)]);
     const noBad = NO.filter(([k, t]) => !state(t).open.some((o) => o.kind === k)).map(([k, t]) => [k, t, state(t)]);

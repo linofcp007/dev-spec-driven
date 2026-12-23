@@ -25,7 +25,7 @@ const A = "(?:an?|the|their|its|his|her|your|my|any|uma?|uns|umas|o|os|as|seus?|
 
 // Who may do it, said for the one who may not: another user, a signed-in person who is no admin — or open on purpose.
 const ACCESS = [
-  "401", "unauthenticated", "(?:only|solely)[\\s-]+(?:by[\\s-]+)?(?:an?[\\s-]+|the[\\s-]+|its[\\s-]+|their[\\s-]+)?(?:owners?|users?[\\s-]+who|authors?|creators?|admins?|administrators?|staff|managers?|members?|customers?)",
+  "401(?![\\s-]+(?!unauthori[sz]ed)\\p{L})", "unauthenticated", "(?:only|solely)[\\s-]+(?:by[\\s-]+)?(?:an?[\\s-]+|the[\\s-]+|its[\\s-]+|their[\\s-]+)?(?:owners?|users?[\\s-]+who|authors?|creators?|admins?|administrators?|staff|managers?|members?|customers?)",
   "belongs?[\\s-]+to[\\s-]+(?:another|someone|a[\\s-]+different)", "(?:not|isn'?t|aren'?t)[\\s-]+(?:theirs|an?[\\s-]+admin\\p{L}*)", "non-?admins?", "(?:must|shall|may|can)[\\s-]?not[\\s-]+(?:access|open|see|read|reach)", "n[ãa]o[\\s-]+(?:podem?|deve(?:m|r[ãa]o)?)[\\s-]+(?:aceder|acessar|ver|abrir|ler)", "no[\\s-]+(?:pueden?|deben?)[\\s-]+(?:acceder|ver|abrir|leer)", "without[\\s-]+the[\\s-]+(?:\\p{L}+[\\s-]+)?(?:role|permission)",
   "public[\\s-]+(?:on[\\s-]+purpose|by[\\s-]+design)", "no[\\s-]+(?:login|account|sign-?in|authentication)[\\s-]+(?:is[\\s-]+)?(?:needed|required)", "anyone[\\s-]+(?:may|can)[\\s-]+(?:read|see|view|open)",
   "(?:s[óo]|apenas|somente)[\\s-]+(?:pel[oa]s?[\\s-]+|[oa]s?[\\s-]+|um[\\s-]+)?(?:dono|propriet[áa]ri[oa]|autor|administrador|admin|gestor|gerente|membro|cliente|utilizador|usu[áa]rio)\\p{L}*",
@@ -40,19 +40,19 @@ const NOT_BUILT = "(?<!(?<![\\p{L}\\p{N}])(?:after|before|since|last|previous|fi
 const SURFACES = {
   login: {
     named: () => word([
-      NOT_BUILT + "log-?ins?", "log(?:s|ging)?[\\s-]+in[\\s-]+(?:with|using|by|to)", "(?:to|can|could|may|must|shall)[\\s-]+log[\\s-]+in", NOT_BUILT + "sign(?:s|ing)?[\\s-]?(?:in|up)(?:[\\s-]+(?:with|using|form|page|screen))",
-      "(?:to|can|could|may|must|shall)[\\s-]+sign[\\s-]+(?:in|up)", "sign-?up", "(?:forgot(?:ten)?|resets?|resetting|changes?)[\\s-]+(?:" + A + "[\\s-]+)?passwords?", "password[\\s-]+(?:reset|recovery)", "magic[\\s-]+links?", "one-?time[\\s-]+(?:codes?|passwords?)",
+      NOT_BUILT + "log-?ins?", "log(?:s|ging)?[\\s-]+in[\\s-]+(?:with|using|by|to)", "authenticat(?:es?|ing)[\\s-]+(?:with|using|by)", "(?:to|can|could|may|must|shall)[\\s-]+log[\\s-]+in", NOT_BUILT + "sign(?:s|ing)?[\\s-]?(?:in|up)(?:[\\s-]+(?:with|using|form|page|screen))",
+      "(?:to|can|could|may|must|shall)[\\s-]+sign[\\s-]+(?:in|up)", "sign-?up(?![\\s-]+(?:numbers?|rates?|counts?|statistics|stats|trends?))", "(?:forgot(?:ten)?|resets?|resetting|changes?)[\\s-]+(?:" + A + "[\\s-]+)?passwords?", "password[\\s-]+(?:reset|recovery)", "magic[\\s-]+links?", "one-?time[\\s-]+(?:codes?|passwords?)",
       "(?:iniciar|inicia|iniciam|iniciando)[\\s-]+sess[ãa]o", "entrar?[\\s-]+com[\\s-]+(?:o[\\s-]+)?(?:e-?mail|utilizador|usu[áa]rio)", "(?:recuperar|repor|redefinir|alterar)[\\s-]+(?:a[\\s-]+)?(?:palavra-passe|senha|password)", "recupera[çc][ãa]o[\\s-]+d[ae][\\s-]+(?:palavra-passe|senha|password)",
       "(?:iniciar|inicia|inician|iniciando)[\\s-]+sesi[óo]n", "(?:recuperar|restablecer|cambiar)[\\s-]+(?:la[\\s-]+|su[\\s-]+)?contrase[ñn]a",
     ]),
     answered: (t) => RE_RATE_LIMIT.test(t) || word([
       "attempts?", "tries", "lock-?outs?", "lock(?:s|ed)?[\\s-]+out", "brute[\\s-]?force", "back-?off", "captcha", "cool-?down", "too[\\s-]+many", "identity[\\s-]+providers?", "single[\\s-]+sign-?on", "sso", "oauth2?", "oidc", "openid", "saml", "passkeys?",
-      "social[\\s-]+logins?", "(?:log|sign)[\\s-]+in[\\s-]+with[\\s-]+(?:google|apple|github|gitlab|microsoft|facebook)", "auth0", "clerk", "cognito", "keycloak", "okta", "entra", "supabase[\\s-]+auth", "firebase[\\s-]+auth", "tentativas?", "for[çc]a[\\s-]+bruta", "intentos?", "fuerza[\\s-]+bruta", "demasiad[oa]s?",
+      "social[\\s-]+logins?", "(?:log|sign)[\\s-]+in[\\s-]+with[\\s-]+(?:google|apple|github|gitlab|microsoft|facebook)", "auth0", "clerk(?:\\.(?:com|dev|js)|[\\s-]+auth\\p{L}*)", "cognito", "keycloak", "okta", "(?:microsoft|azure|ms)[\\s-]+entra", "entra[\\s-]+id", "supabase[\\s-]+auth", "firebase[\\s-]+auth", "tentativas?", "for[çc]a[\\s-]+bruta", "intentos?", "fuerza[\\s-]+bruta", "demasiad[oa]s?",
     ]).test(t),
   },
   record: {
     // /orders/:id · /orders/{id} · /orders/<int:id> — a path with a parameter, in code or prose; or "by its id"
-    named: () => /(?:\/[\w.~-]{1,40})+\/(?::[A-Za-z_]\w{0,40}|\{[A-Za-z_]\w{0,40}\}|<(?:\w{1,20}:)?\w{1,40}>)|(?<![\p{L}\p{N}_-])(?:by|pel[oa]|por)[\s-]+(?:(?:its|their|the|an?|seu|su|el)[\s-]+)?(?:ids?|identifier|identificador)(?![\p{L}\p{N}_-])/iu,
+    named: () => /(?:\/[\w.~-]{1,40})+\/(?::[A-Za-z_]\w{0,40}|\{[A-Za-z_]\w{0,40}\}|<(?:\w{1,20}:)?\w{1,40}>)|(?<![\p{L}\p{N}_-])(?<!(?:sort(?:s|ed|ing)?|order(?:ed|ing)|group(?:s|ed|ing)?|ordenad[oa]s?|agrupad[oa]s?)[\s-]+)(?:by|pel[oa]|por)[\s-]+(?:(?:its|their|the|an?|seu|su|el)[\s-]+)?(?:ids?|identifier|identificador)(?![\p{L}\p{N}_-])/iu,
     answered: accessAnswered,
   },
   admin: {
@@ -64,7 +64,7 @@ const SURFACES = {
   },
   upload: {
     named: () => word([
-      "upload(?:s|ed|ing)?(?![\\s-]+(?:speed|progress|bandwidth|rate))", "attach(?:es|ed|ing)?[\\s-]+(?:" + A + "[\\s-]+)?(?:\\p{L}+[\\s-]+)?" + FILE,
+      "upload(?:s|ed|ing)?(?![\\s-]+(?:speed|progress|bandwidth|rate))", "attach(?:es|ed|ing)?[\\s-]+(?:" + A + "[\\s-]+)?(?:\\p{L}+[\\s-]+)?" + FILE + "(?![\\s-]+to[\\s-]+(?:the|an?|every)[\\s-]+e-?mail)",
       "(?:carregar?|carregam|enviar?|enviam|anexar?|anexam)[\\s-]+(?:" + A + "[\\s-]+)?" + FILE, "(?:subir|suben?|adjuntar?|adjuntan)[\\s-]+(?:" + A + "[\\s-]+)?" + FILE,
     ]),
     answered: (t) => word([
@@ -86,7 +86,7 @@ const SURFACES = {
   link: {
     named: () => word([
       "shar(?:e|ed|eable|able|ing)[\\s-]+(?:" + A + "[\\s-]+|public[\\s-]+)?(?:links?|urls?)", "public[\\s-]+(?:links?|urls?)", "anyone[\\s-]+with[\\s-]+the[\\s-]+link", "invit(?:e|ation)[\\s-]+links?",
-      "(?:links?|liga[çc](?:[ãa]o|[õo]es))[\\s-]+(?:p[úu]blic[oa]s?|partilh[áa]ve(?:l|is)|compartilh[áa]ve(?:l|is)|de[\\s-]+(?:partilha|compartilhamento|convite))", "enlaces?[\\s-]+(?:p[úu]blicos?|compartidos?|para[\\s-]+compartir|de[\\s-]+invitaci[óo]n)",
+      "partilhar?[\\s-]+(?:um|o)[\\s-]+(?:link|liga[çc][ãa]o)", "compartilhar?[\\s-]+(?:um|o)[\\s-]+link", "comparte[\\s-]+(?:un|el)[\\s-]+enlace", "(?:links?|liga[çc](?:[ãa]o|[õo]es))[\\s-]+(?:p[úu]blic[oa]s?|partilh[áa]ve(?:l|is)|compartilh[áa]ve(?:l|is)|de[\\s-]+(?:partilha|compartilhamento|convite))", "enlaces?[\\s-]+(?:p[úu]blicos?|compartidos?|para[\\s-]+compartir|de[\\s-]+invitaci[óo]n)",
     ]),
     answered: (t) => word([
       "expir\\p{L}*", "revo(?:k|g|c)\\p{L}*", "unguessable", "hard[\\s-]+to[\\s-]+guess", "random[\\s-]+tokens?", "(?:128|256)[\\s-]?bits?", "signed[\\s-]+(?:links?|urls?)", "caduc\\p{L}*", "(?:token|c[óo]digo)[\\s-]+aleat[óo]rio",

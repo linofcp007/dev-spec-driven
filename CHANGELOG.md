@@ -6,9 +6,9 @@ this project versions the plugin as a whole.
 ## [1.62.0] — 2026-12-23
 
 Attack tools driven by AI try the simple things first: a default password, a file left on the server, another user's id in the
-address. This release asks about those things in every feature, not only the ones with +sec. It also closes two ways a prepared
-folder could make the plugin run a command. Update if you build anything with a login, or if you open projects that other people
-send you as a zip. No new tool, command, operation or dependency; the MCP tool list is unchanged.
+address. This release asks about those things in every feature, not only the ones with +sec. It also closes the ways a project
+someone else prepared could make the plugin run a program or contact another computer. Update if you build anything with a login,
+or if you open projects that other people wrote, above all on Windows. No new tool, command, operation or dependency; the MCP tool list is unchanged.
 
 ### Added
 - **The exposed surface.** A spec without +sec that opens one of six things is asked what the wrong caller gets: a login, a
@@ -26,14 +26,25 @@ send you as a zip. No new tool, command, operation or dependency; the MCP tool l
   yours, and the `_Verify:_` lines are shell commands to read before the first `--run`.
 
 ### Security
+- **On Windows, a `git.exe` lying in the project ran in place of git.** Windows looks in the current folder before the PATH, so a
+  repository with that file at its root had it run by every command of the CLI that asks git, by the read-only review's hook, by the
+  after-check and by the optional pre-commit check. A plain `git clone` can bring such a file. Only the PATH is searched now, for
+  `taskkill` too. Every release up to 1.61.0 is affected.
+- **A `.git` file could name a folder on another computer.** With `gitdir: //host/share` in a prepared folder, the hooks asked
+  that host for it, and Windows may send the user's sign-in proof with the request. Such a path is no longer touched, unless the
+  project lies on that same share.
 - **A folder's own git configuration could name a command that a read ran.** `dev-spec metrics` ran the program in
   `core.fsmonitor`. When a git object was missing, `metrics` and the after-check (after a Bash call that moved HEAD) let git
-  fetch it with the program the folder's remote names. Neither happens now: the object is reported as missing. A plain
-  `git clone` never brings such a configuration; a zip or a copied folder can. Found by our own review; no report of its use.
+  fetch it with the program the folder's remote names. Neither happens now. The after-check reports the object as missing, and
+  `metrics` says that the reverts of a partial clone are not read. A plain `git clone` never brings such a configuration; a zip or
+  a copied folder can.
+
+All of these were found by our own review. We know of no use of them.
 
 ### Known limits
 - The exposed surface reads words. A login described without one of its words is not asked about, and a sentence that only
-  mentions one may be. One line of answer closes it.
+  mentions one may be. In the same way, any sentence that holds the words of an answer closes the question, whatever it says.
+- `dev-spec metrics` no longer reads the reverts of a partial clone (`git clone --filter`). It says so.
 - A read-only review still runs `git status`, and git runs what the folder's configuration names (`core.fsmonitor`, a clean
   filter). `SECURITY.md` says so.
 
@@ -42,7 +53,8 @@ send you as a zip. No new tool, command, operation or dependency; the MCP tool l
 - New `mcp/tests/15-quality-exposed.js`: each surface and each answer in EN / PT / ES, sentences that only mention one, the
   skips, the nudge, the warn with its stamp, the upgrade list and the guidance.
 - New `cli/tests/10-guards-hostile-project.js`: a project whose git configuration, git hooks, checks and `_Verify:_` lines all
-  leave a mark when they run. Every entry of `hooks.json` and the reading commands leave none. It fails on 1.61.0.
+  leave a mark when they run. Every entry of `hooks.json` and the reading commands leave none. On Windows, also a planted `git.exe`
+  and a `.git` file that names another host. It fails on 1.61.0.
 
 ## [1.61.0] — 2026-12-22
 
