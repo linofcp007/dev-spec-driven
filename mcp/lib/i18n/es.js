@@ -4107,7 +4107,7 @@ const designWeigh = {
     },
     // 1.62: la superficie expuesta — lo que la función abre a quien llegue al servidor, y la pregunta que una herramienta de ataque hace primero
     exposed: {
-      name: { login: "un inicio de sesión", record: "un registro leído por su id", admin: "un área de administración", upload: "una subida de archivos", url: "una dirección que alguien escribe", link: "un enlace compartido" },
+      name: { login: "un inicio de sesión", record: "un registro leído por su id", admin: "un área de administración", upload: "una subida de ficheros", url: "una dirección que alguien escribe", link: "un enlace compartido" },
       ask: {
         login: "¿cuántos intentos fallidos hasta tener que esperar, y un nombre incorrecto responde lo mismo que una contraseña incorrecta?",
         record: "¿qué recibe otro usuario con sesión iniciada cuando pide un id que no es suyo (404, nada leído, nada cambiado)? ¿Qué campos no puede fijar nunca el cliente (el dueño, el rol, el precio)?",
