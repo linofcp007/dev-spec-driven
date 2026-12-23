@@ -503,7 +503,8 @@ function gitVerdicts(changes, siteOf, t0, deadline) {
     const budget = Math.min(4000, Math.floor(deadline - Date.now()));
     let objs = null;
     if (headMoved && budget >= 250 && rels.every((r) => r && !r.startsWith("..") && !/[\r\n]/.test(r))) {
-      const r = require(path.join(__dirname, "..", "cli", "git.js")).gitRun(["cat-file", "--batch"], { cwd: top, input: Buffer.from(lines, "utf8"), buffer: true, timeout: budget });
+      const GIT = require(path.join(__dirname, "..", "cli", "git.js"));
+      const r = GIT.gitRun(["cat-file", "--batch"], { cwd: top, input: Buffer.from(lines, "utf8"), buffer: true, timeout: budget, env: GIT.LAZY_OFF() });
       if (r.ok) objs = batchObjects(r.stdout);
     }
     const commit = objs && objs[0] && objs[0].type === "commit" ? /^committer .* (\d+) [+-]\d{4}$/m.exec(objs[0].body.toString("utf8")) : null;

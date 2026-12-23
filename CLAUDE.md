@@ -63,7 +63,7 @@ file states the CURRENT rules first; its `## History` at the end keeps how they 
 - **`docs/maintainers/quality.md`** — before changing steering amendments, cross-feature criteria, the glossary, the
   design's trade-offs / risks / reuse checks (the m / l Reuse gate; the m / l Silent Regressions, doctor's
   `design-silent-regressions`), structure.md's Reference Examples (doctor's `reference-examples`, the brief's part), the
-  constraint nudge, the critical flows (their nudge,
+  constraint nudge, the exposed surface (engine/exposed.js, doctor's `exposed-surface`, 1.62), the critical flows (their nudge,
   doctor warns and everyday-sense cues), the brief's Reuse section, the duplicate-code detector or the design-system registry
   (`.specs/steering/design-system.md`, doctor's `ui-design-system` / `ui-deprecated`, spec_scan {designSystem}; the
   deprecated uses — the files that still import a `_Deprecated:_` component, settle's follow —; raw values against the
@@ -75,7 +75,7 @@ file states the CURRENT rules first; its `## History` at the end keeps how they 
   autopilot and away's raise — its `all` / `run`, the run's record and the end notice, 1.47; its `until`, 1.60 —, the read-only check, the e2e
   fence, the schedule fence, the after-check — its snapshot, judge, write journal and asked marker, 1.54 — each hook's fail mode), a command name, guard mode, the
   approval guard (git's pathspecs, Windows' file commands, other MCP servers' tools, the floor — the guards' record in git's common dir, 1.46), the
-  status line, user defaults, the dev-spec project probe or the plan-mode bridge: Hooks and commands · Guard mode · Human
+  status line, user defaults, the dev-spec project probe, what runs in a project someone else prepared (1.62) or the plan-mode bridge: Hooks and commands · Guard mode · Human
   approval guard · Claude Code integration.
 - **`docs/maintainers/conventions.md`** — before touching feature folders, `.state.json` / roadmap.json writes (or adding a key
   to them — the merge driver must know it), any write under .specs/ (the write gate, the dry-run sink, the write journal — 1.54) or read below it (the read

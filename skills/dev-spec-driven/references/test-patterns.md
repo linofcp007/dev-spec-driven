@@ -312,6 +312,21 @@ a test that looks wrong is reported (BLOCKED), never edited.
 
 ---
 
+## The wrong caller
+
+A feature that lets people sign in, reads a record by its id, has an admin area, takes an upload, fetches a typed address or
+hands out a shared link has a caller who should get nothing (`spec_doctor` warns `exposed-surface`; the patterns:
+[exposed-surface.md](exposed-surface.md)). The rows, on the real route:
+
+- **two users** — B reads, changes and deletes A's record → 404 each time, and A's record is as it was;
+- **no session, an expired one, a normal user on every admin route** → 401 / 403, the list of routes taken from the router;
+- **a field the client must not set** (`role`, `user_id`, `price`) → ignored or 400, the stored value unchanged;
+- **one over the limit** — the attempt, the call, the byte → refused, nothing written.
+
+Check what did NOT happen as well as the status: a 403 after the delete already ran is a passing test and a hole.
+
+---
+
 ## Negative Tests Are First-Class
 
 Every `IF ... THEN` EARS requirement corresponds to at least one negative test. Negative tests

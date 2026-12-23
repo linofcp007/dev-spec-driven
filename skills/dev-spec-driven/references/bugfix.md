@@ -102,6 +102,21 @@ fix; it stays valid as it is: tick 1 and 2 with a note, `dev-spec done <f> 1 --e
 (only `T-01` does, on task 2 — the fix), so doctor's `red-green` check asks no red run for it. Never make a guard test fail
 artificially — and never list it under `_Makes green:_`, or `red-green` will (rightly) ask for a red run it can't have.
 
+## A security bug
+
+The same four phases, with the attack as the reproduction:
+
+- **Reproduce with the attack itself** — the exact request: who sends it, with which session, what comes back. Against a
+  local or test instance the user owns, never production and never a real person's account or data. A leaked secret is
+  replaced first, before any of this: the fix does not take back what was read.
+- **`T-01` is the attack**, on the real route: user B asks for A's record, the eleventh password, the extra `role`. It asserts
+  the answer AND that nothing changed. Red while the hole is open.
+- **The root cause is the missing rule, not the one request** ("the query does not name the owner", not "order 41 was
+  readable"). Say it without naming the file, then **look for the same cause everywhere else** — every route that reads by an
+  id, every caller of that helper — and put the table in `bug.md` (place · same cause? · why). Siblings with the same cause go
+  into this fix, each with its row in the test plan; three or more ask for one guard that makes it impossible.
+- **Run the attack again at the end**, and one variation of it (another method, another id, no session), before the finish.
+
 ## When a fix doesn't work
 
 Stop and return to phase 1 with what you learned. After **three** failed fixes, stop fixing: each fix

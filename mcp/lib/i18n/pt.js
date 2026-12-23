@@ -4118,6 +4118,22 @@ const designWeigh = {
       },
       legacyPlan: (d, v = "1.33") => `plano de testes aprovado antes da ${v} — só é exigido a partir da próxima aprovação (${d})`,
     },
+    // 1.62: a superfície exposta — o que a feature abre a quem chegue ao servidor, e a pergunta que uma ferramenta de ataque faz primeiro
+    exposed: {
+      name: { login: "um início de sessão", record: "um registo lido pelo id", admin: "uma área de administração", upload: "um envio de ficheiros", url: "um endereço que alguém escreve", link: "um link partilhado" },
+      ask: {
+        login: "quantas tentativas erradas até ter de esperar, e um nome errado responde o mesmo que uma palavra-passe errada?",
+        record: "o que recebe outro utilizador com sessão iniciada quando pede um id que não é seu (404, nada lido, nada alterado)? Que campos é que o cliente nunca pode definir (o dono, o papel, o preço)?",
+        admin: "o que recebe um utilizador com sessão iniciada que não é administrador em cada uma das rotas, e não só no menu?",
+        upload: "que tipos e que tamanho, com um nome criado pelo servidor, servidos a partir de onde?",
+        url: "a que hosts pode o servidor ligar-se — e um endereço interno (localhost, 169.254.169.254, um redirecionamento para um deles) é recusado?",
+        link: "o token é longo e aleatório, quando expira, quem o pode revogar?",
+      },
+      clarify: (list) => `A spec abre algo a quem chegue ao servidor, e as ferramentas de ataque tentam-no antes de qualquer truque — ${list} Escreve cada resposta como um critério (SE … ENTÃO O SISTEMA DEVE …), para ter um teste próprio. (references/exposed-surface.md)`,
+      open: (list) => `a spec abre algo a quem chegue ao servidor e não diz o que recebe quem não o devia usar — ${list} Um critério para cada (SE … ENTÃO …) dá a cada um o seu teste; ou explica no design, em ## Superfície exposta, a razão de não se aplicar (references/exposed-surface.md)`,
+      answered: (names) => `superfície exposta (${names}) — a spec diz o que recebe quem não o devia usar`,
+      section: "superfície exposta — respondida na secção própria do design",
+    },
   };
 
 // ===========================================================================

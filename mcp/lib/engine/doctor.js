@@ -39,6 +39,7 @@ let expandHome, projectChecks, verifyControls, controlVisible, acDuplicates, act
   branchView, evidenceMode, approvalGuardLevel; // branchView: 1.25 (create --branch); the last two: 1.25.1 (observed-unguarded)
 let isPlaceholderTask, finishFeature, ghostMarkers; // the check registry (the tasks gate, the execution gate, its live views)
 let criticalFlowState, criticalFlowCheck; // quality.js — the critical-flow warns (1.33)
+let exposedState, exposedCheck; // exposed.js — the exposed-surface warn (1.62)
 let designSystemRegistry, designSystemCheck, designSystemGated, designSystemDeprecatedCheck; // quality.js — the design-system registry's checks (1.35; 1.37 ui-deprecated)
 let uiStatesCheck; // quality.js — 1.38 ui-states, [UI] UI States' state matrix
 let referenceExamplesCheck; // quality.js — 1.41 reference-examples, structure.md's Reference Examples table
@@ -79,7 +80,7 @@ function __link(E) { ({ approvalGuardState, guardTracked, guardFloor, evidenceTr
   featureSize, trackSectionReport, sectionVerdict,
   isChangeDir, changeScope, changeViews, criteriaText, CHANGE_FILE, planFastForwardEnd, approvalsInForce, testsStaleText,
   suspiciousVerify, worktreeProject, stateFromFile, roadmapGovernanceCheck, movedEvidence, unknownExpectValues, withoutTaskMarkers,
-  branchView, evidenceMode, approvalGuardLevel, isPlaceholderTask, finishFeature, ghostMarkers, criticalFlowState, criticalFlowCheck,
+  branchView, evidenceMode, approvalGuardLevel, isPlaceholderTask, finishFeature, ghostMarkers, criticalFlowState, criticalFlowCheck, exposedState, exposedCheck,
   designSystemRegistry, designSystemCheck, designSystemGated, designSystemDeprecatedCheck, uiStatesCheck, reviewModelsSetting, fastCheckOf, guardLevel, protectedTestsDoctor,
   portOn, portPlanCheck, portPlanProbe, portRunChecks, portSchedule, portRecheckNext, portCheckNumber, heldNote } = E); }
 
@@ -838,6 +839,9 @@ const CHECK_VIEWS = {
   // 1.33: the critical flows the user's text names (stock, a coupon, a balance, a booking, a payment…) and whether it answers them —
   // null when not asked (a bugfix, a change; +dist / +api own it where their section is scaffolded); { signals: [] } when it names none
   critical: { fn: (c) => criticalFlowState(c.projectDir, c.tracks, c.kind, c.lang, { reqs: c.read("requirements.md") || "", design: c.read("design.md") || "", size: c.size }) },
+  // 1.62: the surfaces the user's text opens (a login, a record by its id, an admin area, an upload, a typed URL, a shared link) and
+  // the ones whose question the spec leaves unanswered — null when not asked (a bugfix, a change; +sec owns it)
+  exposed: { fn: (c) => exposedState(c.projectDir, c.tracks, c.kind, c.lang, { reqs: c.read("requirements.md") || "", design: c.read("design.md") || "" }) },
 };
 // a critical flow named (critical-flows / critical-flow-tests apply)
 const criticalNamed = (c) => !!c.critical && c.critical.signals.length > 0;
@@ -1190,6 +1194,11 @@ const DOCTOR_CHECKS = [
   // design.md is still a later phase's template; a design approved before 1.33 (no `critical` stamp) passes with a note.
   { id: "critical-flows", phase: 2, applies: (c) => designed(c) && !c.laterFiles.includes("design.md") && criticalNamed(c),
     run: (c) => criticalFlowCheck("design", c.critical, c.lang, { approval: c.approvals && c.approvals.design }) },
+  // 1.62 the exposed surface: the user's text opens something to whoever reaches the server and says nothing about the one who should
+  // not get it (another user, the tenth wrong password, a 4 GB file, an internal address). A WARN, never an approval check; the
+  // same skips as critical-flows; a design approved before 1.62 (no `exposed` stamp) passes with a note.
+  { id: "exposed-surface", phase: 2, applies: (c) => designed(c) && !c.laterFiles.includes("design.md") && !!c.exposed && c.exposed.open.length + c.exposed.answered.length > 0,
+    run: (c) => exposedCheck(c.exposed, c.lang, c.approvals && c.approvals.design) },
   // Mandatory sections — `<track>-sections` per active marker track (a track pack's too). The size's rules (tiers,
   // overlaps) and the stricter filled rule: a section holding nothing but the template's guidance lines fails — a WARN on a design
   // approved already (never a phase failed retroactively; its next approval asks — the approval holds every NEW one to it).

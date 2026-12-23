@@ -3,6 +3,47 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.62.0] — 2026-12-23
+
+Attack tools driven by AI try the simple things first: a default password, a file left on the server, another user's id in the
+address. This release asks about those things in every feature, not only the ones with +sec. It also closes two ways a prepared
+folder could make the plugin run a command. Update if you build anything with a login, or if you open projects that other people
+send you as a zip. No new tool, command, operation or dependency; the MCP tool list is unchanged.
+
+### Added
+- **The exposed surface.** A spec without +sec that opens one of six things is asked what the wrong caller gets: a login, a
+  record read by its id, an admin area, an upload, an address someone types, a shared link. `spec_clarify` asks one question that
+  names them (`nudges` `exposed-surface-unstated`), and `spec_doctor` warns `exposed-surface` once the design is written. It is
+  never a gate. Each one is closed by its own answer, best written as a criterion: `trace_check` then asks for its test. A
+  design section `## Exposed surface` closes them all. It works in EN, PT and ES. A design approved before 1.62 is not flagged,
+  and `spec_upgrade` does not make it a to-do.
+- **`references/exposed-surface.md`.** For each of the six: the question, the pattern and the test, including the test with two
+  users. `/clarify --grill`, the critic and `test-patterns.md` point at it.
+- **A security bug has its own steps in the bugfix flow.** The failing test is the attack itself, on the real route. The root
+  cause is the missing rule, and the same cause is searched for in every other route. The attack runs again at the end.
+- **`SECURITY.md`.** What the plugin runs and when, and how to report a problem.
+- **How to work in a `.specs/` someone else prepared** (`references/verification.md`): the approvals recorded there are not
+  yours, and the `_Verify:_` lines are shell commands to read before the first `--run`.
+
+### Security
+- **A folder's own git configuration could name a command that a read ran.** `dev-spec metrics` ran the program in
+  `core.fsmonitor`. When a git object was missing, `metrics` and the after-check (after a Bash call that moved HEAD) let git
+  fetch it with the program the folder's remote names. Neither happens now: the object is reported as missing. A plain
+  `git clone` never brings such a configuration; a zip or a copied folder can. Found by our own review; no report of its use.
+
+### Known limits
+- The exposed surface reads words. A login described without one of its words is not asked about, and a sentence that only
+  mentions one may be. One line of answer closes it.
+- A read-only review still runs `git status`, and git runs what the folder's configuration names (`core.fsmonitor`, a clean
+  filter). `SECURITY.md` says so.
+
+### Tests
+- `node mcp/test.js` 4541 assertions (was 4541), `node cli/test-cli.js` 792 (was 792).
+- New `mcp/tests/15-quality-exposed.js`: each surface and each answer in EN / PT / ES, sentences that only mention one, the
+  skips, the nudge, the warn with its stamp, the upgrade list and the guidance.
+- New `cli/tests/10-guards-hostile-project.js`: a project whose git configuration, git hooks, checks and `_Verify:_` lines all
+  leave a mark when they run. Every entry of `hooks.json` and the reading commands leave none. It fails on 1.61.0.
+
 ## [1.61.0] — 2026-12-22
 
 The autopilot's runs now leave a history, and `dev-spec run plan` says how long the next run should take. Update if you use the

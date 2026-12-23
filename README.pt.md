@@ -81,7 +81,8 @@ DEVE ou um que nenhuma tarefa cubra; a aprovação guarda um snapshot, por isso 
 **4. Executa.** `/executeTask` — o Claude implementa a tarefa 1, corre o seu `_Verify:_` e regista a execução (comando,
 código de saída, resumo). Uma execução que falha recusa a marcação; sem execução, não há marcação. Quando o Claude não a
 consegue correr, pede-te o output — ou dá-te a linha
-`dev-spec done <feature> 1 --run` para a correres tu.
+`dev-spec done <feature> 1 --run` para a correres tu. Num repositório que clonaste, lê primeiro essas linhas `_Verify:_`:
+são comandos de shell que outra pessoa escreveu ([SECURITY.md](SECURITY.md)).
 
 **5. Fecha.** O `/spec-finish` verifica a cadeia inteira (tarefas abertas ou por verificar, edições depois de uma
 aprovação, placeholders), pede uma execução nova da tua suite completa, escreve o resumo de merge a partir da spec e pede
@@ -123,6 +124,11 @@ combinam-se — um webhook do Stripe num SaaS multi-inquilino que resume faturas
 | **+obs** | SLOs e orçamentos de erro, telemetria, alertas e runbooks, lançamento e reversão |
 | **+data** | Contratos de dados, qualidade de dados, reexecuções e backfills idempotentes, linhagem, retenção |
 | **+port** | Primeiro o porte, depois as melhorias: o comportamento antigo gravado como linha de base, uma verificação diferencial sobre um corpus, as melhorias só depois dela — e a verificação corrida de novo quando estão feitas |
+
+**O que um atacante tenta primeiro, perguntado mesmo sem +sec.** Quando uma spec abre um login, um registo lido pelo id,
+uma área de administração, um carregamento de ficheiros, um endereço que alguém escreve ou um link partilhado, o
+`spec_clarify` e o `spec_doctor` perguntam o que recebe quem não devia receber. É uma pergunta, nunca um gate, e a melhor
+resposta é um critério: assim fica com um teste.
 
 **Um só design system para todos os ecrãs.** O `dev-spec steering design-system.md` escreve o
 `.specs/steering/design-system.md` a partir do teu código — os componentes e os tokens que o projeto já tem. A partir daí, o

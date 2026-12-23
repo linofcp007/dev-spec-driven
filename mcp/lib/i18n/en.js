@@ -4475,6 +4475,22 @@ const designWeigh = {
       },
       legacyPlan: (d, v = "1.33") => `test plan approved before ${v} — asked only from its next approval (${d})`,
     },
+    // 1.62: the exposed surface — what the feature opens to whoever can reach the server, and the question an attack tool asks first
+    exposed: {
+      name: { login: "a login", record: "a record read by its id", admin: "an admin area", upload: "an upload", url: "an address someone types", link: "a shared link" },
+      ask: {
+        login: "how many wrong attempts before it waits, and does a wrong name answer the same as a wrong password?",
+        record: "what does another signed-in user get when they ask for an id that is not theirs (404, nothing read, nothing changed)? Which fields may the client never set (the owner, the role, the price)?",
+        admin: "what does a signed-in user who is not an admin get from every one of its routes, not only from the menu?",
+        upload: "which types and what size, under a name the server makes up, served from where?",
+        url: "which hosts may the server call — and is an internal address (localhost, 169.254.169.254, a redirect to one) refused?",
+        link: "is the token long and random, when does it expire, who can revoke it?",
+      },
+      clarify: (list) => `The spec opens something to whoever can reach the server, and attack tools try it before anything clever — ${list} Write each answer as a criterion (IF … THEN THE SYSTEM SHALL …), so it gets a test of its own. (references/exposed-surface.md)`,
+      open: (list) => `the spec opens something to whoever can reach the server and does not say what the wrong caller gets — ${list} One criterion each (IF … THEN …) gives each a test; or say in the design, under ## Exposed surface, why it does not apply (references/exposed-surface.md)`,
+      answered: (names) => `exposed surface (${names}) — the spec says what the wrong caller gets`,
+      section: "exposed surface — answered in the design's own section",
+    },
   };
 
 // ===========================================================================

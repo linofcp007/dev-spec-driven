@@ -912,6 +912,19 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     prompt's first 64 KB (another agent's report, a paste) reads a still-running review as "its stop never finished" → VOID.
     The stop's own `git status` runs what git's config says (a planted `core.fsmonitor` runs once more before the VOID) — with
     the reviewer's own privileges, which its shell already had.
+- **A project someone else prepared (1.62).** A folder can bring its own `.git/config`, git hooks and `.specs/`. The rule: no
+  hook of hooks.json and no reading command runs anything it names; `--run` runs the `_Verify:_` lines and the checks, printing
+  each first (cli/run.js), and the user is told to read them before the first one (references/verification.md → A `.specs/`
+  someone else prepared). cli/tests/10-guards-hostile-project.js holds it: it sets every git trap (core.fsmonitor, a clean
+  filter, textconv, an external diff, a merge driver, git's own hooks), runs EVERY entry of hooks.json — a new entry without a
+  payload fails the row — and the reading commands, and looks at what ran. Two paths did before 1.62: `spec_metrics`' `ls-files`
+  ran `core.fsmonitor`, and a missing object was FETCHED by the command a promisor remote names
+  (`remote.<n>.uploadpack`) — by `metrics` and, with nobody asking, by the after-check's `cat-file` once a Bash call had moved
+  HEAD. Now `LAZY_OFF` (cli/git.js: GIT_NO_LAZY_FETCH for git 2.44+, GIT_ALLOW_PROTOCOL=none for any git): the object reads as
+  missing, so the after-check reports the change. **Stated:** the read-only review's check runs `git status` — the config's
+  fsmonitor and clean filter with it —, as the reviewer it watches does a moment later; blanking a repository's own filters
+  would read git-crypt's and a local git-lfs's files as changed, and a submodule's config is out of reach. `dev-spec log` still
+  fetches in a treeless clone, on the user's command.
 - **The claim scan runs on a one-byte text** (mcp/lib/latin1-scan.js, loaded only for a prose past U+00FF; guards.js
   `stopScan`, hook-utils `claimScan`): V8 compiles a regex for one-byte and two-byte subjects apart, and the two-byte code of
   the patterns' `[\p{L}\p{N}_]` boundaries is large. `latin1Text` projects the prose to one Latin-1 character per code point (an
