@@ -399,19 +399,19 @@ const TOOLS = [
   {
     name: "spec_decide",
     description:
-      "Decision log: append ONE entry to .specs/<feature>/decisions.md — `## D-<n> — <title>` (a decision, a discovery or a lesson — a finding's `cause` and `target` file) with Context / Decision / Consequences. Append-only: an entry is never renumbered or rewritten. `affects` must name what exists (an AC / T / EC / NFR / SC ID, or a design section) and `supersedes` earlier entries — else nothing is written (`unknownAffects`).",
+      "Decision log: append ONE entry to .specs/<feature>/decisions.md — `## D-<n> — <title>` (a decision, a discovery or a lesson: only it takes `cause` — required — and `target`, a file) with Context / Decision / Consequences. Append-only: an entry is never rewritten. `affects` must name what exists (an ID or a design section) and `supersedes` earlier entries — else nothing is written (`unknownAffects`).",
     inputSchema: {
       type: "object",
       properties: {
         name: { type: "string", description: "Feature name/slug (a spike or a bugfix too)." },
-        title: { type: "string", description: "One line (≤ 200 characters)." },
+        title: { type: "string", description: "One line (≤ 300 characters)." },
         decision: { type: "string", description: "What was decided (a discovery: what was found)." },
         context: { type: "string", description: "Optional: why — the forces, the options weighed." },
         consequences: { type: "string", description: "Optional: what follows from it." },
         affects: { type: "array", items: { type: "string" }, description: "Optional: AC / T / EC / NFR / SC IDs, or design section headings as design.md spells them ('Data Models')." },
         supersedes: { type: "array", items: { type: "string" }, description: "Optional: the entries it replaces (D-1)." },
         kind: { type: "string", enum: ["decision", "discovery", "lesson"] },
-        cause: { type: "string" },
+        cause: { type: "string", enum: [...spec.LESSON_CAUSES] },
         target: { type: "string" },
         projectDir: PROJECT_DIR,
       },

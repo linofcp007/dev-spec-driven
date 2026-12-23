@@ -856,6 +856,7 @@ function withReadCache(fn) {
   CTX.READ_CACHE = new Map();
   CTX.GLOB_CACHE = new Map();
   CTX.XAC_MEMO = null;
+  CTX.TASK_BLOCKS = new Map();
   CTX.TEMPLATE_SCOPE_ROOT = null; // the call's project (specsRoot) and its parsed templates live as long as the scope
   CTX.TEMPLATE_MEMO = null;
   CTX.PACK_MEMO = null; // … and its track packs
@@ -867,6 +868,7 @@ function withReadCache(fn) {
     CTX.READ_CACHE = null;
     CTX.GLOB_CACHE = null;
     CTX.XAC_MEMO = null;
+    CTX.TASK_BLOCKS = null;
     CTX.TEMPLATE_SCOPE_ROOT = null;
     CTX.TEMPLATE_MEMO = null;
     CTX.PACK_MEMO = null;

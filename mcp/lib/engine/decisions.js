@@ -60,7 +60,7 @@ function __link(E) { ({ stateData, existsRaw, entryAt, activeTasks, atxHeading, 
 // it, the catalog marks it. Readers: spec_task_brief (entries citing the task's ACs / T-IDs, bounded), spec_finish's merge
 // summary, spec_export, spec_export {format: "catalog"}, spec_doctor, trace_check. HTML comments and fenced code never hold an entry.
 const DECISIONS_FILE = "decisions.md";
-const DECISION_TITLE_MAX = 200;
+const DECISION_TITLE_MAX = 300; // 1.63: 200 refused 1 real title in 41 (47 of 1,926, the longest 277), each one a call made again
 const DECISION_TEXT_MAX = 20000;
 // A "## D-3 — Title" heading → [line, hashes, number, title] | null — what
 // /^(#{2,3})[ \t]+D-(\d{1,6})(?!\d)[ \t]*(?:[—–:-]+[ \t]*)?(.*?)[ \t]*$/ matched; the title is read by a scan (the lazy title

@@ -497,4 +497,23 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, cliIn, requir
       gone: gone.startsWith("Já não existem — nunca os copie, e diga no seu relatório"),
     });
   }
+
+  // 1.63 — what 30 days of real calls were refused for (86 of 1,283): a title of 201–277 characters, a sentence in `cause`. The limit
+  // is 300, and the tool's schema lists the causes and says which kind they belong to.
+  {
+    const q = path.join(tmp, "proj-decide-163");
+    S.initProject(q, ["core"], "en");
+    const f = S.createFeature(q, "Long titles", ["core"], "", undefined, "en");
+    const at = S.decide(q, f.slug, { title: "t".repeat(300), decision: "kept whole" });
+    const over = S.decide(q, f.slug, { title: "t".repeat(301), decision: "refused" });
+    const prose = S.decide(q, f.slug, { title: "A lesson", decision: "x", kind: "lesson", cause: "the design did not list the ETL" });
+    const decideTool = (await rpc("tools/list", {})).result.tools.find((t) => t.name === "spec_decide"), tool = decideTool.inputSchema.properties;
+    const text = fs.readFileSync(path.join(f.dir, "decisions.md"), "utf8");
+    all("1.63: spec_decide takes a title of 300 characters whole (301 refused) and its schema names a lesson's causes (got " + JSON.stringify([at.ok, over.ok, over.error, prose.ok, tool.cause, tool.title]) + ")", {
+      kept: () => at.ok === true && text.includes("— " + "t".repeat(300) + "\n"),
+      refused: () => over.ok === false && /300/.test(over.error) && !text.includes("refused"),
+      prose: () => prose.ok === false && /guidance-missing/.test(prose.error),
+      schema: () => JSON.stringify(tool.cause.enum) === JSON.stringify([...S.LESSON_CAUSES]) && tool.cause.enum.length === 5 && /a lesson: only it takes `cause` — required — and `target`/.test(decideTool.description) && /300/.test(tool.title.description),
+    });
+  }
 };

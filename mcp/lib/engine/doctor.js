@@ -550,6 +550,8 @@ function fillStep(x) {
   const what = open.state === "missing" ? G.fillMissing : open.empty && !open.items.length ? G.fillEmpty
     : G.fillPlaceholders(open.items.length, `L${open.items[0].line} ${first.length > 48 ? first.slice(0, 47) + "…" : first}`);
   x.recommendation = G.fill(open.file, what, (G.fillHint[open.file] || G.fillHint.default)(slug));
+  // (1.63) a view about to be designed: real screens first, where the session has a UI library's tools (a session without one skips it)
+  if (x.tracks.includes("ui") && [open.file, ...(x.planFf ? x.planOpen.map((r) => r.file) : [])].includes("design.md")) x.recommendation += " " + G.uiLibrary;
   // size XS / S (a change's own hint says it already): the whole plan, then one approval call
   if (x.planFf && x.kind !== "change") {
     const files = [...new Set([open.file, ...x.planOpen.map((r) => r.file)])];

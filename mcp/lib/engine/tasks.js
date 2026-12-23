@@ -11,6 +11,7 @@
  */
 const path = require("path");
 const i18n = require("../i18n.js");
+const { CTX } = require("./ctx.js"); // the shared per-call state (mutated in place)
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let activeTasks, AI_SECTIONS, atxHeading, blockLines, briefDecisions, briefGlossary, briefSteering,
   bugSectionFilled, cleanTaskText, closesFence, criterionBlocks, detectTracks, ensureDir, errs, evidenceRule,
@@ -1211,8 +1212,12 @@ function taskPeerStamps(block) {
 }
 function taskBlocks(tasksText) {
   const key = String(tasksText || "");
-  let blocks = TASK_BLOCKS_MEMO.get(key);
+  // (1.63) one call's own scans first: with 6.7 M characters of tasks.md (114 features) every pass of a SessionStart — status, the
+  // light feature list, the overlaps — evicted what the next one asked for, and each text was scanned three times
+  const own = CTX.TASK_BLOCKS;
+  let blocks = (own && own.get(key)) || TASK_BLOCKS_MEMO.get(key);
   if (!blocks) { blocks = scanTaskBlocks(key); taskBlocks.scans++; }
+  if (own) own.set(key, blocks);
   lruPut(TASK_BLOCKS_MEMO, key, blocks, TASK_BLOCKS_MEMO_STATE, { maxEntries: TASK_BLOCKS_MEMO_MAX, maxChars: TASK_BLOCKS_MEMO_CHARS }); // most recently used last
   return blocks.map((b) => { const c = { ...b, body: b.body.slice(), bodyCode: b.bodyCode.slice() }; BLOCK_PEERS.set(c, blocks); return c; });
 }

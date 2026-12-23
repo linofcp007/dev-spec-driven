@@ -2100,6 +2100,14 @@ registry table's pointers name it), its rule ids read by 17-docs from `UI_RULES`
   spellings, S9 and UP-6 (prose: a modality-scoped rule — 15 false of 18 in 147 what-input repos —, a feature report's
   focus search over every view file — it would hide true removals).
 
+## Real screens first (1.63)
+`next_action`'s fill step for a +ui feature's design.md (or a plan written in one go that still holds it) ends with
+`gates.uiLibrary`: ask the session's UI library (`search_references`, `find_ui_references`) one question per view first —
+references/ui-design-patterns.md → Real screens first. A sentence, never a gate: the engine cannot see which MCP tools a session has.
+It names tool names only, no product. The subagents have no such tool, so the main session asks and `design.md` carries the
+answer. Why: beside this plugin, a library of 14,500 screens was asked nothing in 21 days
+(mcp/tests/15-quality-ui-states.js).
+
 ## UI state matrix (1.38)
 +ui's `[UI] UI States` scaffold ends in a state matrix (the template — markdown-and-trace.md → Readers, tracks.md): `State` ·
 a column per view · `Announced · focus`, a row per listed state (16 English-stable ids — languages.md). Doctor's `ui-states`

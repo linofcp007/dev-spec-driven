@@ -20,6 +20,9 @@ const CTX = {
   TEMPLATE_MEMO: null, // { root, tdirKey, sets } — this call's parsed project templates
   // packs.js — the project's track packs
   PACK_MEMO: null, // { root, dirKey, reg } — the current call's track packs (withReadCache scope)
+  // tasks.js — taskBlocks()'s scans of THIS call (Map(tasks.md text → blocks)): the process-wide memo is bounded by characters, and a
+  // project past the bound re-scanned every tasks.md on each pass of one call (1.63); freed with the scope
+  TASK_BLOCKS: null,
   GHOST_MARKERS: null, // Map(name → "[TOKEN]") — the missing packs' markers noteGhostPacks records (packs.js), same scope
   // files.js — the project folders this call works in (every specsRoot(projectDir) records its folder): the read / write gates'
   // root is the outermost one's own .specs/ (gateRootOf), same scope

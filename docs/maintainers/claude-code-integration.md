@@ -127,7 +127,10 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   stop refreshes; lifecycle.md → Roadmap files). **SessionStart** fires in every session of
   every project (the plugin is user-wide), so `sessionMayBeDevSpec()` runs the raw probe first — a superset of what
   `sessionProject()` can pick; it prints ≤ `SESSION_MAX_FEATURES` = 20 feature lines, then "+N more"
-  (mcp/tests/10-guards-hooks-cost.js). **The Stop hook** ends before the engine loads when the closing message holds no claim
+  (mcp/tests/10-guards-hooks-cost.js). Its timeout is 20 s (1.63; every other entry's 10), and its two project-wide extras — the
+  drift and the overlap lines, both asked for on demand too — start only within `EXTRAS_BUDGET_MS` = 5 s of the hook's start:
+  past its timeout the hook says NOTHING, and the feature lines are what a compacted session needs back
+  (mcp/tests/08-tasks-memo.js). **The Stop hook** ends before the engine loads when the closing message holds no claim
   pattern (hooks/stop-claims.generated.json; tasks-and-evidence.md → End-of-turn evidence gate). **The observe hook** prints
   nothing (1.41: it passes the payload's `duration_ms` on — a project check's run is timed in `.specs/.execution/timings.jsonl`,
   tasks-and-evidence.md → The friction budget; past the same pre-filter, nothing more is read); **the approval hook** only a
@@ -2827,6 +2830,10 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
 How the rules above came to be, section by section — grep a release (`1.21.1`) or a finding id (`M8`, `r6 I-I1`) here.
 
 ### Hooks and commands
+- **1.63 (measured in use)** — 5 of 479 compactions of a project with 114 features (6.7 M characters of tasks.md) lost the
+  SessionStart block to the 10 s timeout. Idle, the hook took 4.4 s: each tasks.md was scanned three times (the memo keeps 4 M
+  characters, so every pass evicted what the next asked for). One call now keeps its own scans (tasks-and-evidence.md → The scan
+  is memoized by text): 2.8–3.2 s, the same text; the extras give way when the machine is loaded.
 - **1.54** — the after-check (The after-check): the 1.53 round's stated limits were all spellings of a write the approval guard does not
   read; the round's idea, accepted by the owner, was to look at the files instead of the words. Design choices a critique settled: a
   snapshot hook of its own beside the approval hook (never its main thread: a slow walk there would pass the 6 s deadline), the journal

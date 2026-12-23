@@ -1887,6 +1887,7 @@ const msg = {
       fillMissing: "aún no existe",
       fillEmpty: "no tiene contenido además de los títulos",
       fillPlaceholders: (n, first) => `${n} placeholder(s) de la plantilla sin rellenar (primero: ${first})`,
+      uiLibrary: "[UI] Antes del diseño: si esta sesión tiene las herramientas de una biblioteca de UI (`search_references`, `find_ui_references`), hazle una pregunta por vista y escribe en Estados de la Interfaz las referencias usadas — references/ui-design-patterns.md → Real screens first. Sin ninguna: sigue.",
       fillHint: {
         "classification.md": (slug) => `confirma los tracks y escribe el radio de impacto y las etiquetas de cumplimiento (/spec ${slug}), luego /approve ${slug} classification`,
         "requirements.md": (slug) => `compruébalo con /clarify ${slug} y ears_validate (${DEV_SPEC} ears ${slug})`,

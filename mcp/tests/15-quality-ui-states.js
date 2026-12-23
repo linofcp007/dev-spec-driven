@@ -384,4 +384,32 @@ exports.run = async ({ all, rpc, payload, S, tmp, approveBefore, remeasure, requ
       },
     });
   }
+
+  // 1.63 — real screens first: the step that asks for a +ui feature's design.md names the UI library's tools (a session without them
+  // goes on), in the feature's language; no other step and no other track says it. Found in use: a library of 14,500 screens beside the
+  // plugin, never asked in 21 days.
+  {
+    const q = path.join(tmp, "proj-ui-library");
+    S.initProject(q, ["core"], "en");
+    const steps = {};
+    const at = (name, tracks, lang) => {
+      const f = S.createFeature(q, name, tracks, "", undefined, lang);
+      const before = S.nextAction(q, f.slug);
+      fs.writeFileSync(path.join(f.dir, "classification.md"), "# Classification\n\nA booking screen; nothing else is touched.\n");
+      fs.writeFileSync(path.join(f.dir, "requirements.md"), "# Requirements\n\n### US-1 (P1)\n\n1. **US-1.AC-1** — WHEN the calendar opens, THE SYSTEM SHALL show this week.\n\n- **SC-001** — a booking takes under 30 s.\n");
+      for (const ph of ["classification", "requirements"]) S.approvePhase(q, f.slug, ph, { by: "t", force: true, note: "fixture" });
+      steps[name] = [before.file, before.recommendation, S.nextAction(q, f.slug)];
+    };
+    at("ui en", ["core", "ui"], "en"); at("ui pt", ["core", "ui"], "pt"); at("ui es", ["core", "ui"], "es"); at("ui br", ["core", "ui"], "pt-BR"); at("no ui", ["core"], "en");
+    const said = (n) => /search_references/.test(steps[n][2].recommendation) && /Real screens first/.test(steps[n][2].recommendation);
+    const page = fs.readFileSync(path.join(__dirname, "..", "skills", "dev-spec-driven", "references", "ui-design-patterns.md"), "utf8");
+    all("1.63: next_action's design step of a +ui feature says to ask the session's UI library first (EN / PT / ES / pt-BR) — not the step before it, not a feature without +ui (got " +
+      JSON.stringify(Object.fromEntries(Object.entries(steps).map(([k, v]) => [k, [v[0], v[2].step, v[2].file, v[2].recommendation.slice(-130)]]))) + ")", {
+      design: () => Object.values(steps).every((v) => v[2].step === "fill" && v[2].file === "design.md"),
+      said: () => ["ui en", "ui pt", "ui es", "ui br"].every(said) && !said("no ui"),
+      notBefore: () => Object.values(steps).every((v) => v[0] !== "design.md" && !/search_references/.test(v[1])),
+      languages: () => /Before the design/.test(steps["ui en"][2].recommendation) && /Antes do design/.test(steps["ui pt"][2].recommendation) && /Antes del diseño/.test(steps["ui es"][2].recommendation) && /siga|segue/.test(steps["ui br"][2].recommendation),
+      page: () => /^## Real screens first$/m.test(page),
+    });
+  }
 };
