@@ -29,6 +29,7 @@ let builtinGlossLines, glossVisibleLines; // markdown.js — 1.42 the glossary c
 let stripEnd, steeringGlobMatch; // core.js — 1.41 the Reference Examples table (a header cell's colon; an Applies-to glob)
 let RE_IMPL_ANNOTATED; // core.js — 1.41.0 review 2: a Copy cell in implementsPath's annotated single-path form is no list
 let stateData; // state.js — 1.46 THE read of a .state.json (the revocations the repository's record keeps)
+let exposedState, exposedNudge; // exposed.js — 1.62 what the feature opens to whoever reaches the server
 function __link(E) { ({ stateData, acIndex, acOneLine, activeDesign, artifactReport, bracketPlaceholders,
   clarificationMarkers, criterionBlocks, detectTracks, dirKey, earsValidate, errs, existingFeature, featureDirs,
   featureLang, ghostMarkers, headingEntries, headingLeadRe, inactiveMarkerLines, isGenericSlot, genericAnswer, isObj, isRecord,
@@ -41,7 +42,7 @@ function __link(E) { ({ stateData, acIndex, acOneLine, activeDesign, artifactRep
   FOLD_CASE, GUARD_CODE_EXT, implementsKey, implementsPath, implementsRel, isImplementsGlob, isInsideDir, isNetworkPath, isTestCodePath, SCAN_IGNORE, toPosix, changeViews,
   featureSize, CHANGE_FILE, isChangeDir, extractSection, changeScope, builtinTemplateReqs, cueRules, SIGNALS, trackSectionTable, packFragment, packTitle, slugify, dayOf,
   closestName, sectionState, tableCells, projectFileInside, readFileHead, realRootOf, naAnswer, uiStateNames, builtinGlossLines, glossVisibleLines,
-  stripEnd, steeringGlobMatch, RE_IMPL_ANNOTATED } = E); }
+  stripEnd, steeringGlobMatch, RE_IMPL_ANNOTATED, exposedState, exposedNudge } = E); }
 
 // ---------------------------------------------------------------------------
 // spec quality: steering amendments · cross-feature acceptance criteria · the glossary
@@ -2602,6 +2603,8 @@ function userSpecText(text, tracks, sets, opts = {}) {
   }
   return out.join("\n");
 }
+// The template lines userSpecText cuts out: the built-in ones in the feature's language, the project's own.
+const specTemplateSets = (projectDir, lng) => [glossBuiltinLines(lng), glossProjectLines(projectDir, lng)].filter(Boolean);
 // → { code: "consistency-unstated", signals: [≤ 3 words, in order of appearance — one per concept, each strong phrase] } | null.
 // Reads the user's text of requirements.md and design.md (userSpecText — a pristine scaffold of any track, in any language, never
 // fires it, nor does a template criterion the spec keeps as written). Answered (A review 2) anywhere in that text — /clarify folds
@@ -2902,7 +2905,7 @@ function criticalFlowState(projectDir, tracks, kind, lang, texts) {
   RE_CRITICAL_PRODUCTS.lastIndex = 0;
   if (!any && !RE_CRITICAL_PRODUCTS.test(raw)) return { signals: [], answered: false, user: "" };
   RE_CRITICAL_PRODUCTS.lastIndex = 0;
-  const sets = [glossBuiltinLines(lng), glossProjectLines(projectDir, lng)].filter(Boolean);
+  const sets = specTemplateSets(projectDir, lng);
   const user = userSpecText(reqs, tracks, sets) + "\n" + userSpecText(design, tracks, sets);
   const signals = criticalSignals(user, lng);
   if (!signals.length) return { signals, answered: false, user };
@@ -3303,9 +3306,13 @@ function clarify(projectDir, name) {
   // identical requests at once — one question of its own, beside the consistency one (both may be asked)
   const critical = criticalFlowNudge(projectDir, dir, reqs, tracks, kind, featureLang(projectDir, name));
   if (critical) add(fm.designWeigh.clarifyCriticalFlow(critical.signals.map((w) => `'${w}'`).join(", ")));
+  // 1.62: what the feature opens — a login, a record read by its id, an admin area, an upload, an address someone types, a shared
+  // link — with the question an attack tool asks first left unanswered: one question naming each (never with +sec, which owns it)
+  const exposed = exposedNudge(exposedState(projectDir, tracks, kind, featureLang(projectDir, name), { reqs, design: readIfExists(path.join(dir, "design.md")) || "" }), featureLang(projectDir, name));
+  if (exposed) add(exposed.question);
   if (tracks.includes("dist") && !RE_DIST_DELIVERY.test(reqs)) add(QP.distDelivery); // 1.17 D
   if (tracks.includes("dist") && !RE_DIST_FAILURE.test(reqs)) add(QP.distFailure);
-  return clarifyResult(projectDir, f, tracks, fm, add, questions, [nudge, critical].filter(Boolean));
+  return clarifyResult(projectDir, f, tracks, fm, add, questions, [nudge, critical, exposed && exposed.nudge].filter(Boolean));
 }
 // The glossary questions and the result, for every kind. The glossary: every word it says to avoid that
 // requirements.md / design.md use (a change: change.md) — at most 10 questions, then one pointing at doctor. No glossary →
@@ -3319,7 +3326,8 @@ function clarifyResult(projectDir, f, tracks, fm, add, questions, nudges) {
 
   const res = { ok: true, feature: f.slug, tracks: trackLabel(tracks), gapCount: questions.length, questions, verdict: questions.length ? "needs-clarification" : "clear" };
   if (gh.length) res.glossary = gh.map((h) => ({ word: h.word, term: h.term, count: h.count, locations: h.locations })); // 1.16 Q3 (stable)
-  // 1.17 A2 (stable): [{ code: "consistency-unstated", signals }]; 1.33: + { code: "critical-flow-unstated", signals }, after it
+  // 1.17 A2 (stable): [{ code: "consistency-unstated", signals }]; 1.33: + { code: "critical-flow-unstated", signals }, after it;
+  // 1.62: + { code: "exposed-surface-unstated", signals, surfaces }, last
   if (nudges && nudges.length) res.nudges = nudges;
   // Past GLOSSARY_MAX_ENTRIES entries the rest is never read: said (stable counts + the localized note), never silent.
   if (gl && gl.truncated) Object.assign(res, { glossaryTruncated: { read: gl.entries.length, total: gl.total }, glossaryNote: Q.glossaryTruncated(gl.entries.length, gl.total) });
@@ -3344,6 +3352,7 @@ function clarifyChange(projectDir, f, c) {
 module.exports = { XAC_OPTS, crossFeatureAcs, crossAcDoctorDetail, renderCrossAcsMd, glossaryEntries, glossaryHits, glossBuiltinLines, briefGlossary,
   TRADEOFFS_SYN, RISKS_SYN, SILENT_SYN, DESIGN_WEIGH_IDS, weighSection, designWeighChecks, designReuseGated, REUSE_SYN, reuseQuotedSection, briefReuse,
   clarify, criticalFlowState, criticalFlowCheck, CRITICAL_FLOW_IDS,
+  designWeighState, RE_OTHER_USER_ROW, RE_RATE_LIMIT, specTemplateSets, userSpecText, withoutOutOfScope,
   DESIGN_SYSTEM_FILE, designSystemRegistry, designSystemUsage, designSystemFindings, designSystemCheck, designSystemGated, briefDesignSystem,
   designSystemDeprecatedCheck, dsReplacement, dsKey, dsCell, dsNameSlot, RE_DS_COMPONENT_HEAD, RE_DS_COL, packageDependencies, projectDependencies, jsonPlain,
   UI_STATES_CHECK, uiStateMatrix, uiStatesCheck, projectPath, onDisk, REF_EXAMPLES_CHECK, referenceExamples, briefExamples, referenceExamplesCheck, __link };

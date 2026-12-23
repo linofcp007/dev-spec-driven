@@ -102,6 +102,23 @@ function isNetwork(p) {
   const host = rest.split(/[\\/]/)[0].toLowerCase();
   return host !== "wsl$" && host !== "wsl.localhost";
 }
+// The share a network path lies on (`\\host\share`, lower case, `\\?\UNC\` read as `\\`), or null.
+function shareOf(p) {
+  if (!isNetwork(p)) return null;
+  const s = String(p).replace(/\//g, "\\").replace(/^\\\\\?\\UNC\\/i, "\\\\");
+  const m = /^\\\\([^\\]+)\\([^\\]+)/.exec(s);
+  return m ? ("\\\\" + m[1] + "\\" + m[2]).toLowerCase() : null;
+}
+// (1.62) Does a path a project's own file names (a `.git` file's gitdir, a commondir) lie on a host the folder d does not? Such a path is
+// never touched: a folder from a zip whose `.git` says `gitdir: //host/x` had every hook knock on that host. A folder on that same share (by
+// its own path or its real one: a mapped drive) keeps its repository. This computer's own drive written as a share (`//localhost/c$/…`, its
+// name or a loopback address for the host) is no other host: read as such, a respelled gitdir would hide a lowered guards' record (1.55 R4FIX).
+function foreignShare(p, d) {
+  if (!isNetwork(p)) return false;
+  const s = shareOf(p), own = s === null ? null : /^\\\\([^\\]+)\\[a-z]\$$/.exec(s);
+  if (own && (own[1] === "localhost" || /^127(?:\.\d{1,3}){3}$/.test(own[1]) || own[1] === require("os").hostname().toLowerCase())) return false;
+  return s === null || (s !== shareOf(d) && s !== shareOf(realPathLoose(d) || d));
+}
 
 // ---- a Write / Edit target as the file system reads it ----------------------------------------------------------------------
 // The edit guard's and the approval guard's reading (engine/guards.js guardTargetPath / approvalEditTargets ARE these; the approval
@@ -1015,7 +1032,8 @@ function ladderRank(k, v) {
 // sets `broken` (the approval guard then reads the floor as ask at least); a `.git` folder without HEAD is skipped, as git skips it,
 // and a `.git` that can't be stat'ed is none. top: the folder holding that `.git`; key: the folder's real path relative to it,
 // "/"-separated ("." at the top). nearestBroken: the nearest `.git` that is there leads to no repository (git refuses that folder:
-// state.js gitDirsOf, its nearest site, reads none then). A network path is never walked (the rule above): no site.
+// state.js gitDirsOf, its nearest site, reads none then). A network path is never walked (the rule above): no site — nor is one a `.git`
+// file or a commondir names on another host's share (foreignShare, 1.62): `broken`, as a git dir that isn't there.
 // (1.57) A folder that isn't there is named by the real path of what is above it, and by the path as given: below a folder renamed in letter
 // case, or turned to a link, they are two keys — the first the one it has once it is made again (review 5: read by the other alone, a project the
 // after-check put back went deny to off), the other the one its entry was written under (verdict pass: read by the first alone, its guards
@@ -1047,7 +1065,7 @@ function sitesAbove(from, typed, out) {
       try { text = readRegularText(dotGit); } catch { text = null; }
       const m = text === null ? null : /^gitdir:[ \t]*(.+?)[ \t]*$/m.exec(text);
       const g = m ? path.resolve(d, m[1]) : null;
-      if (g && holdsHead(g)) gitDir = g;
+      if (g && !foreignShare(g, d) && holdsHead(g)) gitDir = g;
       else bad = true;
     } else if (st) bad = true;
     if (gitDir) {
@@ -1056,7 +1074,7 @@ function sitesAbove(from, typed, out) {
         const c = readRegularText(path.join(gitDir, "commondir"));
         commonDir = c === null ? null : path.resolve(gitDir, c.trim());
       } catch (e) { if (!(e && e.code === "ENOENT")) commonDir = null; }
-      if (commonDir !== null && !isDir(commonDir)) commonDir = null;
+      if (commonDir !== null && (foreignShare(commonDir, d) || !isDir(commonDir))) commonDir = null;
       if (commonDir === null) bad = true;
       else out.sites.push({ gitDir, commonDir, top: d, key: path.relative(at, from).split(path.sep).join("/") || ".", ...(typed ? { typed: true } : {}) });
     }
@@ -1348,7 +1366,7 @@ function isLoopbackUrl(u) {
 }
 
 module.exports = {
-  SESSION_MAX_UP, PROJECT_MAX_UP, RE_AUTOGEN, RE_UNEXPANDED_VAR, unexpandedVar, usable, RE_HOME_PREFIX, expandHome, isNetwork,
+  SESSION_MAX_UP, PROJECT_MAX_UP, RE_AUTOGEN, RE_UNEXPANDED_VAR, unexpandedVar, usable, RE_HOME_PREFIX, expandHome, isNetwork, shareOf, foreignShare,
   FOLD_CASE, fsTargetPath, editTargets, utf16OrUtf8, textOf, jsonOf, readText, readJsonFile, isUtf16, openRegular, readRegularText, readRegularJson,
   SHORT_NAME_LONGS, shortNameOf, mayShortOf, mayShortName, shortAliasesOf, mayShortIn, shortNamesRead, shortDirAt, winPathTrim, realPrefix, realPathLoose, longPath, withFsMemo,
   isDevSpecProject, specsHoldProject, nearestDevSpec, nearestSpecs, nearestProject, resolveProjectDir, notProjectFolder, sessionAnchors, sessionProjects,

@@ -25,6 +25,9 @@ const os = require("os");
 const path = require("path");
 const { execFileSync } = require("child_process");
 
+// (1.62) Windows would run a `git.exe` lying in the repository itself before the PATH's (cli/git.js fromPathOnly): this process runs git alone.
+process.env.NoDefaultCurrentDirectoryInExePath = "1";
+
 // git without a shell (no injection surface); stderr ignored so "not a git repo" is just empty output.
 function git(args) {
   try {

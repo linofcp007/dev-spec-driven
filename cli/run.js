@@ -69,7 +69,7 @@ function execCommand(command, sh, opts) {
     const killTree = () => {
       if (child && child.pid != null) {
         if (win) {
-          try { spawnSync("taskkill", ["/T", "/F", "/PID", String(child.pid)], { windowsHide: true, stdio: "ignore", timeout: 15000 }); } catch { /* gone */ }
+          try { require("./git.js").fromPathOnly(() => spawnSync("taskkill", ["/T", "/F", "/PID", String(child.pid)], { windowsHide: true, stdio: "ignore", timeout: 15000 })); } catch { /* gone */ }
         } else {
           try { process.kill(-child.pid, "SIGKILL"); } catch { try { child.kill("SIGKILL"); } catch { /* gone */ } }
         }

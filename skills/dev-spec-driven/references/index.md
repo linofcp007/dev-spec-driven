@@ -38,6 +38,8 @@ the whole library.
 - `references/critical-flows.md` — a critical flow (stock, coupons, balance / credits, bookings, invites, quotas,
   payments, webhooks): each read-decide-write settled in the database (unique constraint → conditional update → row lock),
   webhooks, idempotency keys, server-side prices, the "twice" and "two at once" integration tests
+- `references/exposed-surface.md` — what a stranger can reach without +sec (a login, a record read by its id, an admin area,
+  an upload, an address someone types, a shared link): the question, the pattern and the test of each, the two-user test
 
 **Executing and verifying**
 - `references/verification.md` — evidence before claims: the gate, `_Verify:_`, `_Expect: fail_`, reason codes, pipes,

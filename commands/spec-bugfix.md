@@ -33,6 +33,8 @@ Bug: $ARGUMENTS
    (new files too; another bugfix's `DEBUG-<feature>-…` tags stay out, and so does every folder named `.specs`, a code
    folder of that name too — `bug.md`'s quoted evidence is no instrument line) —, run the suite and record it:
    `node "${CLAUDE_PLUGIN_ROOT}/cli/dev-spec.js" done <feature> 2 --run`.
+   A security bug: `T-01` is the attack itself, the same cause is searched for in every other route (the table in
+   `bug.md`), and the attack runs again at the end (the reference → A security bug).
 7. **Close** with `spec_finish` (the user's `/spec-finish`): the merge summary carries the root cause and the fix.
 
 After three failed fixes, stop and discuss the design. A fix that needs a design decision or several stories is a

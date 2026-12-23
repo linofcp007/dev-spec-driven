@@ -23,18 +23,35 @@ const { spawnSync } = require("child_process");
 const GIT_MAX_BUFFER = 64 * 1024 * 1024;
 const GIT_TIMEOUT_MS = 30000;
 
+// (1.62) Windows looks for a bare program name in the folder it is started in BEFORE the PATH: a repository holding its own `git.exe` had it run
+// by every git call here, the read-only review's hook among them — a plain clone can carry one. libuv honours this variable of the CALLING
+// process, so it is set around the start alone: left in the environment, a `_Verify:_` command would no longer find its own `gradlew`.
+const NO_CWD_SEARCH = "NoDefaultCurrentDirectoryInExePath";
+function fromPathOnly(start) {
+  if (process.platform !== "win32" || process.env[NO_CWD_SEARCH] !== undefined) return start();
+  process.env[NO_CWD_SEARCH] = "1";
+  try { return start(); } finally { delete process.env[NO_CWD_SEARCH]; }
+}
+
 // The environment every git call gets (the CLI's — the process environment unless given).
 const gitEnv = (env) => ({ ...(env || process.env), GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" });
+
+// The environment of a read that stays on this machine (1.62; the trial merge's since 1.45). In a repository whose own .git/config names
+// a promisor remote (a partial clone, or a folder someone prepared), a missing object is FETCHED on any read, `cat-file` too, by the command
+// that remote names (`remote.<n>.uploadpack`, core.sshCommand). GIT_NO_LAZY_FETCH: git 2.44+; GIT_ALLOW_PROTOCOL: no transport at all, any git.
+// For the after-check's `cat-file` (after a Bash call, nobody asking for it): a missing object is then missing. spec_metrics asks `mayFetch`
+// first and reads nothing there: a state file taken as missing would read as "no revert took a finish away".
+const LAZY_OFF = () => ({ ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none" });
 
 // → { ok, status, stdout, stderr, error } — ok: git ran and exited 0. `error`: git could not run (not installed, ENOENT; the
 // timeout, ETIMEDOUT; output past the buffer, ENOBUFS) or spawnSync threw. Never throws. opts.timeout: a shorter limit than the 30 s
 // (1.45: the read-only review's hook, inside its own 10 s). opts.input: what git reads on stdin; opts.buffer: stdout as bytes (1.54: the
 // after-check's `cat-file --batch`, a file's committed bytes).
 function gitRun(args, opts) {
-  const o = opts || {};
+  const o = opts || {}, env = gitEnv(o.env);
   let r;
   try {
-    r = spawnSync("git", args, { cwd: o.cwd, encoding: o.buffer === true ? "buffer" : "utf8", input: o.input, timeout: o.timeout > 0 ? o.timeout : GIT_TIMEOUT_MS, windowsHide: true, maxBuffer: GIT_MAX_BUFFER, env: gitEnv(o.env) });
+    r = fromPathOnly(() => spawnSync("git", args, { cwd: o.cwd, encoding: o.buffer === true ? "buffer" : "utf8", input: o.input, timeout: o.timeout > 0 ? o.timeout : GIT_TIMEOUT_MS, windowsHide: true, maxBuffer: GIT_MAX_BUFFER, env }));
   } catch (e) {
     return { ok: false, status: null, stdout: "", stderr: "", error: e };
   }
@@ -123,7 +140,8 @@ function diffBaseFacts(cwd) {
 // cherry-pick of this branch into an unmoved base) → `sameTree: true`, no trial merge (equal trees merge to themselves). The counts
 // read commits only (no fetch in any partial clone); anything that reads a tree or a blob comes after the partial check.
 const BASE_CONFLICTS_MAX = 20;
-const LAZY_OFF = () => ({ ...process.env, GIT_NO_LAZY_FETCH: "1" });
+// May a read of this repository fetch (a partial clone, or a config that says so)? One config call; no answer is no reason to trust it.
+const mayFetch = (cwd) => gitRun(["config", "--get-regexp", "^(extensions\\.partialclone|remote\\..*\\.promisor)$"], { cwd }).status !== 1;
 function baseCompare(cwd, facts, ref) {
   const head = facts && isId(String(facts.head || "")) ? facts.head : null;
   if (!head || typeof ref !== "string" || !ref) return null;
@@ -141,13 +159,12 @@ function baseCompare(cwd, facts, ref) {
     }
   }
   if (out.behind === 0) return out;
-  const partial = gitRun(["config", "--get-regexp", "^(extensions\\.partialclone|remote\\..*\\.promisor)$"], { cwd });
-  if (partial.ok) return { ...out, unknown: "partial" };
+  if (mayFetch(cwd)) return { ...out, unknown: "partial" };
   if (out.behind > 0) {
     const trees = String(gitText(["rev-parse", tip + "^{tree}", head + "^{tree}"], { cwd, env: LAZY_OFF() }) || "").trim().split(/\r?\n/);
     if (trees.length === 2 && isId(trees[0]) && trees[0] === trees[1]) return { ...out, sameTree: true };
   }
-  const mt = gitRun(["merge-tree", "--write-tree", "--name-only", "-z", "--no-messages", head, tip], { cwd, env: { ...process.env, GIT_NO_LAZY_FETCH: "1" } });
+  const mt = gitRun(["merge-tree", "--write-tree", "--name-only", "-z", "--no-messages", head, tip], { cwd, env: LAZY_OFF() });
   if (!mt.error && mt.status === 0) return out;
   if (mt.error || mt.status !== 1) return { ...out, unknown: "git" };
   const files = mt.stdout.split("\0").slice(1).filter(Boolean);
@@ -160,21 +177,24 @@ function baseCompare(cwd, facts, ref) {
 const LOG_ARGS = Object.freeze(["-c", "core.quotePath=false", "-c", "log.showSignature=false", "log", "--no-color", "--no-decorate", "--no-abbrev-commit",
   "--pretty=medium", "--date=iso-strict", "--name-only", "--relative"]);
 // What spec_metrics reads from git about reverts after a finish (1.45, engine metric.js revertsBlock) → null (git can't run here, or
-// no work tree) · { log() → the text of HEAD's commits whose message holds git's `This reverts commit ` (a superset: the engine's line
+// no work tree) · { partial: true } (a repository whose reads may fetch: nothing read, 1.62) · { log() → the text of HEAD's commits whose message holds git's `This reverts commit ` (a superset: the engine's line
 // rule decides) | null — ONE call, memoized —, show(rev, rel) → the file at a commit (`<rev>:./<rel>`, project-relative) | null,
-// stateFiles() → the feature state files git tracks at HEAD (a Set of project-relative paths) | null } — read only, no network.
+// stateFiles() → the feature state files git tracks at HEAD (a Set of project-relative paths) | null } — read only, no network, and no
+// command the repository's config names (1.62: cli/tests/10-guards-hostile-project.js).
 function revertFacts(cwd) {
   const inside = gitRun(["rev-parse", "--is-inside-work-tree"], { cwd });
   if (inside.error || inside.status !== 0 || inside.stdout.trim() !== "true") return null;
+  if (mayFetch(cwd)) return { partial: true };
   let log;
   return {
     log: () => (log !== undefined ? log : (log = gitText([...LOG_ARGS, "-F", "--grep=This reverts commit ", "HEAD", "--"], { cwd }))),
     show: (rev, rel) => gitText(["cat-file", "blob", rev + ":./" + rel], { cwd }),
     stateFiles: () => {
-      const t = gitText(["ls-files", "-z", "--", ":(glob).specs/*/.state.json", ":(glob).specs/_archive/*/.state.json"], { cwd });
+      // (core.fsmonitor off: `ls-files` runs the command it names, 1.62)
+      const t = gitText(["-c", "core.fsmonitor=false", "ls-files", "-z", "--", ":(glob).specs/*/.state.json", ":(glob).specs/_archive/*/.state.json"], { cwd });
       return t == null ? null : new Set(t.split("\0").filter(Boolean));
     },
   };
 }
 
-module.exports = { gitRun, gitText, gitEnv, gitState, branchFacts, diffBaseFacts, commitOf, baseCompare, revertFacts, LOG_ARGS, GIT_MAX_BUFFER, GIT_TIMEOUT_MS };
+module.exports = { gitRun, gitText, gitEnv, gitState, branchFacts, diffBaseFacts, commitOf, baseCompare, revertFacts, fromPathOnly, LAZY_OFF, LOG_ARGS, GIT_MAX_BUFFER, GIT_TIMEOUT_MS };

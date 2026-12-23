@@ -22,8 +22,7 @@ description: >
 | **Spike** | a question that must end in a decision (which queue? can the API do X?) | `spec_create {kind: "spike", question, timebox}` → go / no-go / pivot (`references/design-first.md`). |
 | **Spec** | everything else — formal, complex, "system", "integration", "properly"; or whatever the user asks to spec (`/spec`) — a small change is then size xs, not Vibe | Phase 0 → 6 below. |
 
-Between two modes, take the heavier; the user can switch. The ratchet is one-way: hidden
-complexity found mid-task upgrades the mode, never the reverse — a Vibe session that sprouts a tenant boundary, a
+Between two, take the heavier; the user can switch. A Vibe session that sprouts a tenant boundary, a
 payment path, personal data, a trust boundary or an LLM call says so and offers to classify. Spec mode also covers
 improvement work (`references/improvement-specs.md`), the design-first order (`references/design-first.md`), adopting
 an existing codebase or importing another tool's spec or plan (`references/brownfield.md`). An older `.specs/`:
@@ -55,13 +54,13 @@ language; text users see follows the product.
 2. **Right rigor for the job.** Don't TDD a copy change; don't ship a payment path on vibes.
 3. **Traceability end to end** — code → tasks → tests / evals → design → requirements, through stable IDs.
 4. **Mandatory track sections are mandatory.** "Not needed because X" is fine; empty means nobody thought about it.
-5. **Everything is local** — the bundled MCP server and CLI; no GitHub Actions, no cloud runners, no pull requests.
+5. **Everything is local** — the bundled MCP server and CLI; no GitHub Actions, no pull requests.
 6. **Evidence before claims.** Nothing is done, passing or fixed until a command proved it on the final code. Tick only
    through `spec_complete_task {evidence}` with `{command, exitCode}` of the task's own `_Verify:_` run (an
    `_Expect: fail_` task: its red run) — never by editing the checkbox, never with an exit code you didn't see.
    **No shell?** Don't tick, and don't send a subagent to look for one: ask the user for the output (or to run the
    `node "<clone>/cli/dev-spec.js" done <feature> <n> --run` line the tool's note prints) and record what they report.
-   `references/verification.md`; the excuses that precede skipping a step: `references/red-flags.md`.
+   `references/verification.md`; the excuses for skipping a step: `references/red-flags.md`.
 7. **An approved spec that changed is not approved** — diffed (`spec_impact`), reviewed and re-approved.
 
 ## The engine
@@ -70,8 +69,7 @@ The local MCP server **`spec-driven`** writes skeletons and runs checks, never o
 tool when, working without MCP: `references/tool-catalog.md`; tools, CLI, hooks, check ids:
 `references/tooling-reference.md`). Slash commands: `/spec` and `/spec-bugfix` start work; every other one (`/approve`,
 `/spec-review`, `/spec-change`…) is the user's to type — you never run it, you call the tool it wraps. Spec conformance
-of the code is the user's `/spec-review`; a security / quality review of a diff, dev-guardian's `guardian-review` when
-installed.
+of the code is the user's `/spec-review`; a security / quality review of a diff, dev-guardian's `guardian-review`.
 
 **Tracks** (`core` always): +tdd · +saas · +ai · +sec · +privacy · +dist · +api · +ui · +obs · +data · +port · a team's pack
 in `.specs/tracks/` (`references/project-tracks.md`) — what each adds per phase: `references/track-checklists.md`.
@@ -112,7 +110,8 @@ and its constraints round), present.
 **Alternatives & Trade-offs** and **Risks**, plus each track's sections (doctor warns `design-tradeoffs` /
 `design-risks` / `design-reuse`; at size m / l the Reuse & Integration is a gate). +ui: one row per component, checked
 against the registry `.specs/steering/design-system.md` (`ui-design-system` — `references/ui-design-patterns.md`). A critical flow — stock, a coupon, a
-balance, a booking, a payment (`critical-flows`, `critical-flow-tests`): `references/critical-flows.md`. For the Constitution Check
+balance, a booking, a payment (`critical-flows`, `critical-flow-tests`): `references/critical-flows.md`. Open to strangers — a
+login, a record read by its id, an upload (`exposed-surface`): `references/exposed-surface.md`. For the Constitution Check
 `spec_doctor` only checks that the section is there; the human judges it.
 `spec_create` scaffolds `quickstart.md` and `checklist.md` with a feature's `design.md` (never a bugfix's) — fill both.
 
@@ -140,7 +139,7 @@ autopilot's line (`references/subagent-execution.md` → The autopilot). Re-read
   the rest unchanged) → `spec_complete_task {evidence}` (`references/test-patterns.md`).
 - **+ai generation/prompt task:** a new `prompts/vN.md` → the full eval harness, as many runs as the eval plan
   says → keep it only if golden's median rose by at least the decision delta and past the baseline's spread, or held
-  (inside it, or a smaller gain: held, not better), and adversarial held → `spec_complete_task {evidence}` with the
+  (inside it), and adversarial held → `spec_complete_task {evidence}` with the
   medians and the spreads.
 - `meta.fastCheck`: run it alone after each small edit; clean before `_Verify:_`.
 
@@ -164,12 +163,12 @@ stay inline. `references/subagent-execution.md` (also the final review, converge
 filled with your own text). At size m / l (or none), offer once per feature the deep review before the requirements
 approval (design-first: the design's; never at classification): fresh reviewers — the critic, a cold read — whose
 findings you triage, never apply unasked (`references/critic-review.md`).
-Present the artifact, the key decisions, the risks, the verdict, the next step; ask. On the
+Present the artifact, the key decisions, the risks, the verdict; ask. On the
 user's yes for that phase, record it with `spec_approve {name, phase}` (`/approve` is the user's own command). A
 failing check refuses it; `force: true` only when the user explicitly accepts the failures. Phases go in order (one
 edited since its approval is re-approved first); `{through: "tasks"}` approves several filled ones only after the user
 said go. When the approval guard asks the user or refuses you, give them the command it names and wait — never retry
-another way. **Execution:** a green run is evidence, not the sign-off — show it with the merge summary and ask for an
+another way. A cloned `.specs/`: its approvals aren't this user's, `--run` runs its commands — show both first. **Execution:** a green run is evidence, not the sign-off — show it with the merge summary and ask for an
 explicit yes. Lost? `spec_next_action` names ONE next step.
 
 ## Finish and after
@@ -177,8 +176,7 @@ explicit yes. Lost? `spec_next_action` names ONE next step.
 `spec_finish` lists the blockers, the checks to run fresh and a merge summary. With the project check `guardian`
 (`spec_init {guardian: true}`, only on the user's request) it runs dev-guardian's gate: a blocking finding is fixed or,
 once the user accepts it, suppressed inline with a reason or dropped by a baseline rebuilt on the base commit — never
-advise `baseline update` with the feature's code in the tree (it accepts every finding, the feature's own too — the
-user's call); never forced (how: `references/verification.md`). After the `execution` sign-off the user picks **merge
+advise `baseline update` with the feature's code in the tree (it accepts every finding — the user's call); never forced (how: `references/verification.md`). After the `execution` sign-off the user picks **merge
 into the base branch locally** or **keep the branch** — no pull requests, no CI; never merge or push on your own
 (pushing the merged base too). An approved artifact edited later: `spec_impact` lists what each change reaches; with
 the user's OK, `reopen: true` unticks the affected done tasks (a removed criterion's are never redone — `retire` lists

@@ -2174,7 +2174,8 @@ const msg = {
       revertsTouchedProject: (list) => `    ainda terminadas, mas uma reversão depois do finish mudou ficheiros seus: ${list}`,
       revertsNone: (ref) => `  reversões depois do seu finish: nenhuma mudou os seus ficheiros (${ref}, git)`,
       revertsTouched: (n, list, ref) => `  reversões depois do seu finish (${ref}, git): ${list} — mudaram ${n} dos seus ficheiros`,
-      revertsUnread: { "no-repo": "Reversões depois de um finish: não lidas — não é um repositório git.", git: "Reversões depois de um finish: não lidas — o git não conseguiu ler o histórico deste repositório." },
+      revertsUnread: { "no-repo": "Reversões depois de um finish: não lidas — não é um repositório git.", git: "Reversões depois de um finish: não lidas — o git não conseguiu ler o histórico deste repositório.",
+        partial: "Reversões depois de um finish: não lidas — este é um clone parcial: ler o seu histórico podia ir buscar dados à rede." },
       revertsNoState: (ref) => `  reversões em ${ref} (git): sem dados — o .state.json de nenhuma feature terminada está num commit e nenhuma reversão lida desfez um finish`,
       revertsShallow: "    um clone shallow: as reversões anteriores ao seu histórico não são lidas",
       revertsTruncated: (n) => `    ${n} ficheiro(s) de estado tocados por uma reversão não lidos (o limite)`,
@@ -4117,6 +4118,22 @@ const designWeigh = {
         "other-user": "uma linha para os dados de outro utilizador (recusado, nada alterado)",
       },
       legacyPlan: (d, v = "1.33") => `plano de testes aprovado antes da ${v} — só é exigido a partir da próxima aprovação (${d})`,
+    },
+    // 1.62: a superfície exposta — o que a feature abre a quem chegue ao servidor, e a pergunta que uma ferramenta de ataque faz primeiro
+    exposed: {
+      name: { login: "um início de sessão", record: "um registo lido pelo id", admin: "uma área de administração", upload: "um envio de ficheiros", url: "um endereço que alguém escreve", link: "um link partilhado" },
+      ask: {
+        login: "quantas tentativas erradas até ter de esperar, e um nome errado responde o mesmo que uma palavra-passe errada?",
+        record: "o que recebe outro utilizador com sessão iniciada quando pede um id que não é seu (404, nada lido, nada alterado)? Que campos é que o cliente nunca pode definir (o dono, o papel, o preço)?",
+        admin: "o que recebe um utilizador com sessão iniciada que não é administrador em cada uma das rotas, e não só no menu?",
+        upload: "que tipos e que tamanho, com um nome criado pelo servidor, servidos a partir de onde?",
+        url: "a que hosts pode o servidor ligar-se — e um endereço interno (localhost, 169.254.169.254, um redirecionamento para um deles) é recusado?",
+        link: "o token é longo e aleatório, quando expira, quem o pode revogar?",
+      },
+      clarify: (list) => `A spec abre algo a quem chegue ao servidor, e as ferramentas de ataque tentam-no antes de qualquer truque — ${list} Escreve cada resposta como um critério (SE … ENTÃO O SISTEMA DEVE …), para ter um teste próprio. (references/exposed-surface.md)`,
+      open: (list) => `a spec abre algo a quem chegue ao servidor e não diz o que recebe quem não o devia usar — ${list} Um critério para cada (SE … ENTÃO …) dá a cada um o seu teste; ou explica no design, em ## Superfície exposta, a razão de não se aplicar (references/exposed-surface.md)`,
+      answered: (names) => `superfície exposta (${names}) — a spec diz o que recebe quem não o devia usar`,
+      section: "superfície exposta — respondida na secção própria do design",
     },
   };
 

@@ -53,11 +53,11 @@ review findings — is in History at the end.
   condition: when the user explicitly accepts these failing checks (1.42, UX-04 — never as an equal option). Before the gate: an invalid `.state.json` or unreadable `roadmap.json` refuses; a spike approves only
   `execution`, a change only `tasks` / `execution` (`sizes.noGate`).
 - **Approval stamps — which later rules an approval is held to.** `approvePhase()` stamps every design approval `weigh`,
-  `reuse`, `reuseGate`, `designSystem` (1.35) and `silent` (1.41), and every design AND test-plan approval `critical` (1.33), on
+  `reuse`, `reuseGate`, `designSystem` (1.35), `silent` (1.41) and `exposed` (1.62), and every design AND test-plan approval `critical` (1.33), on
   `approvals[phase]` and its history record. A warn whose stamp an approval lacks passes with an "approved before X" note —
   design-tradeoffs / design-risks (`weigh`, 1.17), design-reuse (`reuse`, 1.19; `reuseGate`, 1.28: its m / l fail),
   design-silent-regressions (`silent`, 1.41 — quality.md → Silent Regressions),
-  `critical-flows` / `critical-flow-tests` (`critical`, 1.33), `ui-design-system` (`designSystem`, 1.35 — quality.md →
+  `critical-flows` / `critical-flow-tests` (`critical`, 1.33), `exposed-surface` (`exposed`, 1.62), `ui-design-system` (`designSystem`, 1.35 — quality.md →
   Design-system registry; this check reads a file OUTSIDE the feature, so a design approved cleanly under it and unchanged
   since only warns when the registry moves on — `designSystemSettled`): a finished feature is never asked to reopen what it signed off (quality.md →
   The stamp scheme, Critical flows). A new warn on an approved artifact → a new stamp key here. The two warns with none, on

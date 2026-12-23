@@ -84,7 +84,8 @@ cambiada.
 **4. Ejecuta.** `/executeTask` — Claude implementa la tarea 1, ejecuta su `_Verify:_` y registra la ejecución (comando,
 código de salida, resumen). Una ejecución que falla rechaza la marca; sin ejecución, no hay marca. Cuando Claude no puede
 ejecutarla, te pide la salida — o te da la línea
-`dev-spec done <feature> 1 --run` para que la ejecutes tú.
+`dev-spec done <feature> 1 --run` para que la ejecutes tú. En un repositorio que clonaste, lee antes esas líneas
+`_Verify:_`: son comandos de shell que escribió otra persona ([SECURITY.md](SECURITY.md)).
 
 **5. Cierra.** `/spec-finish` comprueba toda la cadena (tareas abiertas o sin verificar, ediciones después de una
 aprobación, placeholders), pide una ejecución nueva de tu suite completa, redacta el resumen del merge a partir de la spec
@@ -126,6 +127,11 @@ combinan — un webhook de Stripe en un SaaS multiinquilino que resume facturas 
 | **+obs** | SLOs y presupuestos de errores, telemetría, alertas y runbooks, despliegue y reversión |
 | **+data** | Contratos de datos, calidad de datos, reejecuciones y backfills idempotentes, linaje, retención |
 | **+port** | Primero portar, después mejorar: el comportamiento antiguo grabado como línea base, una verificación diferencial sobre un corpus, las mejoras solo después — y la verificación ejecutada de nuevo cuando están hechas |
+
+**Lo primero que prueba un atacante, preguntado incluso sin +sec.** Cuando una spec abre un login, un registro leído por su
+id, un área de administración, una subida de ficheros, una dirección que alguien escribe o un enlace compartido,
+`spec_clarify` y `spec_doctor` preguntan qué recibe quien no debería recibir nada. Es una pregunta, nunca un gate, y la mejor
+respuesta es un criterio: así tiene un test.
 
 **Un solo design system para todas las pantallas.** `dev-spec steering design-system.md` escribe
 `.specs/steering/design-system.md` a partir de tu código — los componentes y los tokens que el proyecto ya tiene. Desde
@@ -372,7 +378,7 @@ dev-spec-driven/                      ← raíz del plugin
 │   ├── server.js                     ← servidor MCP local por stdio (32 herramientas + prompts + recursos, sin dependencias)
 │   ├── servers.json                  ← registro MCP del plugin (plugin.json → mcpServers)
 │   ├── lib/spec.js                   ← la fachada del motor (el único objeto que cargan el servidor, la CLI y los hooks)
-│   ├── lib/engine/                   ← el motor: 48 módulos, uno por asunto (core, files, state, markdown, tracks, classify, scaffold, tasks, port, evidence, trace, gates, doctor, finish, scan, …) + un importador por herramienta de origen (import/)
+│   ├── lib/engine/                   ← el motor: 49 módulos, uno por asunto (core, files, state, markdown, tracks, classify, scaffold, tasks, port, evidence, trace, gates, doctor, finish, scan, …) + un importador por herramienta de origen (import/)
 │   ├── lib/i18n.js · lib/i18n/       ← contenido localizado (en · pt · es) + la derivación pt-BR
 │   ├── lib/prompts-resources.js      ← prompts MCP (uno por comando) + recursos specs://
 │   ├── evals/run-evals.js            ← harness de evals local (tu clave de API; --dry-run sin conexión)

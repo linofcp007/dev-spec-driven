@@ -80,7 +80,8 @@ without SHALL or one no task covers; the approval keeps a snapshot, so a later e
 
 **4. Execute.** `/executeTask` — Claude implements task 1, runs its `_Verify:_` and records the run (command, exit code,
 summary). A failing run refuses the tick; no run, no tick. When Claude can't run it, it asks you for the output — or gives
-you the `dev-spec done <feature> 1 --run` line to run yourself.
+you the `dev-spec done <feature> 1 --run` line to run yourself. In a repository you cloned, read those `_Verify:_` lines
+first: they are shell commands someone else wrote ([SECURITY.md](SECURITY.md)).
 
 **5. Finish.** `/spec-finish` checks the whole chain (open or unverified tasks, edits since an approval, placeholders),
 asks for a fresh run of your full suite, drafts the merge summary from the spec and asks for your sign-off. Then you
@@ -121,6 +122,10 @@ webhook in a multi-tenant SaaS that summarizes invoices with an LLM is `core +td
 | **+obs** | SLOs and error budgets, telemetry, alerting and runbooks, rollout and rollback |
 | **+data** | Data contracts, data quality, idempotent re-runs and backfills, lineage, retention |
 | **+port** | Port first, improve later: the old behaviour recorded as a baseline, a differential check over a corpus, the improvements only after it — and the check run again once they are in |
+
+**The first things an attacker tries, asked even without +sec.** When a spec opens a login, a record read by its id, an
+admin area, an upload, an address someone types or a shared link, `spec_clarify` and `spec_doctor` ask what the wrong caller
+gets. It is a question, never a gate, and the best answer is a criterion: then it has a test.
 
 **One design system for every screen.** `dev-spec steering design-system.md` writes `.specs/steering/design-system.md` from
 your code — the components and tokens the project already has. From then on a +ui design lists each component as
@@ -356,7 +361,7 @@ dev-spec-driven/                      ← plugin root
 │   ├── server.js                     ← local stdio MCP server (32 tools + prompts + resources, zero-dependency)
 │   ├── servers.json                  ← plugin MCP registration (plugin.json → mcpServers)
 │   ├── lib/spec.js                   ← the spec engine's facade (the one object the server, CLI and hooks require)
-│   ├── lib/engine/                   ← the engine: 48 modules, one per concern (core, files, state, markdown, tracks, classify, scaffold, tasks, port, evidence, trace, gates, doctor, finish, scan, …) + one importer per source tool (import/)
+│   ├── lib/engine/                   ← the engine: 49 modules, one per concern (core, files, state, markdown, tracks, classify, scaffold, tasks, port, evidence, trace, gates, doctor, finish, scan, …) + one importer per source tool (import/)
 │   ├── lib/i18n.js · lib/i18n/       ← localized content (en · pt · es) + the pt-BR derivation
 │   ├── lib/prompts-resources.js      ← MCP prompts (one per command) + specs:// resources
 │   ├── evals/run-evals.js            ← local eval harness (your API key; --dry-run offline)

@@ -149,6 +149,12 @@ cross-owner access ever succeeds.
 
 ---
 
+Without +sec the smallest of these are still asked: `spec_clarify` and `spec_doctor` (`exposed-surface`) want to know what the
+wrong caller gets — [exposed-surface.md](exposed-surface.md). An attack found later, by a person, a scan or an incident,
+becomes a test the same way: [bugfix.md](bugfix.md) → A security bug.
+
+---
+
 ## Security testing in a local pipeline
 
 Everything runs on the developer's machine or a local hook — no external service is required.

@@ -2,7 +2,7 @@
 
 Maintainer notes, one topic of the map in [CLAUDE.md](../../CLAUDE.md) — the index and the hard constraints.
 The spec-quality checks, the design's trade-offs / risks / reuse / Silent Regressions sections and their doctor warnings, the
-constraint nudge, the critical flows, the TDD micro-cycle, the duplicate-code detector, the design-system registry, the UI
+constraint nudge, the critical flows, the exposed surface, the TDD micro-cycle, the duplicate-code detector, the design-system registry, the UI
 checks and state matrix, structure.md's Reference Examples. The rules come first; how they came to be — the releases and
 review findings — is in History at the end.
 
@@ -153,6 +153,22 @@ review findings — is in History at the end.
   lines. A read-only flow (one word fires: "the account balance on the dashboard") is answered by one line under `## Critical
   flows` — the warn's detail says so. The guide: `references/critical-flows.md`; the test plan template's Strategy carries the
   rows as a comment.
+- **The exposed surface (1.62)** — engine/exposed.js: what a feature opens to whoever reaches the server, asked where +sec is off.
+  `SURFACES` holds six rows — login, record (a path with a parameter, or "by its id"), admin, upload, url, link — each with
+  the words that NAME it (EN / PT / ES in one regex: the language of a sentence is not known) and the words that ANSWER it.
+  One answer never closes another's question: "5 attempts, then locked" says nothing about somebody else's order; a bare 404
+  is the missing record's, not the other user's. `accessAnswered` (record, admin) = `RE_OTHER_USER_ROW` (the critical flows'
+  test-plan reading) or `ACCESS`. A written design section (`EXPOSED_SYN`: Exposed surface, Attack surface, Abuse cases, Access
+  control) answers them all. Read on the user's text only (`specTemplateSets` / `userSpecText`, shared with the critical
+  flows; code kept, because a route is written in backticks; Out of Scope cut), after a pre-check on the raw text.
+  `exposedState` → null for a bugfix, a spike, a change and with +sec (its Access control and abuse cases own the question).
+  Two readers: clarify's nudge `{code: "exposed-surface-unstated", signals, surfaces}`, LAST of the three (one question naming
+  every open surface), and doctor's `exposed-surface` (phase 2, a warn only — never in `GATES` — not while design.md is a later
+  phase's template), over the view `exposed`. The stamp scheme: `exposed: true` on every design approval and its record; one
+  without it passes with "approved before 1.62". spec_upgrade lists it, never as `attention` (`EXPOSED_CHECK`). The best
+  answer is a criterion: trace_check then asks for its test, so the attack becomes one with no check of its own. The words were
+  tuned on 45 sentences and on the suites' spec strings; a new word comes with its hard negative in 15-quality-exposed.js
+  (`clerk`, `entra` and `401` are everyday words too: read only next to what makes them the product or the status). The guide: `references/exposed-surface.md`.
 - **One question bank** — /clarify --grill's "Constraints round" skips a question an active track's design sections own
   (+dist: atomicity … dependency failure; +saas: volume; +api: idempotent creates, concurrent updates), and a sized design's
   Error Handling points at the IF…THEN criteria instead of asking again (prose only). The critical-flow nudge and checks
@@ -2190,6 +2206,9 @@ view needs (the detail points there), tooling-reference.md's id.
   reads none; spec_upgrade over 6 features lstats exactly what it does over 2 (the memo — 714 against 238 before it).
 
 ## History
+- **1.62** — the exposed surface. Read out of what attack tools do in the open (honeypot data of November 2026 and an open-source
+  agent's own benchmark): they try default passwords, exposed files and another user's id long before anything clever, and a
+  plain feature was asked none of it unless the user had picked +sec. A question, not a gate: a wrong word costs one line of answer.
 How the rules above came to be, section by section — grep a release (`1.21.1`) or a finding id (`M8`, `r6 B3`) here.
 
 ### Spec quality

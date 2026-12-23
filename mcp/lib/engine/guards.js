@@ -21,7 +21,7 @@ const i18n = require("../i18n.js");
 // network path. ONE reading, the project probe's (mcp/lib/probe.js fsTargetPath / editTargets — the cases there): the approval hook's
 // pre-check reads the same functions before the engine loads.
 const { fsTargetPath: guardTargetPath, editTargets: approvalEditTargets } = require("../probe.js");
-const { realPathLoose, CLI_SWITCHES } = require("../probe.js"); // load time
+const { realPathLoose, foreignShare, CLI_SWITCHES } = require("../probe.js"); // load time
 // 1.46 the guards' floor (probe.js — the hooks read the same, before the engine loads): the repositories holding a project (gitSites), a
 // site's record read raw (siteRecordRead), THE parse of an entry and the max over the sites (ratchetFloorOf), the ladders' order.
 const { ladderRank, gitSites, siteRecordRead, ratchetEntryOf, ratchetEntryBroken, ratchetReader, ratchetFloorOf, ratchetMeta, RATCHET_LADDERS, specsHoldProject, jsonText } = require("../probe.js"); // load time
@@ -233,8 +233,10 @@ function gitCheckoutOf(dir) {
       try { m = /^gitdir:[ \t]*(.+?)[ \t]*$/m.exec(fs.readFileSync(dotGit, "utf8").slice(0, 4096)); } catch { m = null; }
       if (!m) return null;
       const gitDir = path.resolve(d, m[1]);
+      if (foreignShare(gitDir, d)) return null; // (1.62)
       let common = null;
       try { common = path.resolve(gitDir, fs.readFileSync(path.join(gitDir, "commondir"), "utf8").trim()); } catch { common = null; }
+      if (common && foreignShare(common, d)) return null;
       return common ? { top: d, commonDir: common, linked: true } : { top: d, commonDir: gitDir, linked: false };
     }
     if (st) return null;

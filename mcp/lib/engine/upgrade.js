@@ -10,7 +10,7 @@ const fs = require("fs");
 const path = require("path");
 const i18n = require("../i18n.js");
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
-let activeTasks, baselineDrift, chainArtifacts, CHANGE_FILE, criteriaBareIds, criteriaText, cutText, DESIGN_WEIGH_IDS, CRITICAL_FLOW_IDS, designReuseGated, detectTracks, ensureLockIgnore, errs, existsCached, featureSize,
+let activeTasks, baselineDrift, chainArtifacts, CHANGE_FILE, criteriaBareIds, criteriaText, cutText, DESIGN_WEIGH_IDS, CRITICAL_FLOW_IDS, EXPOSED_CHECK, designReuseGated, detectTracks, ensureLockIgnore, errs, existsCached, featureSize,
   featureBusyResult, featureDirs, fingerprintMatches, flowOfState, isApprovalRecord, isChangeDir, isGeneratedOrAbsent, isObj,
   isRecord, latestSnapshot, legacyPackName, legacyPackMarkerTrack, packReservedSince, legacyRecord, LOCK_IGNORE_LINES, maybeRefreshRoadmap, missingPackTracks,
   nextAction, normalizeLang, parseTasks, PHASE_FILE, phaseActive, phaseFile, positionPhase, projectLang, readIfExists,
@@ -23,7 +23,7 @@ let UI_STATES_CHECK, REF_EXAMPLES_CHECK; // quality.js — 1.38: doctor's ui-sta
 let specsReadBlocked; // files.js — the read gate (1.41.1)
 let stateData; // state.js — 1.46 THE read of a .state.json (the revocations the repository's record keeps)
 let approvalGuardLevel, recordRevocation, floorRecordNote; // guards.js — 1.46 the guards' floor: the audit's reading records it; apply seeds the revocations
-function __link(E) { ({ approvalGuardLevel, recordRevocation, floorRecordNote, stateData, specsReadBlocked, activeTasks, baselineDrift, chainArtifacts, CHANGE_FILE, criteriaBareIds, criteriaText, cutText, DESIGN_WEIGH_IDS, CRITICAL_FLOW_IDS, designReuseGated, detectTracks, ensureLockIgnore, featureSize,
+function __link(E) { ({ approvalGuardLevel, recordRevocation, floorRecordNote, stateData, specsReadBlocked, activeTasks, baselineDrift, chainArtifacts, CHANGE_FILE, criteriaBareIds, criteriaText, cutText, DESIGN_WEIGH_IDS, CRITICAL_FLOW_IDS, EXPOSED_CHECK, designReuseGated, detectTracks, ensureLockIgnore, featureSize,
   errs, existsCached, featureBusyResult, featureDirs, fingerprintMatches, flowOfState, isApprovalRecord, isChangeDir,
   isGeneratedOrAbsent, isObj, isRecord, latestSnapshot, legacyPackName, legacyPackMarkerTrack, packReservedSince, legacyRecord, LOCK_IGNORE_LINES,
   maybeRefreshRoadmap, missingPackTracks, nextAction, normalizeLang, parseTasks, PHASE_FILE, phaseActive, phaseFile,
@@ -258,9 +258,9 @@ function auditFeature(projectDir, s, ctx) {
   const designReuseDue = warns.some((c) => c.id === "design-reuse") && designReuseGated(kind, featureSize(s.dir)) && isRecord(approvals.design) &&
     approvals.design.reuseGate !== true;
   if (designReuseDue) attention.push("design-reuse");
-  // the design weigh warns (design-tradeoffs / design-risks), the critical-flow ones (1.33), the state matrix's (ui-states, 1.38) and the
+  // the design weigh warns (design-tradeoffs / design-risks), the critical-flow ones (1.33), the exposed surface's (1.62), the state matrix's (ui-states, 1.38) and the
   // project's Reference Examples table's (reference-examples, 1.41 — every feature would read it) are listed, never an upgrade to-do on their own.
-  if (warns.some((c) => !DESIGN_WEIGH_IDS.has(c.id) && !CRITICAL_FLOW_IDS.has(c.id) && c.id !== UI_STATES_CHECK && c.id !== REF_EXAMPLES_CHECK)) attention.push("warnings");
+  if (warns.some((c) => !DESIGN_WEIGH_IDS.has(c.id) && !CRITICAL_FLOW_IDS.has(c.id) && c.id !== EXPOSED_CHECK && c.id !== UI_STATES_CHECK && c.id !== REF_EXAMPLES_CHECK)) attention.push("warnings");
   const res = {
     name: s.slug, kind, tracks: trackLabel(tracks), tracksSource: savedTracks(st) ? "state" : "inferred", tracksPending: !!plan.tracks,
     lang: normalizeLang(st.lang || projectLang(projectDir)), phase, status, tasks: { done, total: tasks.length },

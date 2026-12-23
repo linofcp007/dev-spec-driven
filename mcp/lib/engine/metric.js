@@ -539,10 +539,11 @@ function repoView(projectDir) {
   const facts = gitRepoFacts(projectDir);
   return { ref: (facts && facts.current) || "HEAD", shallow: gitShallow(projectDir) };
 }
-// null + the note when nothing can be read: no repository (both surfaces), MCP (git undefined: the CLI line), git failed (the CLI)
+// null + the note when nothing can be read: no repository (both surfaces), MCP (git undefined: the CLI line), a partial clone (1.62: a read may fetch), git failed (the CLI)
 function revertsUnread(projectDir, git, M) {
   if (!gitDirsOf(projectDir)) return { reverts: null, revertsNote: M.revertsUnread["no-repo"] };
   if (git === undefined) return { reverts: null, revertsNote: M.revertsNote };
+  if (git && git.partial === true) return { reverts: null, revertsNote: M.revertsUnread.partial };
   if (!git || typeof git.log !== "function") return { reverts: null, revertsNote: M.revertsUnread.git };
   return null;
 }
