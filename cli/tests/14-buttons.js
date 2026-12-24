@@ -5,13 +5,16 @@
 
 const fs = require("fs");
 const http = require("http");
+const https = require("https");
+const tls = require("tls");
+const crypto = require("crypto");
 const { spawn } = require("child_process");
 const os = require("os");
 const path = require("path");
 
 exports.run = async ({ skip, all, spawnIn, tmp, CLI, require, __dirname }) => {
   const js = JSON.stringify;
-  const BR = require(path.join(__dirname, "browser.js")), W = require(path.join(__dirname, "buttons.js")), D = require(path.join(__dirname, "demo.js"));
+  const BR = require(path.join(__dirname, "browser.js")), W = require(path.join(__dirname, "buttons.js")), D = require(path.join(__dirname, "demo.js")), F = require(path.join(__dirname, "fence.js"));
   const p = path.join(tmp, "walk");
   fs.mkdirSync(p, { recursive: true });
   const none = path.join(tmp, "no-playwright");
@@ -65,6 +68,75 @@ exports.run = async ({ skip, all, spawnIn, tmp, CLI, require, __dirname }) => {
     });
   }
 
+  { // the fence itself, without a browser: every request of a page goes through it (cli/fence.js)
+    const got = [], cert = F.makeCert(), x = new crypto.X509Certificate(cert.cert);
+    const app = (q, r) => { got.push(q.method + " " + q.url); if (q.url === "/go") { r.writeHead(302, { location: "/logout" }); return r.end(); } r.writeHead(q.url === "/none" ? 404 : 200, { "set-cookie": ["a=1", "b=2"] }); r.end("ok " + q.method); };
+    const up = (q, s) => { s.on("error", () => {}); s.on("end", () => s.destroy()); s.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\nhello"); s.on("data", (d) => got.push("WS " + d)); };
+    const plain = http.createServer(app).on("upgrade", up), secure = https.createServer(cert, app).on("upgrade", up);
+    for (const s of [plain, secure]) await new Promise((done) => s.listen(0, "127.0.0.1", done));
+    const fence = F.openFence(), wait = (ms) => new Promise((done) => setTimeout(done, ms));
+    const base = "http://127.0.0.1:" + plain.address().port, name = "127.0.0.1:" + secure.address().port;
+    const ask = (g, method, url, headers) => new Promise((done) => { // as a browser asks a proxy for an http address
+      const r = http.request({ host: "127.0.0.1", port: new URL(g.server).port, method, path: url, agent: false, headers: { host: new URL(url).host, ...headers } }, (a) => { a.resume(); a.on("end", () => done(a.statusCode)); a.on("error", () => done("cut")); });
+      r.on("error", () => done("cut")); r.setTimeout(400, () => { done("waits"); }); r.end();
+    });
+    const tunnel = (g, to, safe) => new Promise((done) => { // and how it opens https and every WebSocket
+      const r = http.request({ host: "127.0.0.1", port: new URL(g.server).port, method: "CONNECT", path: to, agent: false });
+      r.on("connect", (_, s) => { s.on("error", () => {}); if (!safe) return done(s); const t = tls.connect({ socket: s, rejectUnauthorized: false }, () => done(t)); t.on("error", () => {}); });
+      r.on("error", () => done(null)); r.end();
+    });
+    const said = (s) => { const o = { text: "" }; s.on("data", (d) => { o.text += d; }); return o; };
+    const g = await fence.gate(), other = await fence.gate(), cuts = [];
+    const before = [await ask(g, "GET", base + "/a"), await ask(g, "POST", base + "/load"), await ask(g, "GET", base + "/none")];
+    const s1 = await tunnel(g, name, true), o1 = said(s1), ws = await tunnel(g, base.slice(7)), ow = said(ws);
+    s1.write("POST /tls-load HTTP/1.1\r\nhost: " + name + "\r\ncontent-length: 1\r\n\r\nx");
+    ws.write("GET /ws HTTP/1.1\r\nhost: x\r\nupgrade: websocket\r\nconnection: Upgrade\r\n\r\n");
+    await wait(150); ws.write("one"); await wait(100);
+    const loading = got.splice(0);
+    g.hold((method, url, page) => cuts.push([method, url.replace(/:\d+/, ""), page]), { acts: (u) => W.RE_RISKY_GET.test(u.pathname + u.search) });
+    const nav = { "sec-fetch-dest": "document" };
+    const held = [await ask(g, "GET", base + "/a"), await ask(g, "POST", base + "/pay"), await ask(g, "DELETE", base + "/pay", nav), await ask(g, "GET", base + "/logout", nav), await ask(g, "GET", base + "/x?action=delete"), await ask(g, "GET", base + "/x?action=delete", { "sec-fetch-dest": "image" })];
+    s1.write("PUT /tls-pay HTTP/1.1\r\nhost: " + name + "\r\ncontent-length: 1\r\n\r\nx");
+    const s2 = await tunnel(g, name, true); s2.write("PATCH /tls-new HTTP/1.1\r\nhost: " + name + "\r\ncontent-length: 0\r\n\r\n");
+    ws.write("two"); await wait(200);
+    const afterHold = got.splice(0);
+    g.shut();
+    const shut = [await ask(g, "GET", base + "/late"), await ask(g, "POST", base + "/late"), await ask(other, "GET", base + "/other")];
+    await wait(100);
+    const dead = await fence.gate(), port = plain.address().port;
+    plain.closeAllConnections(); await new Promise((done) => plain.close(done));
+    const gone = await ask(dead, "GET", "http://127.0.0.1:" + port + "/");
+    fence.close(); secure.closeAllConnections(); secure.close();
+    const afterClose = await ask(other, "GET", base + "/x");
+    all("1.64 buttons: the fence — everything passes while a page loads; from the press on no write and no live message gets through, over http, https or a WebSocket, and once shut nothing does (got " + js([before, loading, held, cuts, afterHold, shut, got, gone, dead.failed, afterClose]) + ")", {
+      cert: () => x.verify(x.publicKey) && Date.parse(x.validTo) - Date.now() < 3 * 864e5 && F.makeCert().cert !== cert.cert,
+      loads: () => js(before) === js([200, 200, 404]) && js(loading) === js(["GET /a", "POST /load", "GET /none", "POST /tls-load", "WS one"]) && /ok POST/.test(o1.text) && (o1.text.match(/set-cookie/gi) || []).length === 2 && /hello$/.test(ow.text),
+      held: () => js(held) === js([200, "waits", "waits", 204, "waits", 200]) && js(afterHold) === js(["GET /a", "GET /x?action=delete"]),
+      told: () => js(cuts.map((c) => c[0]).sort()) === js(["DELETE", "GET", "GET", "PATCH", "POST", "PUT", "WS"]) && cuts.some((c) => c[1] === "https://127.0.0.1/tls-pay") && cuts.find((c) => c[1].endsWith("/logout"))[2] === true,
+      shut: () => js(shut) === js(["cut", "cut", 200]) && js(got) === js(["GET /other"]) && afterClose === "cut", gone: () => gone === 502 && dead.failed === "ECONNREFUSED",
+    });
+  }
+
+  { // what a recording may replace, and what is never repeated from `withEnv`
+    const dir = path.join(p, "rec"), doc = { steps: [{ say: "a" }, { pause: 1 }, { say: "b" }] }, at = (n) => path.join(dir, n);
+    fs.mkdirSync(dir, { recursive: true });
+    const put = (o) => { for (const n of fs.readdirSync(dir)) fs.rmSync(at(n), { recursive: true }); for (const n of Object.keys(o)) fs.writeFileSync(at(n), o[n]); return D.folderProblem(dir, doc); };
+    const ours = js({ schema: "dev-spec.demo", version: 1, video: "demo.mp4", steps: [{ shot: "demo-01.png" }, { shot: "../../x.png" }] });
+    const taken = [{ "demo.json": js({ title: "my steps" }) }, { "demo-02.png": "mine" }, { "demo.html": "mine" }, { "demo.json": ours, "demo.webm": "mine" }].map((o) => { const r = put(o); return r && [r.code, path.basename(r.file)]; });
+    const fine = [put({}), put({ "demo-failed.png": "x", "demo-03.png": "x", "notes.md": "x" }), put({ "demo.json": ours, "demo.mp4": "old", "demo-01.png": "old", "demo.html": "old" })];
+    const fresh = () => { const d = fs.mkdtempSync(at(".new-")); return ["demo.json", "demo.mp4"].map((n) => { fs.writeFileSync(path.join(d, n), "new"); return [n, path.join(d, n)]; }); };
+    const swapped = D.swapIn(dir, fresh()), after = fs.readdirSync(dir).filter((n) => !n.startsWith(".new-")).sort();
+    put({ "demo.json": ours, "demo.mp4": "old", "demo-01.png": "old" });
+    const list = fresh(); fs.rmSync(list[1][1]); // the second one can't be put in place
+    const undone = D.swapIn(dir, list), back = ["demo.json", "demo.mp4", "demo-01.png"].map((n) => fs.readFileSync(at(n), "utf8"));
+    const steps = [{ fill: { label: "x" }, withEnv: "DB_PASSWORD" }, { fill: { label: "y" }, withEnv: "USER_MAIL" }, { fill: { label: "z" }, withEnv: "constructor" }], sec = BR.secretsOf(steps, { DB_PASSWORD: "a b/c", USER_MAIL: "ana@x.test", OTHER: "o" });
+    all("1.64 demo: it replaces its own last recording and nothing else — all of it or none; a value of withEnv is in no answer (got " + js([taken, swapped, after, undone && undone.code]) + ")", {
+      taken: () => js(taken) === js([["out-taken", "demo.json"], ["out-taken", "demo-02.png"], ["out-taken", "demo.html"], ["out-taken", "demo.webm"]]), fine: () => fine.every((r) => r === null),
+      swapped: () => swapped === null && js(after) === js(["demo.json", "demo.mp4"]), undone: () => undone.code === "busy" && js(back) === js([ours, "old", "old"]),
+      secrets: () => js([...sec.hidden]) === js(["a b/c"]) && js(BR.mask({ a: ["see a b/c", "?p=a%20b%2Fc"], n: 3, u: "to ana@x.test" }, sec.values)) === js({ a: ["see •••", "?p=•••"], n: 3, u: "to •••" }) && BR.mask("a ab b", ["ab"]) === "a ab b" && BR.mask("ab", ["ab"]) === "•••",
+    });
+  }
+
   { // refused before a browser starts, with the words and the code
     const file = (name, v) => { const f = path.join(p, name); fs.writeFileSync(f, typeof v === "string" ? v : js(v)); return f; };
     const url = "http://localhost:3000/", steps = [{ say: "a", click: { text: "b" } }];
@@ -91,19 +163,29 @@ exports.run = async ({ skip, all, spawnIn, tmp, CLI, require, __dirname }) => {
     return;
   }
   const got = [];
-  const PAGE = `<!doctype html><meta charset="utf-8"><title>Shop</title><style>.m{display:none}.m.on{display:block}</style>
+  const PAGE = `<!doctype html><meta charset="utf-8"><title>Shop</title><style>.m{display:none}.m.on{display:block}[data-t]{background:#000;color:#fff}body{min-height:3000px}</style>
 <a href="/missing">Help</a> <a href="/logout">Sign out</a>
 <button id="inert">New mail</button><button id="open">Open</button><div class="m" id="modal">The window is open</div>
 <button id="del">Delete account</button><button id="thr">Save</button><form action="/send" method="post"><button>Order</button></form><button id="bea">See plan</button><button id="later">Slow delete</button>
+<button id="shw">Shared</button><button id="tab">Tab</button><button id="ws">Chat</button><button id="slow">Slow answer</button><button id="red">Leave</button><button id="thm">Dark</button><button id="dead">Dead</button><button id="eye">Show password</button><a href="#">Terms</a><p id="clock"></p>
 <label>Name <input id="name"></label> <label>Password <input id="pass" type="password"></label><p id="out"></p>
 <script>const on=(i,f)=>document.getElementById(i).addEventListener("click",f);
 on("inert",()=>{modal.classList.add("on");modal.classList.remove("on")});on("open",()=>modal.classList.add("on"));on("del",()=>fetch("/api/a",{method:"DELETE"}));on("thr",()=>{missingThing.x()});
-on("bea",()=>navigator.sendBeacon("/stats","1"));on("later",()=>setTimeout(()=>{const x=new XMLHttpRequest();x.open("POST","/api/later");x.send("1")},50));</script>`;
+on("bea",()=>navigator.sendBeacon("/stats","1"));on("later",()=>setTimeout(()=>{const x=new XMLHttpRequest();x.open("POST","/api/later");x.send("1")},50));
+on("shw",()=>new SharedWorker("/w.js"));on("tab",()=>window.open("/bye"));on("slow",()=>setTimeout(()=>{out.textContent="Saved"},900));on("red",()=>{location.href="/go"});on("eye",()=>{pass.type="text"});on("thm",()=>{document.documentElement.dataset.t="1"});
+const ws=new WebSocket(location.origin.replace("http","ws")+"/ws");on("ws",()=>ws.send("hi"));setInterval(()=>{clock.textContent=Date.now()},700);</script>`;
+  const MORE = { "/w.js": "fetch('/shared',{method:'POST'})", "/bye": "<title>Bye</title><script>addEventListener('pagehide',()=>{navigator.sendBeacon('/bye-beacon','1');fetch('/bye-keep',{method:'POST',keepalive:true})})</script>" };
   const server = http.createServer((q, r) => {
     if (q.method !== "GET" || q.url === "/logout") got.push(q.method + " " + q.url);
-    r.statusCode = q.url === "/" ? 200 : 404;
-    r.setHeader("content-type", "text/html; charset=utf-8");
-    r.end(q.url === "/" ? PAGE : "no");
+    if (q.url === "/go") { r.writeHead(302, { location: "/logout" }); return r.end(); }
+    const body = q.url === "/" ? PAGE : MORE[q.url];
+    r.statusCode = body ? 200 : 404;
+    r.setHeader("content-type", (q.url === "/w.js" ? "text/javascript" : "text/html") + "; charset=utf-8");
+    r.end(body || "no");
+  });
+  server.on("upgrade", (q, s) => {
+    s.on("error", () => {}); s.on("end", () => s.destroy()); s.on("data", (d) => { if ((d[0] & 15) !== 8) got.push("WS " + q.url); });
+    s.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + crypto.createHash("sha1").update(q.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64") + "\r\n\r\n");
   });
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
   const url = `http://127.0.0.1:${server.address().port}/`;
@@ -116,19 +198,20 @@ on("bea",()=>navigator.sendBeacon("/stats","1"));on("later",()=>setTimeout(()=>{
     const write = (steps) => fs.writeFileSync(file, js({ title: "Shop tour", url, steps, outro: "Done" }));
     write([{ say: "Open the window", click: { role: "button", name: "Open" } }, { fill: { label: "Password" }, withEnv: "SHOP_PASS" }]);
     fs.writeFileSync(path.join(p, "leak.json"), js({ title: "x", url, steps: [{ say: "Name", fill: { label: "Name" }, withEnv: "SHOP_PASS" }] }));
-    const [r, one, leaked] = await Promise.all([real("buttons", url, "--out", pictures), real("demo", "tour.json"), real("demo", "leak.json")]);
+    fs.writeFileSync(path.join(p, "eye.json"), js({ title: "x", url, steps: [{ fill: { label: "Password" }, withEnv: "SHOP_PASS" }, { say: "Look", click: { role: "button", name: "Show password" } }] }));
+    const [r, one, leaked, seenOnce] = await Promise.all([real("buttons", url, "--out", pictures), real("demo", "tour.json"), real("demo", "leak.json"), real("demo", "eye.json")]);
     const walk = JSON.parse(r.stdout), by = (n) => (walk.results.find((x) => x.name === n) || {}).status;
     await new Promise((done) => setTimeout(done, 500)); // a request held anywhere would go out now
     const seen = Object.fromEntries(walk.results.map((x) => [x.name, x.status]));
     all("1.64 buttons: a real page walked — the button that undoes itself, the missing page and the error are the suspects, and the server's own log holds no write (got " + js([seen, got]) + ")", {
-      ran: () => r.code === 0 && walk.ok !== false && walk.results.length === 9,
+      ran: () => r.code === 0 && walk.ok !== false && walk.results.length === 18,
       sent: () => got.length === 0,
-      suspects: () => [by("New mail"), by("Help"), by("Save")].every((s) => W.SUSPECT.includes(s)),
-      fine: () => [by("Open"), by("Delete account"), by("Order"), by("Slow delete")].every((s) => s && !W.SUSPECT.includes(s)),
+      suspects: () => ["New mail", "Help", "Save", "Dead", "Terms"].every((n) => W.SUSPECT.includes(by(n))), // the dead one beside a clock, the link that only goes to the top
+      fine: () => ["Open", "Delete account", "Order", "Slow delete", "Shared", "Tab", "Chat", "Slow answer", "Leave", "Dark", "Show password"].every((n) => by(n) && !W.SUSPECT.includes(by(n))),
       ignored: () => fs.readFileSync(path.join(p, ".specs", "shop", ".execution", ".gitignore"), "utf8") === "*\n" && fs.readdirSync(pictures).length > 0,
     });
 
-    const rec = JSON.parse(one.stdout), leak = JSON.parse(leaked.stdout);
+    const rec = JSON.parse(one.stdout), leak = JSON.parse(leaked.stdout), eye = JSON.parse(seenOnce.stdout);
     const page = fs.existsSync(path.join(out, "demo.html")) ? fs.readFileSync(path.join(out, "demo.html"), "utf8") : "", manifest = fs.readFileSync(path.join(out, "demo.json"), "utf8");
     write([{ say: "Open the window", click: { role: "button", name: "Opne" } }]);
     const two = JSON.parse((await real("demo", "tour.json")).stdout);
@@ -137,6 +220,8 @@ on("bea",()=>navigator.sendBeacon("/stats","1"));on("later",()=>setTimeout(()=>{
       page: () => /data:video\/(?:mp4|webm);base64,/.test(page) && page.includes("Open the window") && !page.includes("s3cret-1.64") && !manifest.includes("s3cret-1.64"),
       two: () => two.ok === false && two.code === "step-failed" && two.step === 1 && two.names.includes("Open") && fs.existsSync(two.shot), kept: () => fs.readFileSync(path.join(out, "demo.json"), "utf8") === manifest,
       leak: () => leak.ok === false && leak.code === "secret-visible" && !js(leak).includes("s3cret-1.64"),
+      shown: () => eye.code === "secret-visible" && eye.step === 2 && !js(eye).includes("s3cret-1.64") && !fs.existsSync(path.join(p, "eye", "demo.json")), // typed as dots, then shown
+      picture: () => !two.shot.startsWith(out),
     });
   } finally { server.closeAllConnections(); server.close(); }
 };

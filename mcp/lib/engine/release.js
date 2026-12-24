@@ -7,14 +7,16 @@
  * One hand-written file per version, .specs/exports/releases/<version>/notes.md, is the only record (committed, no key in roadmap.json):
  *
  *   # <Project> <version> — <YYYY-MM-DD>
- *   _Since: <YYYY-MM-DD>_      from which day on a shipped feature must be told (absent: from the beginning)
- *   _Reported: <YYYY-MM-DD>_   stamped with the first report.html: "the last report" of the versions after it
+ *   _Since: <YYYY-MM-DD>_      only when the user gave one: what shipped before it need not be told, here and in the versions after
+ *                              (all: from the beginning again; none anywhere: from the beginning)
+ *   _Reported: <YYYY-MM-DD> (<n>)_   stamped with the first report.html, the n-th one made: "the last report" of what comes after
  *   <the summary>
  *   ## New · ## Improved · ## Fixed      - **Title** — plain words _Feature: slug_
  *   ## Internal only                     - slug — shipped, and nothing the client would notice
  *
  * report.html is generated from it (offline, one file, the demo's video inside) and git-ignored. The report is refused while the notes
- * hold a TODO, leave a shipped feature out, or name one that has not shipped: a client is never told of what is not there.
+ * hold a TODO, leave out something that shipped and NO version tells (however long ago: nothing falls between two versions), or name what
+ * has not shipped — and while an earlier version, which it tells again, does: a client is never told of what is not there.
  *
  * Part of the engine behind mcp/lib/spec.js (the facade) — the lazy tier (engine/index.js LAZY).
  * docs/maintainers/templates-imports-exports.md → The release report.
@@ -23,10 +25,10 @@ const path = require("path");
 const i18n = require("../i18n.js");
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let specsRoot, projectLang, normalizeLang, existsRaw, readContained, readDirCached, readBytes, specsWriteContained, writeFileAtomic, writeIfAbsent,
-  isGeneratedOrAbsent, withRoadmapLock, compareSemver, today, dayOf, stripHtmlComments, htmlEsc, changelogData, expInline, mdPlainText, oneLiner,
+  isGeneratedOrAbsent, withRoadmapLock, today, dayOf, stripHtmlComments, htmlEsc, changelogData, expInline, mdPlainText, oneLiner,
   EXPORT_DIR, EXPORT_CSS, EXPORT_JS;
 function __link(E) { ({ specsRoot, projectLang, normalizeLang, existsRaw, readContained, readDirCached, readBytes, specsWriteContained, writeFileAtomic, writeIfAbsent,
-  isGeneratedOrAbsent, withRoadmapLock, compareSemver, today, dayOf, stripHtmlComments, htmlEsc, changelogData, expInline, mdPlainText, oneLiner,
+  isGeneratedOrAbsent, withRoadmapLock, today, dayOf, stripHtmlComments, htmlEsc, changelogData, expInline, mdPlainText, oneLiner,
   EXPORT_DIR, EXPORT_CSS, EXPORT_JS } = E); }
 
 const RELEASES_DIR = "releases";
@@ -36,6 +38,7 @@ const DEMO_MAX = 24 * 1024 * 1024; // a bigger video stays beside the report
 const RE_VERSION = /^[\p{L}\p{N}][\p{L}\p{N}._+-]{0,59}$/u;
 const RE_RESERVED = /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i;
 const RE_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+const RE_MARKER = /\s*_{1,2}Features?:\s*`?([^_`]*)`?_{1,2}/gi;
 const RE_JARGON = /\b(?:US-?\d+|AC-?\d+|FR-?\d+|NFR-?\d+|T-\d+)\b|`|\.specs\b/;
 // Every language's heading of each section: notes written in one stay readable when the project's language changes.
 const HEADINGS = { new: ["new", "novidades", "novedades"], improved: ["improved", "melhorias", "mejoras"], fixed: ["fixed", "correcoes", "correcciones"], internal: ["internal only", "so interno", "solo interno"] };
@@ -58,16 +61,19 @@ const beforeDay = (day) => { const [y, m, d] = day.split("-").map(Number); retur
 
 // notes.md → { name, date, since, reported, summary, items: {new, improved, fixed: [{title, text, features}]}, internal: [slug], bad: [{code, line, text}] }
 function parseNotes(text, version) {
-  const out = { name: null, date: null, since: null, reported: null, summary: "", items: { new: [], improved: [], fixed: [] }, internal: [], bad: [] };
+  const out = { name: null, date: null, since: null, reported: null, report: null, summary: "", items: { new: [], improved: [], fixed: [] }, internal: [], bad: [] };
   const summary = [];
   let section = null, item = null, seenTitle = false;
   const close = () => {
     if (!item) return;
     const raw = item.text.replace(/\s+/g, " ").trim();
-    if (section === "internal") out.internal.push(...raw.replace(/_Feature:\s*([^_]*)_/gi, "$1").split(/\s[—–-]\s/)[0].split(",").map((s) => s.trim().replace(/^`|`$/g, "")).filter(Boolean));
+    if (section === "internal") { // `- slug — why`, or a drafted line moved here with its marker
+      const marked = [...raw.matchAll(RE_MARKER)].map((m) => m[1]);
+      out.internal.push(...(marked.length ? marked.join(",") : raw.split(/\s[—–-]\s/)[0]).split(",").map((s) => s.trim().replace(/^`|`$/g, "")).filter(Boolean));
+    }
     else {
       const features = [];
-      const body = raw.replace(/\s*_Feature:\s*([^_]*)_/gi, (_, l) => { features.push(...l.split(",").map((s) => s.trim()).filter(Boolean)); return ""; }).trim();
+      const body = raw.replace(RE_MARKER, (_, l) => { features.push(...l.split(",").map((s) => s.trim()).filter(Boolean)); return ""; }).trim();
       const m = /^\*\*(.+?)\*\*\s*(?:[—–:-]\s*)?(.*)$/.exec(body);
       out.items[section].push({ title: m ? m[1].trim() : "", text: (m ? m[2] : body).trim(), features, line: item.line });
     }
@@ -94,10 +100,11 @@ function parseNotes(text, version) {
     if (!l.trim()) return close();
     if (section === "?") return;
     if (section === null) {
-      const m = /^\s*_(Since|Reported):\s*(\S+?)_\s*$/i.exec(l);
+      const m = /^\s*_(Since|Reported):\s*(\S+?)(?:\s+\((\d{1,6})\))?_\s*$/i.exec(l);
       if (!m) return void summary.push(l.trim());
-      const day = dayName(m[2]);
-      if (day) out[m[1].toLowerCase()] = day; else out.bad.push({ code: "day", line, text: l.trim() });
+      const key = m[1].toLowerCase(), day = key === "since" && /^all$/i.test(m[2]) ? "all" : dayName(m[2]);
+      if (key === "reported" && m[3]) out.report = Number(m[3]);
+      if (day) out[key] = day; else out.bad.push({ code: "day", line, text: l.trim() });
       return;
     }
     const b = /^\s{0,3}[-*+]\s+(.*)$/.exec(l);
@@ -110,6 +117,27 @@ function parseNotes(text, version) {
 }
 
 const releasesRoot = (projectDir) => path.join(specsRoot(projectDir), EXPORT_DIR, RELEASES_DIR);
+// A version's number, compared as people read it: 1.9 before 1.10, 1.0.0-rc.1 before 1.0.0 before 1.0.0-hotfix.
+const RE_BEFORE = /^[-._]?(?:alpha|beta|rc|pre|preview|dev|snapshot|canary|next|[ab](?=\d))/i;
+function compareVersions(a, b) {
+  const natural = (x, y) => {
+    const p = (s) => s.toLowerCase().match(/\d+|\D+/g) || [], xs = p(x), ys = p(y);
+    for (let i = 0; i < Math.max(xs.length, ys.length); i++) {
+      const s = xs[i], t = ys[i];
+      if (s === undefined || t === undefined) return s === undefined ? -1 : 1;
+      if (s === t) continue;
+      const n = [s, t].map((w) => (/^\d/.test(w) ? w.replace(/^0+(?=\d)/, "") : null));
+      if (n[0] === null || n[1] === null) return s < t ? -1 : 1;
+      if (n[0] !== n[1]) return n[0].length !== n[1].length ? n[0].length - n[1].length : n[0] < n[1] ? -1 : 1;
+    }
+    return 0;
+  };
+  const parts = (v) => { const m = /^(\d+(?:\.\d+)*)(.*)$/s.exec(v); return m && { core: m[1].split("."), rest: m[2], rank: !m[2] ? 0 : RE_BEFORE.test(m[2]) ? -1 : 1 }; };
+  const x = parts(a), y = parts(b);
+  if (!x || !y) return natural(a, b) || (a < b ? -1 : a > b ? 1 : 0);
+  for (let i = 0; i < Math.max(x.core.length, y.core.length); i++) { const c = natural(x.core[i] || "0", y.core[i] || "0"); if (c) return c; }
+  return x.rank - y.rank || natural(x.rest, y.rest) || (a < b ? -1 : a > b ? 1 : 0);
+}
 // Every version that has notes, oldest first (by date, then by version number) + the ones whose title line cannot be read.
 function releaseVersions(projectDir) {
   const root = releasesRoot(projectDir);
@@ -121,24 +149,41 @@ function releaseVersions(projectDir) {
     const n = parseNotes(text, e.name);
     if (n.date) versions.push({ version: e.name, ...n, text }); else unreadable.push(e.name);
   }
-  const num = (a, b) => { const c = /^\d+\.\d+\.\d+/.test(a) && /^\d+\.\d+\.\d+/.test(b) ? compareSemver(a, b) : 0; return c || (a < b ? -1 : a > b ? 1 : 0); };
-  return { versions: versions.sort((a, b) => (a.date !== b.date ? (a.date < b.date ? -1 : 1) : num(a.version, b.version))), unreadable };
+  return { versions: versions.sort((a, b) => (a.date !== b.date ? (a.date < b.date ? -1 : 1) : compareVersions(a.version, b.version))), unreadable };
 }
 const namedIn = (v) => [...KINDS.flatMap((k) => v.items[k].flatMap((x) => x.features)), ...v.internal];
 const countsOf = (list) => Object.fromEntries(KINDS.map((k) => [k, list.reduce((s, v) => s + v.items[k].length, 0)]));
 
+// From which day on what shipped must be told, for the last of `list`: its own _Since:_, else the nearest version's before it → a day | null.
+function sinceOf(list) {
+  const v = list.slice().reverse().find((x) => x.since);
+  return v && v.since !== "all" ? v.since : null;
+}
+// The day a version was really told: a report made before the date in its title told nothing that came after.
+const toldOn = (v) => (v.reported && v.reported < v.date ? v.reported : v.date);
+// A feature shipped, changed after that and delivered again: does some version tell the change? c: when it was opened, e: the feature's entry
+function changeTold(c, e, others) {
+  const opened = dayOf(c.at), done = dayOf(e.at);
+  return others.some((v) => {
+    if (!namedIn(v).includes(c.feature)) return false;
+    const day = toldOn(v), asChange = v.internal.includes(c.feature) || ["improved", "fixed"].some((k) => v.items[k].some((x) => x.features.includes(c.feature)));
+    return day > done || (asChange && (day > opened || (day === opened && opened === done)));
+  });
+}
 // What shipped from `since` (a day, or null) and no version of `others` tells: [{feature, title, kind, at, summary?, rootCause?}], oldest first.
 function untold(projectDir, since, others) {
-  const all = changelogData(projectDir, null);
+  const all = changelogData(projectDir, null, undefined, true);
   const shipped = new Map([...all.added, ...all.changed.changes, ...all.fixed].map((e) => [e.feature, e]));
   const d = since ? changelogData(projectDir, beforeDay(since)) : all;
   const told = new Set(others.flatMap(namedIn));
   const fact = (e, kind) => ({ feature: e.feature, title: e.title, kind, at: e.at, ...(e.summary ? { summary: oneLiner(e.summary, 400) } : {}), ...(e.rootCause ? { rootCause: e.rootCause } : {}) });
   const out = [...d.added.map((e) => fact(e, "new")), ...d.changed.changes.map((e) => fact(e, "improved")), ...d.fixed.map((e) => fact(e, "fixed"))].filter((e) => !told.has(e.feature));
-  for (const c of d.changed.changeRequests) { // a change made after the feature shipped, and delivered since
+  for (const c of all.changed.changeRequests) { // a change made after the feature shipped, and delivered since
     const e = shipped.get(c.feature);
-    if (!e || e.at < c.at || out.some((x) => x.feature === c.feature) || others.some((v) => v.date >= dayOf(c.at) && namedIn(v).includes(c.feature))) continue;
-    out.push({ feature: c.feature, title: e.title, kind: "improved", at: c.at, ...(c.acs && c.acs.length ? { summary: oneLiner(c.acs.map((x) => x.text).join(" · "), 400) } : {}) });
+    if (!e || c.at <= e.firstAt) continue;
+    if (e.at < c.at) { e.open = true; continue; }
+    if ((since && dayOf(e.at) < since) || out.some((x) => x.feature === c.feature) || changeTold(c, e, others)) continue;
+    out.push({ feature: c.feature, title: e.title, kind: "improved", at: e.at, ...(c.acs && c.acs.length ? { summary: oneLiner(c.acs.map((x) => x.text).join(" · "), 400) } : {}) });
   }
   return { facts: out.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)), shipped };
 }
@@ -146,35 +191,47 @@ function untold(projectDir, since, others) {
 // "24 de dezembro de 2026" — a day as the client reads it.
 const dayText = (lang, day) => new Intl.DateTimeFormat({ en: "en-GB", pt: "pt-PT" }[lang] || lang, { dateStyle: "long", timeZone: "UTC" }).format(new Date(day + "T00:00:00Z"));
 // The notes with their _Reported:_ line, under the title and its _Since:_ line — the file's own line ends kept.
-function stampReported(text, day) {
+function stampReported(text, day, n) {
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = text.split(/\r?\n/);
   let k = lines.findIndex((l) => /^\s{0,3}#\s/.test(l));
   for (let j = k + 1; j < lines.length && (!lines[j].trim() || /^\s*_Since:/i.test(lines[j])); j++) if (lines[j].trim()) k = j;
-  lines.splice(k + 1, 0, ...(/^\s*_Since:/i.test(lines[k]) ? [] : [""]), `_Reported: ${day}_`);
+  lines.splice(k + 1, 0, ...(/^\s*_Since:/i.test(lines[k]) ? [] : [""]), `_Reported: ${day} (${n})_`);
   return lines.join(eol);
 }
 
-function draftNotes(R, name, version, date, since, facts) {
+function draftNotes(R, name, version, date, since, facts) { // since: only what the user asked for
   const H = R.sections;
   let md = `# ${name} ${version} — ${date}\n\n${since ? `_Since: ${since}_\n\n` : ""}<!-- ${R.hint} -->\n\n${R.todoSummary}\n`;
   for (const k of KINDS) md += `\n## ${H[k]}\n\n` + facts.filter((f) => f.kind === k).map((f) => `- **${mdPlainText(f.title).replace(/[*_]/g, "")}** — ${R.todoItem[k]} _Feature: ${f.feature}_\n`).join("");
   return md + `\n## ${H.internal}\n\n<!-- ${R.internalHint} -->\n`;
 }
 
-// What keeps the notes from being a report (problems) and what the writer should look at (warnings), each { code, text, … }.
-function checkNotes(v, facts, shipped, R) {
-  const problems = [], warnings = [];
-  const add = (to, code, ...a) => to.push({ code, text: R.check[code](...a) });
-  for (const b of v.bad) add(problems, b.code, b.line, b.text);
+// What is wrong in the text itself, whatever else shipped → [{ code, text }]. known(slug): is there such a feature?
+function textProblems(v, R, known) {
+  const problems = [];
+  const add = (code, ...a) => problems.push({ code, text: R.check[code](...a) });
+  for (const b of v.bad) add(b.code, b.line, b.text);
   const lines = KINDS.flatMap((k) => v.items[k]);
-  if (!v.summary || /\bTODO\b/.test(v.summary)) add(problems, "summary");
-  for (const x of lines) if (!x.title || !x.text || /\bTODO\b/.test(x.title + " " + x.text)) add(problems, "todo", x.line, x.title);
-  if (!lines.length) add(problems, "empty");
+  if (!v.summary || /\bTODO\b/.test(v.summary)) add("summary");
+  for (const x of lines) {
+    if (!x.title || !x.text || /\bTODO\b/.test(x.title + " " + x.text)) add("todo", x.line, x.title);
+    const m = /(?<![\p{L}\p{N}])([_*]{0,2})Features?\s*:\s*`?([\p{L}\p{N}-]+)/iu.exec(x.title + " " + x.text); // the client would read it
+    if (m && (m[1] || known(m[2]))) add("marker", x.line, m[2]);
+  }
+  if (!lines.length) add("empty");
+  return problems;
+}
+// What keeps the notes from being a report (problems) and what the writer should look at (warnings), each { code, text, … }.
+function checkNotes(v, facts, shipped, R, known) {
+  const problems = textProblems(v, R, known), warnings = [];
+  const add = (to, code, ...a) => to.push({ code, text: R.check[code](...a) });
+  const lines = KINDS.flatMap((k) => v.items[k]);
   const named = new Set(namedIn(v));
-  const missing = facts.filter((f) => dayOf(f.at) <= v.date && !named.has(f.feature));
+  // a report was made only once nothing was missing: what shipped after it is the next version's to tell
+  const missing = v.reported ? [] : facts.filter((f) => dayOf(f.at) <= v.date && !named.has(f.feature));
   for (const f of missing) add(problems, "missing", f.feature, f.title);
-  for (const s of named) if (!shipped.has(s)) add(problems, "not-shipped", s);
+  for (const s of named) if (!shipped.has(s)) add(problems, "not-shipped", s); else if (shipped.get(s).open && !v.reported) add(warnings, "unfinished", s);
   const later = v.reported ? [] : facts.filter((f) => dayOf(f.at) > v.date && !named.has(f.feature));
   if (later.length) add(warnings, "later", later.map((f) => f.feature).join(", "), v.date);
   for (const x of [{ title: "", text: v.summary, line: 0 }, ...lines]) { const m = RE_JARGON.exec(x.title + " " + x.text); if (m) add(warnings, "jargon", x.title || x.text.slice(0, 40), m[0]); }
@@ -311,7 +368,7 @@ function releaseReport(projectDir, opts = {}) {
   const view = (v) => ({ version: v.version, date: v.date, reported: v.reported, counts: countsOf([v]) });
   if (opts.version == null || String(opts.version).trim() === "") {
     const prev = versions[versions.length - 1] || null;
-    return { ok: true, lang, stage: "list", versions: versions.map(view), untold: untold(projectDir, prev && prev.date, versions).facts, ...(unreadable.length ? { unreadable } : {}) };
+    return { ok: true, lang, stage: "list", versions: versions.map(view), untold: untold(projectDir, sinceOf(versions), versions).facts, ...(unreadable.length ? { unreadable } : {}) };
   }
   const version = versionName(opts.version);
   if (!version) return { ok: false, error: R.badVersion(String(opts.version)) };
@@ -333,7 +390,7 @@ function releaseReport(projectDir, opts = {}) {
   const at = versions.findIndex((v) => v.version === version);
   if (at < 0) { // the draft: what shipped and is told nowhere, each a line to write
     const prev = versions[versions.length - 1] || null;
-    const from = since || (!everything && prev && prev.date) || null;
+    const from = since || (everything ? null : sinceOf(versions));
     const { facts } = untold(projectDir, from, versions);
     const name = (prev && prev.name) || path.basename(path.resolve(projectDir));
     const out = { ...res, stage: "draft", since: from, facts, warnings: warnUnread };
@@ -341,24 +398,36 @@ function releaseReport(projectDir, opts = {}) {
     return withRoadmapLock(projectDir, () => {
       if (existsRaw(notes)) return { ...out, ok: false, error: R.exists(rel(notes)) }; // another session drafted it meanwhile
       writeIfAbsent(path.join(releasesRoot(projectDir), ".gitignore"), `*/${REPORT}\n*/demo*\n`);
-      writeFileAtomic(notes, draftNotes(R, name, version, today(), from, facts));
+      writeFileAtomic(notes, draftNotes(R, name, version, today(), since || (everything && sinceOf(versions) ? "all" : null), facts));
       return { ...out, wrote: true };
     });
   }
 
   const v = versions[at];
   const earlier = versions.slice(0, at), upTo = versions.slice(0, at + 1);
-  const { facts, shipped } = untold(projectDir, v.since, versions.filter((x) => x !== v));
-  const { problems, warnings, missing } = checkNotes(v, facts, shipped, R);
-  const lastAt = earlier.map((x) => !!x.reported).lastIndexOf(true);
-  const last = upTo.slice(lastAt + 1), lastReported = lastAt < 0 ? null : { version: earlier[lastAt].version, date: earlier[lastAt].date };
+  const known = (slug) => versionName(slug) === slug && existsRaw(path.join(root, slug));
+  const { facts, shipped } = untold(projectDir, sinceOf(upTo), versions.filter((x) => x !== v));
+  const { problems, warnings, missing } = checkNotes(v, facts, shipped, R, known);
+  for (const x of earlier) { // told again in this report, under "since the last report" or "since the beginning"
+    const bad = [...textProblems(x, R, known), ...(x.reported ? [] : namedIn(x).filter((s) => !shipped.has(s)).map((s) => ({ text: R.check["not-shipped"](s) })))];
+    if (bad.length) problems.push({ code: "earlier", version: x.version, text: R.check.earlier(x.version, bad.length, bad[0].text) });
+  }
+  if (at > 0 && v.since && v.since !== "all") { // the user's own choice: said, never silent
+    const gone = untold(projectDir, sinceOf(earlier), versions).facts.filter((f) => dayOf(f.at) < v.since).map((f) => f.feature);
+    if (gone.length) warnings.push({ code: "skipped", text: R.check.skipped(gone.join(", "), v.since) });
+  }
+  if (since || everything) warnings.push({ code: "since", text: R.check.since(rel(notes)) });
+  // The last report: of the newest earlier version whose report was made before this one's (its number) — written again, a report says the same
+  const order = (x) => (x.reported ? x.report || 0 : Infinity);
+  const covered = earlier.reduce((k, x, i) => (x.reported && order(x) <= order(v) ? i : k), -1);
+  const last = upTo.slice(covered + 1), lastReported = covered < 0 ? null : { version: earlier[covered].version, date: earlier[covered].date };
   const demo = demoOf(projectDir, dir);
   if (demo && !demo.embedded) warnings.push({ code: "demo-big", text: R.check["demo-big"](demo.video) });
   Object.assign(res, { name: v.name, date: v.date, since: v.since, reported: v.reported, lastReported, counts: { version: countsOf([v]), last: countsOf(last), all: countsOf(upTo) },
     demo: demo ? { video: demo.video, embedded: demo.embedded } : null, problems, warnings: [...warnings, ...warnUnread], ...(missing.length ? { facts: missing } : {}) });
   if (problems.length) return { ...res, stage: "fill", ...(opts.write ? { ok: false, error: R.notReady(problems.length) } : {}) };
   if (!opts.write) return { ...res, stage: "ready" };
-  const start = upTo[0].since; // what shipped before the first version, by title alone
+  const start = sinceOf(upTo.slice(0, 1)); // what shipped before the first version, by title alone
   const told = new Set(versions.flatMap(namedIn));
   const before = start ? changelogData(projectDir, null).added.filter((e) => dayOf(e.at) < start && !told.has(e.feature)).map((e) => mdPlainText(e.title)) : [];
   const html = reportHtml({ v, last, all: upTo, lastReported, before, demo, lang });
@@ -366,7 +435,7 @@ function releaseReport(projectDir, opts = {}) {
     if (!isGeneratedOrAbsent(report)) return { ...res, ok: false, skipped: true, stage: "ready", error: M.err.notGenerated(rel(report)) };
     if (readContained(projectDir, notes) !== v.text) return { ...res, ok: false, stage: "ready", error: R.changed(rel(notes)) };
     const day = today();
-    if (!v.reported) writeFileAtomic(notes, stampReported(v.text, day));
+    if (!v.reported) writeFileAtomic(notes, stampReported(v.text, day, 1 + Math.max(0, ...versions.map((x) => x.report || 0))));
     writeIfAbsent(path.join(releasesRoot(projectDir), ".gitignore"), `*/${REPORT}\n*/demo*\n`);
     writeFileAtomic(report, html);
     return { ...res, stage: "written", wrote: true, reported: v.reported || day, bytes: Buffer.byteLength(html, "utf8") };

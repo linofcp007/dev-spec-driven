@@ -9,11 +9,15 @@
  *                              own folder (~/.dev-spec/browser) · the project. The project comes LAST: its node_modules is code someone
  *                              else may have prepared, run only when the user has no copy of their own. A named folder is the only one
  *                              tried (a typo must not quietly run another copy)
- *   launch(chromium, o)      → { browser, channel } — Playwright's own Chromium when it is there, else the machine's Chrome, else Edge
+ *   launch(chromium, o)      → { browser, channel } — o.more: Playwright's own launch options — Playwright's own Chromium when it is there, else the machine's Chrome, else Edge
  *   originRule(url, remote)  → { ok, url } | { ok: false, code } — http(s) on this machine (probe.js isLoopbackUrl) unless --remote
  *   readSteps(file, keys)    → { ok, doc } | { ok: false, code, … } — a steps file (JSON): see STEP_KEYS
  *   checkSteps(list, at)     → null | { code, step, … } — its shape, before a browser starts
  *   runStep(page, step, o)   → one step, thrown errors as Playwright's
+ *   secretsOf(steps, env)    → { values, hidden, secret(name) } — what `withEnv` reads: values, all of them (never in an answer: mask);
+ *                              hidden, those no picture may show — typed into a password field (add) or whose NAME says so
+ *   mask(x, values)          → the same string / object with each value replaced by •••
+ *   shownOn(page, hidden)    → does the screen show one of them now? (its text, or a field that is not a password field)
  *   openUrl(url)             → the user's default browser (the comment page), never through a shell
  *
  * A step is ONE action: { "goto": "/path" } · { "click": T } · { "fill": T, "with": "text" | "withEnv": "NAME" } · { "choose": T,
@@ -66,7 +70,7 @@ function findPlaywright(o) {
 
 // Playwright's own browser, else an installed Chrome or Edge: a machine that has one needs no download.
 async function launch(chromium, o) {
-  const base = { headless: !(o && o.show) };
+  const base = { headless: !(o && o.show), ...(o && o.more) };
   let first = null;
   for (const channel of [undefined, "chrome", "msedge"]) {
     try { return { browser: await chromium.launch(channel ? { ...base, channel } : base), channel: channel || "chromium" }; } catch (e) { first = first || e; }
@@ -164,6 +168,40 @@ async function runStep(page, s, o) {
 const RE_ANSI = new RegExp(String.fromCharCode(27) + "\\[[0-9;]*m", "g");
 const errorLine = (e) => String((e && e.message) || e).replace(RE_ANSI, "").split("\n").map((l) => l.trim()).filter(Boolean)[0] || "error";
 
+// ---- what withEnv reads never comes out ------------------------------------------------------------------------------------
+const RE_SECRET_NAME = /pass|pwd|secret|senha|segredo|contrase|token|key|chave|clave|credential|pin(?:$|_)|otp|cvv|cvc/i;
+function secretsOf(steps, env) {
+  const names = [...new Set((steps || []).filter((s) => isObj(s) && own(s, "withEnv")).map((s) => s.withEnv))].filter((k) => own(env || {}, k) && String(env[k]) !== "");
+  return { values: names.map((k) => String(env[k])).sort((a, b) => b.length - a.length), hidden: new Set(names.filter((k) => RE_SECRET_NAME.test(k)).map((k) => String(env[k]))) };
+}
+function mask(x, values) {
+  if (!values.length || x === null || x === undefined) return x;
+  if (typeof x === "string") return values.reduce((s, v) => (v.length < 3 ? (s === v ? "•••" : s) : [v, encodeURIComponent(v)].reduce((t, w) => t.split(w).join("•••"), s)), x);
+  if (Array.isArray(x)) return x.map((y) => mask(y, values));
+  return typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, mask(y, values)])) : x;
+}
+/* c8 ignore start — runs in the browser */
+function showsOne(list) {
+  const seen = (el) => { const r = el.getBoundingClientRect(), c = getComputedStyle(el); return r.width > 1 && r.height > 1 && c.visibility !== "hidden" && Number(c.opacity) > 0.01; };
+  const has = (t) => list.some((v) => (v.length < 4 ? t.trim() === v : t.includes(v)));
+  const walk = (root) => {
+    for (const el of root.querySelectorAll("*")) {
+      if (el.shadowRoot && walk(el.shadowRoot)) return true;
+      if (/^(?:SCRIPT|STYLE|TEMPLATE|NOSCRIPT)$/.test(el.tagName)) continue;
+      if (/^(?:INPUT|TEXTAREA)$/.test(el.tagName)) { if (!/^(?:password|hidden)$/.test(el.type) && has(el.value) && seen(el)) return true; continue; }
+      if ((el.childElementCount === 0 || [...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) && has(el.textContent) && seen(el)) return true;
+    }
+    return false;
+  };
+  return walk(document);
+}
+/* c8 ignore stop */
+async function shownOn(page, hidden) {
+  if (!hidden.size) return false;
+  const each = await Promise.all(page.frames().map((f) => f.evaluate(showsOne, [...hidden]).catch(() => false)));
+  return each.includes(true);
+}
+
 // The user's default browser, by the system's own opener — an argument, never a shell line. false: it could not start, or BROWSER=none
 // (many tools' own way to say "open nothing": a remote session — and the test suites, scripts/test-runner.js isolate).
 function openUrl(url) {
@@ -180,4 +218,4 @@ function openUrl(url) {
   } catch { return false; }
 }
 
-module.exports = { findPlaywright, launch, originRule, readSteps, checkSteps, missingEnv, runStep, locate, targetOf, errorLine, openUrl, USER_FOLDER, STEP_KEYS, TARGET_KEYS, STEPS_MAX };
+module.exports = { findPlaywright, launch, originRule, readSteps, checkSteps, missingEnv, runStep, locate, targetOf, errorLine, secretsOf, mask, shownOn, openUrl, USER_FOLDER, STEP_KEYS, TARGET_KEYS, STEPS_MAX };

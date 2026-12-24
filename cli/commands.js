@@ -206,6 +206,8 @@ function browserFailed(c, e, url) {
   if (e.code === "step-failed") return refuseBrowser(c, e.code, [e.part, e.step, why], { ...step, ...(e.names ? { names: e.names } : {}), ...(e.shot ? { shot: e.shot } : {}) });
   if (e.code === "secret-visible") return refuseBrowser(c, e.code, [e.step], step);
   if (e.code === "no-browser") return refuseBrowser(c, e.code, [why]);
+  if (e.code === "no-fence") return refuseBrowser(c, e.code, []);
+  if (e.code === "out-taken" || e.code === "busy") return refuseBrowser(c, e.code, [e.file], { file: e.file });
   if (e.code === "no-recorder") return refuseBrowser(c, e.code, [homed(FFMPEG_CMD)]);
   return refuseBrowser(c, "no-answer", [url.href, why]);
 }
@@ -2571,7 +2573,7 @@ const COMMANDS = [
         if (!r.ok) {
           if (r.code === "step-failed" && r.names && r.names.length) err(M.browser.onScreen(r.names.join(" · ")));
           if (r.shot) err(M.browser.picture(r.shot));
-          if (fs.existsSync(path.join(dir, "demo.json"))) err(T.kept);
+          if (r.code !== "out-taken" && r.code !== "busy" && fs.existsSync(path.join(dir, "demo.json"))) err(T.kept);
           return browserFailed(c, r, url);
         }
         const page = path.join(dir, "demo.html");

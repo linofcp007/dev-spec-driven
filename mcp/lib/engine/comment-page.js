@@ -32,7 +32,7 @@ const PHASES = ["requirements", "design", "test-plan", "eval-plan", "tasks"];
 function markdownBlocks(md) {
   const lines = commentLines(String(md).replace(/\r\n?/g, "\n").split("\n")).map((c) => (c.hidden ? "" : c.vis));
   const out = [];
-  let section = "";
+  let section = "", listEnd = 0; // a list's end is found once, at its first item (each item asking again was quadratic)
   const put = (from, to) => {
     const text = lines.slice(from, to).join("\n");
     if (text.trim()) out.push({ id: out.length, line: from + 1, section, hash: sha1Hex(text.trim()).slice(0, 12), text, html: markdownToHtml(text) });
@@ -47,7 +47,8 @@ function markdownBlocks(md) {
       if (h) section = mdPlainText(h.text);
       else if (run) while (j < lines.length && run.test(lines[j])) j++;
       else if (expItem(lines[i])) {
-        const end = expList(lines, i).next, base = indentOf(lines[i]);
+        if (i >= listEnd) listEnd = expList(lines, i).next;
+        const end = listEnd, base = indentOf(lines[i]);
         const st = { fence: null };
         fenceStep(st, lines[i]);
         while (j < end && (fenceStep(st, lines[j]) || !expItem(lines[j]) || indentOf(lines[j]) > base)) j++;
@@ -89,7 +90,7 @@ function commentDoc(projectDir, o) {
     title = `${f.slug} — ${(i18n.msg(lang).stakeholderExport.phases || {})[phase] || phase}`;
     memoFile = path.join(f.dir, ".execution", `comment-${phase}.json`);
     try { memo = JSON.parse(readContained(projectDir, memoFile) || "null"); } catch { memo = null; }
-    if (!isObj(memo) || !Number.isInteger(memo.port) || !/^[0-9a-f]{32}$/.test(String(memo.token)) || !Array.isArray(memo.seen)) memo = null;
+    if (!isObj(memo) || !Number.isInteger(memo.port) || memo.port < 1024 || memo.port > 65535 || !/^[0-9a-f]{32}$/.test(String(memo.token)) || !Array.isArray(memo.seen)) memo = null;
   }
   const C = i18n.msg(lang).commentPage;
   const blocks = text == null ? [] : markdownBlocks(text);
@@ -109,8 +110,16 @@ function commentMemo(projectDir, doc, port, token) {
   } catch { return false; }
 }
 
-// Text a person typed, for a terminal and a model: no control characters but a line break and a tab, a bounded length.
-const typed = (s, max) => cutText(String(s).replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim(), max);
+// Text a person typed, for a terminal and a model: no control character but a line break and a tab, nothing that is there and not seen
+// (zero-width, direction marks, tags) but the joiner and the variation mark emoji are made with, a bounded length.
+const typed = (s, max) => cutText(String(s).replace(/\r\n?/g, "\n").replace(/(?![\n\t\u200d\ufe0f])[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2028\u2029]/gu, "").trim(), max);
+// What the reader marked, kept only when that block says it: a quote is never the page's word for it.
+const letters = (s) => String(s).normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, "");
+function quoted(q, b) {
+  const s = typeof q === "string" ? typed(q, QUOTE_MAX).replace(/\s+/g, " ") : "";
+  const seen = b.html.replace(/<[^>]*>/g, "").replace(/&(?:#39|#x27|apos|quot|lt|gt|amp|nbsp);/g, "");
+  return s && letters(s) && letters(seen).includes(letters(s)) ? s : null;
+}
 function commentResult(doc, body) {
   if (!isObj(body) || !["comments", "fine"].includes(body.decision) || !Array.isArray(body.comments) || body.comments.length > COMMENTS_MAX) return null;
   const comments = [];
@@ -122,7 +131,7 @@ function commentResult(doc, body) {
     const b = Number.isInteger(c.block) ? doc.blocks[c.block] : null;
     if (!b) return null;
     const plain = mdPlainText(b.text.replace(/^(\s*#.*?)\s+#+\s*$/, "$1").replace(/^\s*(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s+)?)/, "")).replace(/\s+/g, " ").trim();
-    comments.push({ line: b.line, section: b.section || null, quote: cutText(typeof c.quote === "string" && c.quote.trim() ? typed(c.quote, QUOTE_MAX).replace(/\s+/g, " ") : plain, QUOTE_MAX), text });
+    comments.push({ line: b.line, section: b.section || null, quote: quoted(c.quote, b) || cutText(plain, QUOTE_MAX), text });
   }
   if (body.decision === "comments" && !comments.length) return null;
   return { decision: comments.length ? "comments" : "fine", comments: comments.sort((a, b) => (a.line === null ? Infinity : a.line) - (b.line === null ? Infinity : b.line) || 0) };

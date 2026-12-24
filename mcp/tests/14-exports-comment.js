@@ -39,6 +39,8 @@ exports.run = async ({ ok, all, S, tmp }) => {
     order: () => good.comments.length === 2 && good.comments[0].line === 11 && good.comments[1].line === null,
     own: () => good.comments[0].section === "Rules" && good.comments[0].file === undefined && good.comments[0].quote === "two",
     clean: () => good.comments[0].text === "Why [31mtwo?\nReally",
+    quote: () => js(["never said there", "", "***", 7].map((q) => back([{ block: 1, text: "x", quote: q }]).comments[0].quote)) === js(Array(4).fill(back([{ block: 1, text: "x" }]).comments[0].quote)) && back([{ block: 1, text: "x", quote: "paragraph on" }]).comments[0].quote === "paragraph on",
+    unseen: () => { const t = back([{ block: 1, text: "a" + [0xad, 0x61c, 0x2060, 0x3164, 0xfeff, 0xe0041].map((n) => String.fromCodePoint(n)).join("") + "b" }]).comments[0].text; return t === "ab"; },
     defaultQuote: () => back([{ block: 2, text: "x" }]).comments[0].quote === "Rules",
     refused: () => [back([{ block: 99, text: "x" }]), back([{ block: 1.5, text: "x" }]), back([{ block: "1", text: "x" }]), back([{ block: 1 }]), back([]), back([], "approve"), S.commentResult(doc, null), S.commentResult(doc, { decision: "comments" }),
       back(Array.from({ length: 201 }, () => ({ block: 1, text: "x" })))].every((r) => r === null),
@@ -51,10 +53,11 @@ exports.run = async ({ ok, all, S, tmp }) => {
   const next = S.commentDoc(p, { name: "pay" });
   fs.writeFileSync(path.join(f.dir, ".execution", "comment-requirements.json"), js({ port: 1, token: "../../x", seen: [] }));
   const forged = S.commentDoc(p, { name: "pay" });
+  const ports = [80, 0, -1, 99999, 1.5].map((port) => { fs.writeFileSync(path.join(f.dir, ".execution", "comment-requirements.json"), js({ port, token: "ab".repeat(16), seen: [] })); return S.commentDoc(p, { name: "pay" }).memo; });
   all("1.64 comment: the next round marks what changed since the reader last saw it, at the same address; a memo that is not one is ignored", {
     wrote: () => wrote === true && fs.readFileSync(path.join(f.dir, ".execution", ".gitignore"), "utf8") === "*\n",
     changed: () => js(next.blocks.filter((b) => b.changed).map((b) => b.line)) === js([5]) && next.memo.port === 4321 && next.memo.token === "ab".repeat(16),
-    forged: () => forged.ok && forged.memo === null,
+    forged: () => forged.ok && forged.memo === null, ports: () => ports.every((m) => m === null),
   });
 
   const md = path.join(tmp, "note.md");

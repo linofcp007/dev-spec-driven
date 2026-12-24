@@ -61,13 +61,81 @@ exports.run = async ({ ok, skip, all, rpc, payload, S, tmp, shipFeature }) => {
     const two = rel({ version: "1.1.0", write: true }), page = fs.readFileSync(at("1.1.0", "report.html"), "utf8");
     const first = rel({ version: "1.0.0", write: true });
     all("1.64 release: report.html — offline, escaped, three views; the first report stamps _Reported:_ and the next one's \"since the last report\" starts after it (got " + js([w.counts, two.counts, two.lastReported || null]) + ")", {
-      wrote: () => w.ok && w.stage === "written" && w.wrote === true && /\n_Since: 2026-06-01_\n_Reported: \d{4}-\d{2}-\d{2}_\n/.test(stamped),
+      wrote: () => w.ok && w.stage === "written" && w.wrote === true && /\n_Since: 2026-06-01_\n_Reported: \d{4}-\d{2}-\d{2} \(1\)_\n/.test(stamped),
       offline: () => /default-src 'none'/.test(html) && !/(?:src|href)="https?:/.test(html) && (html.match(/role="tabpanel"/g) || []).length === 3,
       before: () => /Catalogue/.test(html) && !/New database/.test(html), // already there before; the internal one is told to nobody
-      next: () => js(names(list.untold)) === js([pdf]) && js(names(d.facts)) === js([pdf]) && d.since === "2026-06-20",
+      next: () => js(names(list.untold)) === js([pdf]) && js(names(d.facts)) === js([pdf]) && d.since === "2026-06-01", // the one day the user gave
       counts: () => js(two.counts.version) === js({ new: 1, improved: 0, fixed: 1 }) && js(two.counts.last) === js(two.counts.version) && js(two.counts.all) === js({ new: 2, improved: 0, fixed: 1 }),
       escaped: () => !page.includes("<script>x") && page.includes("&lt;script&gt;x") && !/href="javascript:/i.test(page),
       stable: () => first.ok && js(first.counts.all) === js(w.counts.all) && (fs.readFileSync(at("1.0.0", "notes.md"), "utf8").match(/_Reported:/g) || []).length === 1,
+    });
+  }
+
+  { // review: nothing that shipped falls between two versions, and no report tells another version's unfinished notes
+    const q = path.join(tmp, "loja-2");
+    S.initProject(q, ["core"], "en");
+    const st = (slug, f) => { const x = path.join(q, ".specs", slug, ".state.json"), j = JSON.parse(fs.readFileSync(x, "utf8")); f(j); fs.writeFileSync(x, js(j)); };
+    const mk = (name, day) => { const f = S.createFeature(q, name, ["core"], "x", undefined, "en"); if (day) shipFeature(q, f.slug, `2026-01-${day}T10:00:00.000Z`); return f.slug; };
+    const file = (v) => path.join(q, ".specs", "exports", "releases", v, "notes.md");
+    const put = (v, day, items, more) => { fs.mkdirSync(path.dirname(file(v)), { recursive: true }); fs.writeFileSync(file(v), `# Shop ${v} — 2026-01-${day}\n\n${more || ""}It works.\n\n## New\n\n${items.map((f) => `- **${f}** — Works now. _Feature: ${f}_`).join("\n")}\n`); };
+    const go = (o) => S.releaseReport(q, o || {}), write = (v) => go({ version: v, write: true });
+    const change = (slug, opened, done) => st(slug, (j) => { j.changes = [{ at: `2026-01-${opened}T18:00:00.000Z`, phase: "requirements", added: ["US-1.AC-2"], modified: [], removed: [], reopened: [1] }]; if (done) j.finished = { at: `2026-01-${done}T10:00:00.000Z`, firstAt: j.finished ? j.finished.firstAt || j.finished.at : j.approvals.execution.at, files: {} }; });
+    const a = mk("Cards", "02"), b = mk("Invoices", "08"), soon = mk("Coupons");
+    put("1.0.0", "03", [a]);
+    const one = write("1.0.0");
+    change(a, "05"); // opened before 1.1.0, delivered after it
+    put("1.1.0", "10", [b, a]);
+    const open = go({ version: "1.1.0" });
+    put("1.1.0", "10", [b]);
+    const two = write("1.1.0");
+    change(a, "05", "15");
+    const crossed = names(go().untold), told = (section) => { put("1.2.0", "16", []); fs.appendFileSync(file("1.2.0"), `\n## ${section}\n\n- **More cards** — Works now. _Feature: ${a}_\n`); return names(go().untold); };
+    all("1.64 release (review): a change opened before a version and delivered after it is still to be told — until a later version tells it (got " + js([crossed, codes(one), codes(two), told("Improved"), told("Internal only")]) + ")", {
+      open: () => open.stage === "ready" && js(open.warnings.map((w) => w.code)) === js(["unfinished"]), written: () => one.stage === "written" && two.stage === "written",
+      crossed: () => js(crossed) === js([a]), told: () => js(told("Improved")) === "[]" && js(told("Internal only")) === js([]),
+    });
+
+    put("1.2.0", "16", [a]);
+    write("1.2.0");
+    const late = mk("Refunds", "12"); // recorded after the versions that follow it
+    put("1.3.0", "20", [], "");
+    const missed = go({ version: "1.3.0" });
+    put("1.3.0", "20", [late], "_Since: 2026-01-18_\n\n");
+    const mark = (m) => { put("1.3.0", "20", [late]); fs.appendFileSync(file("1.3.0"), `- **Coupons** — Buy one. ${m}\n`); return codes(go({ version: "1.3.0" })); };
+    const marks = [`_Feature: ${soon}`, `*Feature: ${soon}*`, `Feature: ${soon}`].map(mark), read = [`_Features: ${soon}_`, `__Feature: ${soon}__`, "_Feature: `" + soon + "`_"].map(mark);
+    all("1.64 release (review): what shipped and no version tells is asked for however old it is; a feature's mark the client would read refuses the report (got " + js([codes(missed), marks, read]) + ")", {
+      missed: () => codes(missed).includes("missing") && js(names(missed.facts)) === js([late]),
+      marks: () => marks.every((c) => js(c) === js(["marker"])), read: () => read.every((c) => js(c) === js(["not-shipped"])),
+      plain: () => js(mark("One more feature: discounts for all.")) === "[]",
+    });
+
+    put("1.3.0", "20", [late]);
+    const own = (v) => { const r = go({ version: v }); return [r.lastReported && r.lastReported.version, r.counts.last.new, r.counts.all.new]; };
+    const threeOnce = write("1.3.0");
+    fs.writeFileSync(file("1.1.0"), fs.readFileSync(file("1.1.0"), "utf8").replace(/_Reported:.*\n/, ""));
+    fs.writeFileSync(file("1.2.0"), fs.readFileSync(file("1.2.0"), "utf8").replace(/_Reported:.*\n/, ""));
+    const before = own("1.3.0");
+    write("1.1.0"); // told on its own, after 1.3.0 was
+    const after = own("1.3.0");
+    fs.writeFileSync(file("1.2.0"), fs.readFileSync(file("1.2.0"), "utf8").replace("Works now.", "TODO: what is better."));
+    const held = write("1.3.0");
+    all("1.64 release (review): a report written again says the same after an older version is reported late; an earlier version still holding a TODO refuses it (got " + js([before, after, codes(held)]) + ")", {
+      same: () => threeOnce.stage === "written" && js(before) === js(["1.0.0", 3, 4]) && js(after) === js(before),
+      held: () => held.ok === false && js(codes(held)) === js(["earlier"]) && held.problems[0].version === "1.2.0" && /release 1\.2\.0/.test(held.problems[0].text),
+    });
+
+    const r = path.join(tmp, "loja-3");
+    S.initProject(r, ["core"], "en");
+    const order = ["1.0.0-hotfix", "1.10", "1.0.0", "1.9", "1.0.0-rc.2", "1.0.0-rc.10", "spring-2", "1.0.0.1", "spring-10"];
+    for (const v of order) { fs.mkdirSync(path.join(r, ".specs", "exports", "releases", v), { recursive: true }); fs.writeFileSync(path.join(r, ".specs", "exports", "releases", v, "notes.md"), `# Shop ${v} — 2026-01-03\n\nX.\n`); }
+    const f0 = S.createFeature(r, "Old", ["core"], "x", undefined, "en");
+    shipFeature(r, f0.slug, "2026-01-02T10:00:00.000Z");
+    const again = S.releaseReport(r, { version: "1.9", since: "all" });
+    fs.writeFileSync(path.join(r, ".specs", "exports", "releases", "spring-10", "notes.md"), "# Shop spring-10 — 2026-02-03\n\n_Since: 2026-02-01_\n\nX.\n");
+    const skipped = S.releaseReport(r, { version: "spring-10" });
+    all("1.64 release (review): versions of one day in the order people read them; a --since that changes nothing, and one that leaves something out, are said (got " + js(S.releaseReport(r, {}).versions.map((v) => v.version)) + ")", {
+      order: () => js(S.releaseReport(r, {}).versions.map((v) => v.version)) === js(["1.0.0-rc.2", "1.0.0-rc.10", "1.0.0", "1.0.0-hotfix", "1.0.0.1", "1.9", "1.10", "spring-2", "spring-10"]),
+      since: () => again.warnings.some((w) => w.code === "since"), skipped: () => skipped.warnings.some((w) => w.code === "skipped" && w.text.includes(f0.slug)),
     });
   }
 
