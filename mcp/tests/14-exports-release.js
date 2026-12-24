@@ -139,6 +139,36 @@ exports.run = async ({ ok, skip, all, rpc, payload, S, tmp, shipFeature }) => {
     });
   }
 
+  { // the verdict pass: a version with nothing for the client, a change told too early, notes begun as a copy
+    const q = path.join(tmp, "loja-4");
+    S.initProject(q, ["core"], "es");
+    const file = (v) => path.join(q, ".specs", "exports", "releases", v, "notes.md");
+    const mk = (name, day) => { const f = S.createFeature(q, name, ["core"], "x", undefined, "es"); if (day) shipFeature(q, f.slug, `2026-01-${day}T10:00:00.000Z`); return f.slug; };
+    const put = (v, day, body, head) => { fs.mkdirSync(path.dirname(file(v)), { recursive: true }); fs.writeFileSync(file(v), `# Shop ${v} — 2026-01-${day}\n\n${head || "Funciona."}\n\n${body}\n`); };
+    const line = (f, text) => `- **${text || f}** — Ya funciona. _Feature: ${f}_\n`, go = (o) => S.releaseReport(q, o || {}), write = (v) => go({ version: v, write: true });
+    const change = (slug, opened, done) => { const x = path.join(q, ".specs", slug, ".state.json"), j = JSON.parse(fs.readFileSync(x, "utf8")); j.changes = [{ at: `2026-01-${opened}T18:00:00.000Z`, phase: "requirements", added: ["US-1.AC-2"], modified: [], removed: [], reopened: [1] }]; j.finished = { at: `2026-01-${done}T10:00:00.000Z`, firstAt: j.approvals.execution.at, files: {} }; fs.writeFileSync(x, js(j)); };
+    const a = mk("Cards", "02"), inner = mk("Refactor", "04"), b = mk("Search", "08");
+    put("1.0.0", "03", "## New\n\n" + line(a));
+    write("1.0.0");
+    put("1.0.1", "05", "## Internal only\n\n- " + inner, "TODO: resumen.");
+    const alone = go({ version: "1.0.1" });
+    put("1.1.0", "10", "## New\n\n" + line(b) + "\n## Improved\n\n" + line(a), "Ahora TODO el equipo puede buscar.");
+    const next = write("1.1.0"), html = fs.readFileSync(path.join(path.dirname(file("1.1.0")), "report.html"), "utf8");
+    change(a, "09", "15"); // open while 1.1.0 named it, delivered after
+    const listed = go(), c = mk("Coupons", "18");
+    fs.mkdirSync(path.dirname(file("1.2.0")), { recursive: true });
+    fs.writeFileSync(file("1.2.0"), fs.readFileSync(file("1.1.0"), "utf8").replace("# Shop 1.1.0 — 2026-01-10", "# Shop 1.2.0 — 2026-01-20").replace(line(b), "- **Nueva feature: exports** — Descarga tus pedidos.\n").replace(/\n## Improved[\s\S]*/, "\n"));
+    const copied = write("1.2.0");
+    fs.appendFileSync(file("1.2.0"), line(c));
+    const told = write("1.2.0"), marks = fs.readFileSync(file("1.2.0"), "utf8").match(/_Reported:.*/g), after = go();
+    all("1.64 release (review): a version with nothing for the client holds the next one back no more, nor is it on its page; a change delivered after the version that named it is asked about; notes begun as a copy were told to nobody (got " + js([codes(alone), next.stage, codes(next), listed.warnings, codes(copied), told.stage, marks, after.warnings]) + ")", {
+      alone: () => codes(alone).includes("empty"), next: () => next.stage === "written" && next.counts.all.new === 2 && !html.includes("1.0.1") && !html.includes("TODO:") && html.includes("TODO el equipo"),
+      early: () => js(listed.untold) === "[]" && listed.warnings.length === 1 && listed.warnings[0].code === "early" && listed.warnings[0].text.includes("1.1.0"),
+      copied: () => copied.ok === false && js(codes(copied)) === js(["missing"]) && copied.warnings.some((w) => w.code === "early"),
+      told: () => told.stage === "written" && told.lastReported.version === "1.1.0" && js(marks) === js([`_Reported: ${told.reported} (3)_`]), once: () => after.warnings === undefined,
+    });
+  }
+
   { // the demo beside the notes goes inside the report; a hand-written report is never replaced
     const dir = path.dirname(at("1.1.0", "notes.md"));
     fs.writeFileSync(path.join(dir, "demo.mp4"), "video");

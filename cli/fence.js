@@ -10,8 +10,9 @@
  *                    that did not answer: its error code), hold(onCut), shut() }
  *     as it opens     everything goes through: the page's own loading
  *     hold(onCut, o)  from the press on: a request that is not GET / HEAD / OPTIONS, and any message on a WebSocket, is reported
- *                     (onCut(method | "WS", url, page)) and never sent; to the page the server is just slow. o.acts(url): a GET whose
- *                     address names an action is held too, wherever it came from (a redirect is seen only here)
+ *                     (onCut(method | "WS", url, page)) and never sent; to the page the server is just slow. o.acts(url, dest): a GET the
+ *                     walk does not want is held too, wherever it came from (a redirect is seen only here); dest: what the browser
+ *                     says it is for (sec-fetch-dest). o.writes: only that second rule
  *     shut()          before the page closes: every connection ends and nothing goes through any more — what a page sends as it leaves,
  *                     or a request that was still in the browser's hands, meets a closed gate. The gate keeps its port until close(), so
  *                     no later page's gate can be mistaken for it.
@@ -46,6 +47,7 @@ function makeCert() {
   return { key: privateKey.export({ type: "pkcs8", format: "pem" }), cert: `-----BEGIN CERTIFICATE-----\n${cert.toString("base64").match(/.{1,64}/g).join("\n")}\n-----END CERTIFICATE-----\n` };
 }
 
+const HEADERS_MAX = 256 * 1024; // as much as a browser takes; Node's own limit is 16 KB
 const HOP = new Set(["proxy-connection", "proxy-authorization"]);
 const without = (raw) => { const out = []; for (let i = 0; i < raw.length; i += 2) if (!HOP.has(raw[i].toLowerCase())) out.push(raw[i], raw[i + 1]); return out; };
 const headersOf = (raw) => { const h = {}; const list = without(raw); for (let i = 0; i < list.length; i += 2) { const k = list[i]; h[k] = h[k] === undefined ? list[i + 1] : [].concat(h[k], list[i + 1]); } return h; };
@@ -55,7 +57,7 @@ function openFence() {
   const gates = [];
 
   function gate() {
-    let state = "open", onCut = () => {}, acts = () => false;
+    let state = "open", onCut = () => {}, acts = () => false, writes = false;
     const sockets = new Set();
     const agents = { "http:": new http.Agent({ keepAlive: true }), "https:": new https.Agent({ keepAlive: true }) };
     const G = { server: null, seen: 0, failed: null };
@@ -65,7 +67,7 @@ function openFence() {
     const ask = (req, u) => {
       const s = u.protocol === "https:", host = u.hostname.replace(/^\[|\]$/g, "");
       return (s ? https : http).request({ host: /\.localhost$/i.test(host) ? "localhost" : host, port: u.port || (s ? 443 : 80), method: req.method, path: u.pathname + u.search, headers: headersOf(req.rawHeaders),
-        agent: req.headers.upgrade ? false : agents[u.protocol], autoSelectFamily: true, ...(s ? { rejectUnauthorized: !PROBE.isLoopbackUrl(u), ...(net.isIP(host) ? {} : { servername: host }) } : {}) });
+        agent: req.headers.upgrade ? false : agents[u.protocol], autoSelectFamily: true, maxHeaderSize: HEADERS_MAX, ...(s ? { rejectUnauthorized: !PROBE.isLoopbackUrl(u), ...(net.isIP(host) ? {} : { servername: host }) } : {}) });
     };
     const noAnswer = (e) => { G.failed = (e && e.code) || "error"; };
 
@@ -74,9 +76,9 @@ function openFence() {
       const u = target(req);
       if (state === "shut" || !u || !/^https?:$/.test(u.protocol)) return req.socket.destroy();
       if (state === "held") {
-        const dest = req.headers["sec-fetch-dest"] || "empty", page = dest === "document"; // an image or a script is read to draw the page
+        const dest = req.headers["sec-fetch-dest"] || "", page = dest === "document";
         const write = !SAFE_METHODS.has(req.method);
-        if (write || (/^(?:document|i?frame|empty)$/.test(dest) && acts(u))) {
+        if (write ? !writes : acts(u, dest)) {
           onCut(req.method, u.href, page);
           if (page && !write) { res.writeHead(204); res.end(); } // the browser stays where it was
           return undefined; // else never answered: its connection ends with the gate
@@ -86,6 +88,7 @@ function openFence() {
       up.on("response", (r) => {
         if (state === "shut") return r.destroy();
         res.writeHead(r.statusCode, r.statusMessage, without(r.rawHeaders));
+        res.flushHeaders(); // now: an answer can say it is there long before its first word (a live feed)
         r.pipe(res);
         r.on("error", () => res.destroy());
       });
@@ -106,7 +109,7 @@ function openFence() {
         socket.write(say(r));
         if (first.length) socket.write(first);
         server.pipe(socket);
-        const pass = (d) => { if (state === "open") { G.talks = Date.now(); server.write(d); } else if (state === "held") onCut("WS", u.href); };
+        const pass = (d) => { if (state === "open" || (state === "held" && writes)) { G.talks = Date.now(); server.write(d); } else if (state === "held") onCut("WS", u.href); };
         if (head.length) pass(head);
         socket.on("data", pass);
         socket.on("close", () => server.destroy());
@@ -116,7 +119,7 @@ function openFence() {
       up.on("error", (e) => { noAnswer(e); socket.destroy(); });
       up.end();
     };
-    const serve = () => { const s = http.createServer(onRequest); s.on("upgrade", onUpgrade); s.on("clientError", (_, k) => k.destroy()); s.keepAliveTimeout = 60000; s.requestTimeout = 0; s.headersTimeout = 60000; return s; };
+    const serve = () => { const s = http.createServer({ maxHeaderSize: HEADERS_MAX }, onRequest); s.on("upgrade", onUpgrade); s.on("clientError", (_, k) => k.destroy()); s.keepAliveTimeout = 60000; s.requestTimeout = 0; s.headersTimeout = 60000; return s; };
     const inner = serve(), proxy = serve();
     // a tunnel (https, and every WebSocket): opened here, never passed on unread
     proxy.on("connect", (req, socket, head) => {
@@ -139,7 +142,7 @@ function openFence() {
     });
     proxy.on("connection", keep);
     Object.assign(G, {
-      hold: (cb, o) => { if (state !== "open") return; state = "held"; onCut = cb; if (o && o.acts) acts = o.acts; },
+      hold: (cb, o) => { if (state !== "open") return; state = "held"; onCut = cb; if (o && o.acts) acts = o.acts; writes = !!(o && o.writes); },
       shut: () => { state = "shut"; for (const s of [...sockets]) s.destroy(); for (const a of Object.values(agents)) a.destroy(); },
       close: () => { G.shut(); proxy.close(); inner.close(); },
     });

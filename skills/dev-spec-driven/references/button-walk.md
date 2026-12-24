@@ -29,7 +29,7 @@ never written in a file) · `choose` (+ `with`) · `press` · `hover` · `show` 
 
 **Nothing is sent.** Each page reaches the network through a fence on this machine: what a press would send (an order, a
 deletion, a message) is recorded and goes no further, whatever sends it. A page that does not go through it is not walked;
-`confirm()` is answered no; an address that looks like an action (`/logout`, `?delete=`) is not opened. The page's own
+`confirm()` is answered no; an address that looks like an action (`/logout`, `?delete=`) or leads to another site is not opened. The page's own
 loading and the `login` steps are real. `--allow-writes` lets a press through: only when the user says the data is
 disposable.
 
@@ -47,7 +47,8 @@ The suspects come first: *does nothing* · *undoes itself* · *fails* · *can't 
 
 A suspect is a question, not a verdict: "does nothing" may be right (the tab already open, "Refresh" with nothing new). A link to `#`
 only scrolls to the top, so it counts as nothing: usually a link nobody finished. What moves by itself (a clock, a carousel) is watched
-for some seconds first and left out.
+for some seconds first and left out: *only what already changes by itself changed* means that such a thing did change too — look there
+before calling the button dead.
 
 ## Where the cause usually is
 
@@ -62,6 +63,6 @@ for some seconds first and left out.
 
 ## What it can't see
 
-A change inside a `<canvas>` or an embedded frame, sound, a control that only appears after another is pressed (open it with
+A change inside a `<canvas>` or an embedded frame, a sound no `<audio>` makes, that something stopped ("Pause the counter"), a control that only appears after another is pressed (open it with
 `before`), text fields and lists of choices (they are not pressed), and whether the server would have done the right thing with
 what was cut. A clean walk says that the controls react — not that the feature is right.

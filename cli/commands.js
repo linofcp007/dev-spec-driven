@@ -2456,7 +2456,7 @@ const COMMANDS = [
           if (!r.versions.length) log(L.none);
           r.versions.forEach((v) => log(L.line(v.version, v.date, v.counts.new, v.counts.improved, v.counts.fixed, v.reported ? L.reported(v.reported) : L.notReported)));
           if (r.untold.length) { log(L.untold); facts(r.untold); }
-          return;
+          return found(r);
         }
         if (r.stage === "draft") { log(r.wrote ? L.draft(r.notes) : L.wouldDraft(r.version, r.facts.length)); facts(r.facts); return found(r); }
         const n = (k) => Object.values(r.counts[k]).reduce((a, b) => a + b, 0);

@@ -12,9 +12,10 @@
  * message can't happen, whatever the control is called (a property of the request, not a list of names) and whatever sends it: a worker,
  * a tab it opened, a beacon as the page leaves —, and so is a message on a live connection (WebSocket). The gate is shut BEFORE the page
  * closes, so nothing left in the browser's hands goes out then. The rules in the browser (inPage, holdRule) are the first to see a
- * request and say which control it is of; the gate is the one that holds. To the page the server is just slow, so no made-up "could not
- * save" lands in the report. A page whose requests do not come through its gate is not walked (no-fence). A GET that leaves the app's
- * origin, or whose address names an action (RE_RISKY_GET — `?action=delete`, `/logout`), is recorded and not opened.
+ * request and say which control it is of; the gate is the one that holds, and the only one to see where a redirect leads. To the page the
+ * server is just slow, so no made-up "could not save" lands in the report. A page whose requests do not come through its gate is not
+ * walked (no-fence). A page of another site, and a GET whose address names an action (RE_RISKY_GET — `?action=delete`, `/logout`), is
+ * recorded and not opened.
  * confirm() is answered no. --allow-writes lifts the first rule, for an app whose data is disposable. What was there BEFORE the press
  * (the page's own loading, --steps' login) is not held.
  *
@@ -28,8 +29,8 @@
  *   disabled · outside (mail, phone, another site) · not-reached (--timeout)
  * The first five are the suspects, listed first. Exit 0 whenever the walk ran: a review, never a gate.
  *
- * It can't see: a change inside a <canvas> or a frame, sound, a control that appears only after another is pressed (--steps opens it
- * first), a text field or a list of choices (they are not pressed).
+ * It can't see: a change inside a <canvas> or a frame, a sound no media element makes, that something stopped, a control that appears only
+ * after another is pressed (--steps opens it first), a text field or a list of choices (they are not pressed).
  */
 
 const fs = require("fs");
@@ -44,8 +45,11 @@ const TIMEOUT_DEFAULT_S = 600;
 const IDLE_MS = 400, SETTLE_MIN_MS = 500, SETTLE_QUIET_MS = 300, SETTLE_MAX_MS = 5000;
 const LATE_MS = 2500; // nothing seen yet: the answer of a slow handler is waited for this long
 const LOOKS = 7, LOOK_MS = 1000; // the first page is watched with nobody touching it: a clock, a carousel
-const RE_TOP = /\b(?:top|topo|cima|inicio|arriba|start)\b|[\u2191\u21e7\u2b06\u25b2]/i; // a link to "#" that says so
+// a link to "#" that says so, on the folded name: "Back to top", "Voltar ao início", "Subir" — not "Home", "Início" or "Top sellers"
+const RE_TOP = /^\W*(?:(?:(?:back|go|return|scroll|jump|up) )?(?:to )?(?:the )?top(?: of (?:the )?page)?|up|(?:(?:voltar|volver|ir|regressar|regresar) )(?:.* )?(?:topo|cima|inicio|arriba|principio)(?: d[ae] (?:la )?pagina)?|topo|subir|arriba|(?:para )?cima)\W*$|[\u2191\u21e7\u2b06\u25b2]/;
+const isTop = (name) => RE_TOP.test(String(name).normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase());
 const LAUNCH = { proxy: { server: "http://per-context" }, args: ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"] }; // no way out but the fence
+const RE_FILE = /\.(?:svg|png|jpe?g|gif|webp|avif|ico|bmp|css|m?js|woff2?|ttf|otf|map)$/i; // read to draw the page, whatever it is called (delete.svg)
 const VIEWPORT = { width: 1280, height: 800 };
 const SUSPECT = ["error", "undone", "nothing", "covered", "lost"];
 // A GET that changes something breaks HTTP's own rule, but some systems do it (WordPress' trash links, a /logout page).
@@ -136,26 +140,63 @@ function inPage(risky) {
     return m;
   };
   const differs = (a, b) => !a || !b || a.v !== b.v || a.t !== b.t || a.s !== b.s || a.c !== b.c || a.n !== b.n;
-  const W = { control: null, before: null, ignore: [], armed: false, writes: false, moved: false, flashes: [], sent: [], last: 0, copied: 0, printed: 0, invalid: [], full: 0, leaves: null, sizes: new Set() };
-  const ignored = (key) => W.ignore.some((p) => key === p || key.startsWith(p + "/"));
+  const W = { control: null, before: null, armed: false, writes: false, moved: false, flashes: [], sent: [], last: 0, copied: 0, printed: 0, invalid: [], full: 0, leaves: null, media: 0, talked: 0, asked: [], own: new Set(),
+    // what changes by itself, by its place in the page: an element's own text or state · how many it holds · only its size or style · touched at all
+    self: new Set(), grows: new Set(), sizes: new Set(), touched: new Map(), learning: false,
+    // the press itself: while the page answers the event nothing else can run, so what changes then is the press's doing, a clock's place included
+    pressing: false, pressedAt: -1e9, byPress: new Set(), filled: new Set() };
+  const parentKey = (key) => key.slice(0, key.lastIndexOf("/"));
+  const under = (set, key) => { for (let k = parentKey(key); k; k = parentKey(k)) if (set.has(k)) return true; return false; };
   const keyOf = (el) => (W.keys && W.keys.get(el) !== undefined ? W.keys.get(el) : null);
-  const watch = new MutationObserver((list) => {
-    if (!W.armed) return;
+  const number = (m) => { W.keys = new WeakMap([...m].map(([k, x]) => [x.el, k])); };
+  // every element there both times that is not what it was → note(kind, key). A new or a gone one shows in what holds it
+  const changes = (was, now, note) => {
+    for (const [k, b] of now) {
+      const a = was.get(k);
+      if (!a) continue;
+      if (a.v !== b.v || a.t !== b.t || a.s !== b.s) note("self", k);
+      if (a.n !== b.n && k !== "" && k !== "/0" && k !== "/1") note("grows", k);
+      if (a.c !== b.c || a.z !== b.z) note("sizes", k);
+    }
+  };
+  const byPress = (key) => W.byPress.has(key) || W.filled.has(parentKey(key));
+  const learnt = (key) => (W.self.has(key) || under(W.grows, key)) && !byPress(key);
+  const read = (list) => {
+    if (!W.armed && !W.learning) return;
     for (const m of list) {
       const el = m.target.nodeType === 1 ? m.target : m.target.parentElement;
       if (!el || (W.control && inside(W.control, el)) || (el.closest && el.closest(HEAD))) continue;
-      const key = keyOf(el);
-      if (key !== null && ignored(key)) continue;
       if (m.type === "attributes" && (m.oldValue === el.getAttribute(m.attributeName) || !TOLD.has(m.attributeName))) continue;
+      let key = keyOf(el);
+      const mine = key !== null;
+      for (let e = parentOf(el); key === null && e; e = parentOf(e)) key = keyOf(e); // a new one: what holds it
+      if (!W.armed) { if (mine) W.touched.set(key, (W.touched.get(key) || 0) + 1); continue; }
+      if (W.pressing) { if (key !== null) { (mine ? W.byPress : W.filled).add(key); if (m.type === "childList") W.filled.add(key); } }
+      else if (key !== null && (W.touched.has(key) || (mine && W.self.has(key)) || W.grows.has(key) || under(W.grows, key))) continue;
       W.moved = true;
       W.last = performance.now();
       const seenNow = m.type === "attributes" && visible(el) ? cut(el.innerText, 80) : "";
       if (seenNow && W.flashes.length < 3 && !W.flashes.includes(seenNow)) W.flashes.push(seenNow);
       for (const n of m.addedNodes || []) { const t = n.nodeType === 1 && !SKIP.has(n.tagName) ? cut(n.innerText || n.textContent, 80) : n.nodeType === 3 ? cut(n.data, 80) : ""; if (t && W.flashes.length < 3 && !W.flashes.includes(t)) W.flashes.push(t); }
     }
-  });
+  };
+  const watch = new MutationObserver(read);
   const start = () => watch.observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeOldValue: true });
   start();
+  const turn = new MessageChannel();
+  turn.port1.onmessage = () => { read(watch.takeRecords()); W.pressing = false; };
+  for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) window.addEventListener(t, () => {
+    if (!W.armed) return;
+    if (!W.pressing) read(watch.takeRecords());
+    W.pressing = true; W.pressedAt = performance.now();
+    turn.port2.postMessage(0); // the first turn after everything the event set off
+  }, true);
+  const soon = () => W.pressing || performance.now() - W.pressedAt < 60; // a library can put its request off by a turn or two
+  for (const t of ["play", "pause", "volumechange", "ratechange"]) document.addEventListener(t, () => { if (W.armed && soon()) W.media++; }, true);
+  const play = window.HTMLMediaElement && HTMLMediaElement.prototype.play;
+  if (play) HTMLMediaElement.prototype.play = function () { if (W.armed && soon()) W.media++; return play.apply(this, arguments); }; // one that is in no page
+  const talk = window.WebSocket && WebSocket.prototype.send;
+  if (talk) WebSocket.prototype.send = function () { if (W.armed && soon()) W.talked++; return talk.apply(this, arguments); };
   document.addEventListener("invalid", (e) => { if (W.armed && W.invalid.length < 6) W.invalid.push(nameOf(e.target)); }, true);
   window.print = () => { W.printed++; };
   const full = Element.prototype.requestFullscreen;
@@ -165,12 +206,15 @@ function inPage(risky) {
   const RISKY = new RegExp(risky, "i");
   const acts = (url) => { try { const u = new URL(url, document.baseURI); return RISKY.test(u.pathname + u.search); } catch { return false; } };
   const stops = (method, url) => W.armed && !W.writes && (!SAFE.test(method || "GET") || acts(url));
-  const sent = (method, url) => { try { W.sent.push([String(method).toUpperCase(), new URL(url, document.baseURI).href]); } catch { /* no address */ } };
+  // what the page sends by itself (W.own) is no answer to the press, unless the press is what sent it this time
+  const ask = (list, method, url, own) => { try { const u = new URL(url, document.baseURI), m = String(method || "GET").toUpperCase(); if (W.own.has(m + " " + u.origin + u.pathname) ? soon() : !own) list.push([m, u.href]); } catch { /* no address */ } };
+  const sent = (method, url) => ask(W.sent, method, url, false);
+  const goes = (method, url) => { if (W.armed) ask(W.asked, method, url, true); };
   const realFetch = window.fetch;
   if (realFetch) window.fetch = function (input, init) {
     const method = (init && init.method) || (input && typeof input === "object" && input.method) || "GET";
     const url = input && typeof input === "object" && input.url ? input.url : String(input);
-    if (!stops(method, url)) return realFetch.apply(this, arguments);
+    if (!stops(method, url)) { goes(method, url); return realFetch.apply(this, arguments); }
     sent(method, url);
     return new Promise(() => {});
   };
@@ -178,10 +222,10 @@ function inPage(risky) {
   if (X) {
     const open = X.open, send = X.send, asked = new WeakMap();
     X.open = function (method, url) { asked.set(this, [method, String(url)]); return open.apply(this, arguments); };
-    X.send = function () { const a = asked.get(this); if (a && stops(a[0], a[1])) { sent(a[0], a[1]); return undefined; } return send.apply(this, arguments); };
+    X.send = function () { const a = asked.get(this); if (a && stops(a[0], a[1])) { sent(a[0], a[1]); return undefined; } if (a) goes(a[0], a[1]); return send.apply(this, arguments); };
   }
   const beacon = navigator.sendBeacon && navigator.sendBeacon.bind(navigator);
-  if (beacon) navigator.sendBeacon = function (url) { if (!stops("POST", String(url))) return beacon.apply(null, arguments); sent("POST", String(url)); return true; };
+  if (beacon) navigator.sendBeacon = function (url) { if (!stops("POST", String(url))) { goes("POST", String(url)); return beacon.apply(null, arguments); } sent("POST", String(url)); return true; };
   try {
     const clip = navigator.clipboard;
     if (clip) for (const k of ["writeText", "write"]) Object.defineProperty(clip, k, { configurable: true, value: () => { W.copied++; return Promise.resolve(); } });
@@ -197,49 +241,53 @@ function inPage(risky) {
     frames: () => document.querySelectorAll("iframe,frame").length,
     find: (sig, nth) => { const c = numbered().find((x) => x.sig === sig && x.nth === nth); return c ? pressable(c.el) : null; },
     title: () => document.title,
-    idleStart: () => { W.before = snap(); },
-    // what changed with nobody pressing anything (a clock, a carousel) is never an effect: its elements are left out from here on
-    // known: the paths the first page was seen to change by itself, again and again
+    idleStart: () => { W.before = snap(); number(W.before); W.learning = true; },
+    // what changed with nobody pressing anything (a clock, a carousel) is never an effect. It is left out by itself and by kind, never with
+    // all it holds: a page that marks its whole content busy, or hidden behind a banner, once, would leave every control without an answer.
+    // known: what the first page was seen to change by itself
     idleEnd: (known) => {
       const now = snap();
-      if (known) { W.ignore.push(...known.moving); W.sizes = new Set(known.sizes); }
-      for (const [k, b] of now) { const a = W.before.get(k); if (a && a.z !== b.z) W.sizes.add(k); }
-      for (const [k, b] of now) { const a = W.before.get(k); if (differs(a, b)) W.ignore.push(a && a.n !== b.n ? k : a ? k : k.slice(0, k.lastIndexOf("/"))); }
-      for (const k of W.before.keys()) if (!now.has(k)) W.ignore.push(k.slice(0, k.lastIndexOf("/")));
-      W.ignore = [...new Set(W.ignore)].filter((k) => k !== "" && k !== "/0" && k !== "/1");
+      if (known) { for (const kind of ["self", "grows", "sizes"]) for (const k of known[kind]) W[kind].add(k); for (const k of known.touched) W.touched.set(k, 1); }
+      changes(W.before, now, (kind, k) => W[kind].add(k));
+      read(watch.takeRecords());
       W.before = now;
-      W.keys = new WeakMap([...now].map(([k, x]) => [x.el, k]));
+      number(now);
     },
-    // looks at an idle page, a second apart → what changes by itself, by its place in the page: seen twice, or once when the page had
-    // long finished loading. A size alone is kept apart: a clock can resize what holds the whole page
+    // looks at an idle page, a second apart → what changes by itself: seen twice, or once when the page had long finished loading
     look: () => {
-      const now = snap(), at = W.looks || (W.looks = { n: 0, last: null, moving: new Map(), sizes: new Map() });
-      const note = (m, k) => { const x = m.get(k) || [0, 0]; m.set(k, [x[0] + 1, at.n]); };
-      if (at.last) for (const [k, b] of now) { const a = at.last.get(k); if (a && (a.t !== b.t || a.s !== b.s || a.v !== b.v)) note(at.moving, k); else if (a && (a.c !== b.c || a.z !== b.z)) note(at.sizes, k); }
+      const now = snap(), at = W.looks || (W.looks = { n: 0, last: null, self: new Map(), grows: new Map(), sizes: new Map() });
+      if (at.last) changes(at.last, now, (kind, k) => { const x = at[kind].get(k) || [0, 0]; at[kind].set(k, [x[0] + 1, at.n]); });
       at.last = now; at.n++;
+      number(now);
+      W.learning = true;
     },
-    selfMoving: () => { const pick = (m) => [...m].filter(([, [times, when]]) => times > 1 || when > 2).map(([k]) => k); return { moving: pick(W.looks.moving), sizes: pick(W.looks.sizes) }; },
-    arm: (el, writes) => { W.control = el; W.writes = writes === true; W.sent = []; W.focus = document.activeElement; W.scroll = [scrollX, scrollY]; W.hash = location.hash; W.url = location.href; W.moved = false; W.flashes = []; W.invalid = []; W.copied = 0; W.printed = 0; W.full = 0; W.leaves = null; W.armed = true; W.last = performance.now(); },
-    quiet: () => ({ ms: performance.now() - W.last, seen: W.moved || W.sent.length + W.copied + W.printed + W.full + W.invalid.length > 0 || W.leaves !== null || refocused() !== null || location.href !== W.url || Math.abs(scrollY - W.scroll[1]) > 50 }),
+    selfMoving: () => {
+      const pick = (m, once) => [...m].filter(([, [times, when]]) => times > 1 || (once && when > 2)).map(([k]) => k);
+      return { self: pick(W.looks.self, true), grows: pick(W.looks.grows, false), sizes: pick(W.looks.sizes, true), touched: [...W.touched].filter(([, n]) => n > 1).map(([k]) => k) };
+    },
+    arm: (el, writes, own) => { read(watch.takeRecords()); W.own = new Set(own); W.asked = []; W.media = 0; W.talked = 0; W.control = el; W.writes = writes === true; W.sent = []; W.focus = document.activeElement; W.scroll = [scrollX, scrollY]; W.hash = location.hash; W.url = location.href; W.moved = false; W.flashes = []; W.invalid = []; W.copied = 0; W.printed = 0; W.full = 0; W.leaves = null; W.armed = true; W.last = performance.now(); },
+    quiet: () => ({ ms: performance.now() - W.last, seen: W.moved || W.sent.length + W.copied + W.printed + W.full + W.media + W.talked + W.invalid.length > 0 || W.leaves !== null || refocused() !== null || location.href !== W.url || Math.abs(scrollY - W.scroll[1]) > 50 }),
     after: () => {
       const now = snap();
-      const texts = (m) => { const out = new Map(); for (const [k, x] of m) if (x.v && x.t && !ignored(k)) out.set(x.t, (out.get(x.t) || 0) + 1); return out; };
+      const texts = (m) => { const out = new Map(); for (const [k, x] of m) if (x.v && x.t && !learnt(k)) out.set(x.t, (out.get(x.t) || 0) + 1); return out; };
       let page = false, look = false, own = false, ownLook = false, resized = false, stirred = false;
       for (const k of new Set([...W.before.keys(), ...now.keys()])) {
         const a = W.before.get(k), b = now.get(k);
-        if (ignored(k)) { stirred = stirred || differs(a, b); continue; }
-        if (a && b && W.sizes.has(k) && a.v === b.v && a.t === b.t && a.s === b.s && a.n === b.n) continue;
-        if (!differs(a, b)) { if (a.z !== b.z) resized = true; continue; }
+        if (!differs(a, b)) { if (a.z !== b.z && !W.sizes.has(k)) resized = true; continue; }
+        const mine = byPress(k), both = a && b;
+        const self = both && (a.v !== b.v || a.t !== b.t || a.s !== b.s) && (mine || !W.self.has(k)), held = both && a.n !== b.n && (mine || !W.grows.has(k));
+        if (both ? !self && !held && (a.c === b.c || (!mine && W.sizes.has(k))) : !mine && under(W.grows, k)) { stirred = true; continue; }
         const el = (b || a).el;
-        const seen = !a || !b ? (a || b).v : a.v !== b.v || a.t !== b.t || a.s !== b.s || a.n !== b.n;
+        const seen = both ? self || held : (a || b).v;
         if (W.control && inside(W.control, el)) { if (a && b && (a.t !== b.t || a.s !== b.s)) own = true; else ownLook = true; } else if (seen) page = true; else if (!a || !b || a.c !== b.c) look = true;
       }
       if (resized && !stirred) look = true; // a clock's new text can resize what is around it
       const t0 = texts(W.before), t1 = texts(now);
       const f = refocused();
-      const jump = location.hash !== W.hash && location.hash.length > 1 ? (document.getElementById(decodeURIComponent(location.hash.slice(1))) ? location.hash : null) : null;
+      const mark = (() => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return location.hash.slice(1); } })();
+      const jump = location.hash !== W.hash && mark && document.getElementById(mark) ? location.hash : null;
       return {
-        page, look, own, ownLook, moved: W.moved, flashes: W.flashes, invalid: W.invalid, sent: W.sent, copied: W.copied, printed: W.printed, full: W.full, leaves: W.leaves, jump,
+        page, look, own, ownLook, moved: W.moved, flashes: W.flashes, invalid: W.invalid, sent: W.sent, asked: W.asked, talked: W.talked, media: W.media, stirred, copied: W.copied, printed: W.printed, full: W.full, leaves: W.leaves, jump,
         shows: [...t1.keys()].filter((t) => !t0.has(t)).slice(0, 3).map((t) => cut(t, 80)), hides: [...t0.keys()].filter((t) => !t1.has(t)).slice(0, 3).map((t) => cut(t, 80)),
         focus: f ? nameOf(f) || f.tagName.toLowerCase() : null,
         scrolled: Math.abs(scrollY - W.scroll[1]) > 50 || Math.abs(scrollX - W.scroll[0]) > 50,
@@ -269,7 +317,7 @@ const shortUrl = (u, base) => { const s = u.origin === base.origin ? u.pathname 
 async function openPage(W) {
   const gate = await W.fence.gate();
   const context = await W.browser.newContext({ viewport: VIEWPORT, serviceWorkers: "block", acceptDownloads: false, proxy: { server: gate.server }, ignoreHTTPSErrors: true, ...(W.storage ? { storageState: W.storage } : {}) });
-  const S = { armed: false, idle: null, open: 0, reqs: [], navs: [], errors: [], logs: [], dialogs: [], downloads: 0, status: new Map(), sockets: 0, tabs: [] };
+  const S = { armed: false, idle: null, open: 0, reqs: [], own: [], navs: [], errors: [], logs: [], dialogs: [], downloads: 0, status: new Map(), sockets: 0, tabs: [] };
   const base = W.url;
   await context.addInitScript(inPage, RE_RISKY_GET.source);
   let page = null;
@@ -280,11 +328,11 @@ async function openPage(W) {
     try { nav = q.isNavigationRequest() && q.frame().parentFrame() === null; popup = nav && page !== null && q.frame().page() !== page; } catch { nav = q.isNavigationRequest(); popup = nav; }
     const key = q.method() + " " + u.origin + u.pathname;
     if (!S.armed) { if (S.idle) S.idle.add(key); return route.continue().catch(() => {}); }
-    const part = /^(?:image|font|stylesheet|script|media)$/.test(q.resourceType());
+    const type = q.resourceType(), part = /^(?:font|stylesheet|script|media)$/.test(type) || (type === "image" && RE_FILE.test(u.pathname));
     const what = holdRule({ method: q.method(), url: u, nav, part }, { origin: base.origin, allowWrites: W.allowWrites });
-    const rec = { method: q.method(), url: shortUrl(u, base), outside: isOutside(u, base), held: what !== "go", href: u.href };
+    const rec = { method: q.method(), url: shortUrl(u, base), outside: isOutside(u, base), held: what !== "go", href: u.href, key };
     if (nav) S.navs.push({ ...rec, popup });
-    else if (!(S.idle && S.idle.has(key)) && !part) S.reqs.push(rec);
+    else if (!part) (S.idle && S.idle.has(key) ? S.own : S.reqs).push(rec); // own: what the page sends by itself too
     if (what === "go") return route.continue().catch(() => {});
     if (nav) return route.abort("aborted").catch(() => {});
     S.open = Math.max(0, S.open - 1); // left waiting, as with a slow server (an error the page would report is not the page's); the gate is shut before it can go on
@@ -304,9 +352,12 @@ async function openPage(W) {
   const cut = (method, href, opens) => {
     if (method === "WS") { S.sockets++; return; }
     const u = new URL(href), rec = { method, url: shortUrl(u, base), outside: isOutside(u, base), held: true, href };
-    if (opens) S.navs.push({ ...rec, popup: false }); else S.reqs.push(rec);
+    if (opens) S.navs.push({ ...rec, popup: false }); else if (!(S.idle && S.idle.has(method + " " + u.origin + u.pathname))) S.reqs.push(rec);
   };
-  const hold = () => { S.armed = true; if (!W.allowWrites) gate.hold(cut, { acts: (u) => RE_RISKY_GET.test(u.pathname + u.search) }); };
+  // a redirect is seen only at the fence: to a page of another site it is not followed, no more than a link is
+  const acts = (u, dest) => (dest === "document" && u.origin !== base.origin) ||
+    (!W.allowWrites && (/^(?:document|i?frame|empty)$/.test(dest) || (/^(?:image)?$/.test(dest) && !RE_FILE.test(u.pathname))) && RE_RISKY_GET.test(u.pathname + u.search));
+  const hold = () => { S.armed = true; gate.hold(cut, { acts, writes: W.allowWrites }); };
   // the gate first: a page sends things as it closes, and a request left waiting would go on
   const close = async () => { if (!W.allowWrites || !S.armed) gate.shut(); try { await context.close(); } catch { /* closed */ } gate.shut(); };
   return { context, page, S, gate, hold, close };
@@ -341,13 +392,13 @@ async function pressOne(W, c) {
     await handle.scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {});
     const box = await handle.boundingBox().catch(() => null);
     if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); // what the pointer alone changes is no answer to the press
-    S.idle = new Set();
+    S.idle = new Set(W.asks);
     const from = Date.now();
     await inWalk(page, "idleStart");
     await page.waitForTimeout(IDLE_MS);
     await inWalk(page, "idleEnd", W.moving);
     if (gate.talks >= from) S.idle.add("ws");
-    await page.evaluate(([el, writes]) => window.__devSpecWalk.arm(el, writes), [handle, W.allowWrites]);
+    await page.evaluate(([el, writes, own]) => window.__devSpecWalk.arm(el, writes, own), [handle, W.allowWrites, [...S.idle]]);
     P.hold();
     try { await handle.click({ timeout: 3000, noWaitAfter: true }); } catch (e) {
       const m = String(e && e.message);
@@ -360,7 +411,7 @@ async function pressOne(W, c) {
       const ms = Date.now() - t0;
       if (ms >= SETTLE_MAX_MS) break;
       const now = await inWalk(page, "quiet").catch(() => ({ ms: 0, seen: true }));
-      const seen = now.seen || S.navs.length + S.reqs.length + S.dialogs.length + S.downloads + S.tabs.length + S.sockets + S.errors.length > 0;
+      const seen = now.seen || S.navs.length + S.reqs.length + S.dialogs.length + S.downloads + S.tabs.length + (S.idle.has("ws") ? 0 : S.sockets) + S.errors.length > 0;
       if (ms >= (seen ? SETTLE_MIN_MS : LATE_MS) && now.ms >= SETTLE_QUIET_MS && S.open === 0) break;
     }
     const nav = S.navs.find((n) => !n.popup && n.held) || S.navs.find((n) => !n.popup), tab = S.navs.find((n) => n.popup);
@@ -377,6 +428,7 @@ async function pressOne(W, c) {
     const d = went ? null : await inWalk(page, "after").catch(() => null);
     if (d) {
       for (const [method, href] of d.sent) { const u = new URL(href); S.reqs.push({ method, url: shortUrl(u, W.url), outside: isOutside(u, W.url), held: true, href }); }
+      for (const [method, href] of d.asked) { const u = new URL(href), r = S.own.find((x) => x.key === method + " " + u.origin + u.pathname); if (r) S.reqs.push(r); }
       if (d.moved_to) add("goes", shortUrl(new URL(d.moved_to), W.url), await page.title().catch(() => ""));
       if (d.shows.length) add("shows", d.shows);
       if (d.hides.length && !d.shows.length) add("hides", d.hides);
@@ -387,10 +439,11 @@ async function pressOne(W, c) {
       if (d.copied) add("copies");
       if (d.printed) add("prints");
       if (d.full) add("full");
+      if (d.media) add("plays");
       if (d.leaves) add("leaves", d.leaves);
       if (d.focus && !d.invalid.length) add("focus", d.focus);
       if (d.jump) add("jumps", d.jump);
-      else if (/^#(?:top)?$/.test(c.href || "") && (d.scrolled || RE_TOP.test(c.name))) toTop = true;
+      else if (/^#(?:top)?$/.test(c.href || "") && (d.scrolled || isTop(c.name))) toTop = true;
       else if (d.scrolled) add("scrolls");
     }
     for (const x of S.dialogs) add(x.type === "confirm" ? "asks" : "says", x.text);
@@ -398,8 +451,8 @@ async function pressOne(W, c) {
     for (const r of dedupe(S.reqs.filter((x) => !x.outside && !SAFE_METHODS.has(x.method)))) add("sends", r.method, r.url, W.allowWrites);
     const kept = dedupe(S.reqs.filter((x) => !x.outside && x.held && SAFE_METHODS.has(x.method)));
     if (kept.length) add("notOpened", kept[0].url);
-    if (S.sockets && !S.idle.has("ws")) add("live");
-    if (toTop && !res.effects.length) { add("toTop"); if (!RE_TOP.test(c.name)) return { ...res, status: "nothing" }; }
+    if ((d && d.talked) || (S.sockets && !S.idle.has("ws"))) add("live");
+    if (toTop && !res.effects.length) { add("toTop"); if (!isTop(c.name)) return { ...res, status: "nothing" }; }
     const noticed = res.effects.length > 0;
     // read, but nothing on the screen: said, never counted as an effect
     const reads = dedupe(S.reqs.filter((x) => !x.outside && SAFE_METHODS.has(x.method)));
@@ -412,6 +465,7 @@ async function pressOne(W, c) {
       res.status = d && d.moved ? "undone" : "nothing";
       if (d && d.moved && d.flashes.length) res.effects.unshift({ code: "flashed", args: [d.flashes] });
       if (d && !d.moved && d.ownLook) add("ownLook");
+      if (d && d.stirred && !res.effects.length) add("stirs"); // the reader knows where to look: a carousel, a status line
     }
     if (W.out && SUSPECT.includes(res.status) && !(await B.shownOn(page, W.sec.hidden))) {
       const file = path.join(W.out, "button-" + String(c.n).padStart(3, "0") + ".png");
@@ -430,7 +484,7 @@ async function walkButtons(o) {
   const fence = openFence();
   const until = Date.now() + (o.timeoutS || TIMEOUT_DEFAULT_S) * 1000;
   const sec = B.secretsOf([...(o.login || []), ...(o.before || [])], o.env || {});
-  const W = { browser, fence, sec, moving: null, url: o.url, before: o.before || [], env: o.env || {}, allowWrites: o.allowWrites === true, out: o.out || null, storage: null };
+  const W = { browser, fence, sec, moving: null, asks: new Set(), url: o.url, before: o.before || [], env: o.env || {}, allowWrites: o.allowWrites === true, out: o.out || null, storage: null };
   try {
     if (o.login && o.login.length) {
       const gate = await fence.gate();
@@ -451,8 +505,11 @@ async function walkButtons(o) {
       list = await inWalk(first.page, "list");
       title = await inWalk(first.page, "title");
       frames = await inWalk(first.page, "frames");
+      first.S.idle = W.asks; // and what it sends with nobody touching it: a ping, a poll
+      const from = Date.now();
       for (let i = 0; i < LOOKS; i++) { if (i) await first.page.waitForTimeout(LOOK_MS); await inWalk(first.page, "look"); }
       W.moving = await inWalk(first.page, "selfMoving");
+      if (first.gate.talks >= from) W.asks.add("ws");
     } finally { await first.close(); }
     // the same link twice (a menu at the top and at the bottom) is pressed once
     const seen = new Map(), todo = [];

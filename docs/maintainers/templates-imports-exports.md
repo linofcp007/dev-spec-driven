@@ -327,8 +327,11 @@ Four commands for people, not for the model's chain. Two are pages (the release 
   `_Since:_` is written only when the user gave a day, holds for the later versions too (`sinceOf`: the nearest one; `all` ends it).
 - **A report is refused** (`problems`) for a TODO, a shipped feature no line tells, a named slug that has not shipped, a broken title
   line, an unknown section — in this version's notes or in an earlier one's (`earlier`), which its page tells again. A word with
-  IDs or code in it is a warning only. "Since the last report" = the versions after the one whose `_Reported: <day> (<n>)_`
-  has the highest number before this one's (two reports on one day keep their order); writing a version again never changes its own views.
+  IDs or code in it is a warning only, and so is a change delivered after the version that named it (`early`: only its writer knows
+  whether that line told it; said until a report is made that could have). "Since the last report" = the versions after the newest
+  earlier one reported before this one: its `_Reported: <day> (<n>)_` has a lower number; writing a version again never changes its
+  own views. A number found twice is a copied line: the later version was told to nobody yet.
+- A version of `Internal only` lines alone has no report of its own and is on no page; it never holds the next one back.
 - Versions sort by `compareVersions` (natural, a pre-release before its version), never by folder name.
 - The page: EXPORT_CSS + its own; every text through `expInline` / `htmlEsc`; its CSP loads nothing. The video goes inside as a data:
   URI up to `DEMO_MAX` (24 MB), else beside it. Without JavaScript the three views follow each other.
@@ -351,15 +354,19 @@ Four commands for people, not for the model's chain. Two are pages (the release 
   `withEnv` keeps a password out of it.
 - `buttons` (cli/buttons.js): **nothing a press would send may leave.** Every walked page has its own proxy on this machine
   (cli/fence.js, `gate()`): open while the page loads, held from the press on (not GET / HEAD / OPTIONS, a WebSocket message, a GET that
-  acts → reported and never forwarded), shut before the page closes. **A rule inside the browser is not enough**: the
+  acts, a redirect to another site → reported and never forwarded), shut before the page closes. **A rule inside the browser is not enough**: the
   1.64 review sent 41 writes past `context.route` — a worker, a shared worker, a beacon as the page or a popup closes, a request parked
   until its context closed, a redirect to `/logout`. Never go back to `route` alone, and never let a page run whose traffic the gate
   has not seen (`no-fence`). https is opened with a certificate made in memory for the walk (`makeCert`: DER by hand, no dependency);
   the real server's is still checked, except on loopback. WebRTC gets no way out but the proxy (`LAUNCH`).
   cli/tests/14-buttons.js reads the server's own log. The rule is a property of the request, never a list of button names.
-- What a press did is judged against the idle page, watched for `LOOKS × LOOK_MS` (clocks, polling, carousels are learnt and
-  ignored; sizes too while an element moves by itself). The pressed control's own focus is nothing (`refocused`); a link to `#`
-  is nothing unless its name says "top". A review, never a gate: exit 0 whenever it ran.
+- What a press did is judged against the idle page, watched for `LOOKS × LOOK_MS`: what changes by itself is learnt **by element and by
+  kind** (`self`, `grows`, `sizes`), never with what it holds — a banner that marks the page's root once left every working button
+  "does nothing". What the page sends by itself is learnt too (`W.asks`: a ping, a poll). **The press always wins over what was learnt**:
+  while the page answers the event nothing else can run, so what changes then (`byPress`, `filled`) and what is sent within 60 ms
+  (`soon`) is the press's — "Next slide" of a carousel that turns by itself, a "Sync now" that uses the poll's address.
+- The pressed control's own focus is nothing (`refocused`); a link to `#` is nothing unless its name says "top" (`isTop`). A review, never
+  a gate: exit 0 whenever it ran.
 - **Secrets** (`secretsOf`, `mask`, `shownOn` in cli/browser.js): a `withEnv` value is masked in every answer, and no picture is kept while
   a password is on the screen.
 - `demo` (cli/demo.js): one pass, no rehearsal (a second walk orders twice). A failed step keeps the last good recording; its picture goes

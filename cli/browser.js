@@ -202,10 +202,11 @@ async function shownOn(page, hidden) {
   return each.includes(true);
 }
 
-// The user's default browser, by the system's own opener — an argument, never a shell line. false: it could not start, or BROWSER=none
+// The user's default browser, by the system's own opener — an argument, never a shell line, and only a page this machine serves: the
+// opener would run a file it was given. false: it could not start, it is another address, or BROWSER=none
 // (many tools' own way to say "open nothing": a remote session — and the test suites, scripts/test-runner.js isolate).
 function openUrl(url) {
-  if (/^none$/i.test(process.env.BROWSER || "")) return false;
+  if (/^none$/i.test(process.env.BROWSER || "") || !/^http:\/\/127\.0\.0\.1:\d{1,5}\/[\w/-]*$/.test(url)) return false;
   const root = process.env.SystemRoot || "C:\\Windows";
   const [cmd, args] = process.platform === "win32" ? [path.join(root, "System32", "rundll32.exe"), ["url.dll,FileProtocolHandler", url]]
     : process.platform === "darwin" ? ["/usr/bin/open", [url]] : ["/usr/bin/xdg-open", [url]];

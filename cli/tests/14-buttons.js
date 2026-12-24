@@ -93,7 +93,7 @@ exports.run = async ({ skip, all, spawnIn, tmp, CLI, require, __dirname }) => {
     ws.write("GET /ws HTTP/1.1\r\nhost: x\r\nupgrade: websocket\r\nconnection: Upgrade\r\n\r\n");
     await wait(150); ws.write("one"); await wait(100);
     const loading = got.splice(0);
-    g.hold((method, url, page) => cuts.push([method, url.replace(/:\d+/, ""), page]), { acts: (u) => W.RE_RISKY_GET.test(u.pathname + u.search) });
+    g.hold((method, url, page) => cuts.push([method, url.replace(/:\d+/, ""), page]), { acts: (u, dest) => dest !== "image" && W.RE_RISKY_GET.test(u.pathname + u.search) });
     const nav = { "sec-fetch-dest": "document" };
     const held = [await ask(g, "GET", base + "/a"), await ask(g, "POST", base + "/pay"), await ask(g, "DELETE", base + "/pay", nav), await ask(g, "GET", base + "/logout", nav), await ask(g, "GET", base + "/x?action=delete"), await ask(g, "GET", base + "/x?action=delete", { "sec-fetch-dest": "image" })];
     s1.write("PUT /tls-pay HTTP/1.1\r\nhost: " + name + "\r\ncontent-length: 1\r\n\r\nx");
@@ -174,11 +174,22 @@ on("inert",()=>{modal.classList.add("on");modal.classList.remove("on")});on("ope
 on("bea",()=>navigator.sendBeacon("/stats","1"));on("later",()=>setTimeout(()=>{const x=new XMLHttpRequest();x.open("POST","/api/later");x.send("1")},50));
 on("shw",()=>new SharedWorker("/w.js"));on("tab",()=>window.open("/bye"));on("slow",()=>setTimeout(()=>{out.textContent="Saved"},900));on("red",()=>{location.href="/go"});on("eye",()=>{pass.type="text"});on("thm",()=>{document.documentElement.dataset.t="1"});
 const ws=new WebSocket(location.origin.replace("http","ws")+"/ws");on("ws",()=>ws.send("hi"));setInterval(()=>{clock.textContent=Date.now()},700);</script>`;
+  // one that moves and talks by itself: a banner that marks the whole page once, a carousel, a status line, a ping, a poll by POST
+  const ALIVE = `<!doctype html><meta charset="utf-8"><title>Alive</title><style>.s{display:none}.s.on{display:block}</style><div id="root"><p id="o">-</p><button onclick="o.textContent='Saved'">Late save</button><button onclick="root.append(Object.assign(document.createElement('p'),{textContent:'Row'}))">Add row</button>
+<div class="s on">One</div><div class="s">Two</div><div class="s">Three</div><button onclick="turn()">Next slide</button><p id="st"></p><button onclick="st.textContent='Kept!'">Keep</button><button onclick="post()">Sync now</button><button onclick="ws.send('1')">Say hi</button>
+<button onclick="const e=new EventSource('/feed');e.onopen=()=>{o.textContent='Connected'}">Connect</button><button onclick="fetch('/big').then((r)=>r.text()).then((t)=>{o.textContent=t})">Big headers</button><button onclick="location.href='/away'">Pay outside</button><button onclick="new Audio('/a.mp3').play().catch(()=>{})">Listen</button>
+<button>Still dead</button><button>Dead too</button><a href="#">Top sellers</a> <a href="#50%-off">Offers</a></div><a href="#">Voltar ao início</a><div style="height:3000px"></div>
+<script>let i=0;const sl=document.querySelectorAll('.s'),turn=()=>{sl[i].classList.remove('on');i=(i+1)%3;sl[i].classList.add('on')},post=()=>fetch('/poll',{method:'POST',body:'1'}).catch(()=>{}),ws=new WebSocket(location.origin.replace('http','ws')+'/ping');
+setInterval(turn,2000);setInterval(post,1500);setInterval(()=>ws.send('p'),1500);setInterval(()=>{st.textContent=st.textContent?'':'Synced'},2500);setTimeout(()=>root.setAttribute('aria-hidden','true'),3500);</script>`;
+  const outside = [], other = http.createServer((q, r) => { outside.push(q.url); r.end("other"); });
   const MORE = { "/w.js": "fetch('/shared',{method:'POST'})", "/bye": "<title>Bye</title><script>addEventListener('pagehide',()=>{navigator.sendBeacon('/bye-beacon','1');fetch('/bye-keep',{method:'POST',keepalive:true})})</script>" };
   const server = http.createServer((q, r) => {
     if (q.method !== "GET" || q.url === "/logout") got.push(q.method + " " + q.url);
     if (q.url === "/go") { r.writeHead(302, { location: "/logout" }); return r.end(); }
-    const body = q.url === "/" ? PAGE : MORE[q.url];
+    if (q.url === "/away") { r.writeHead(302, { location: `http://localhost:${other.address().port}/pay` }); return r.end(); }
+    if (q.url === "/feed") { r.writeHead(200, { "content-type": "text/event-stream" }); return r.flushHeaders(); } // there, and nothing said yet
+    if (q.url === "/big") { r.writeHead(200, { "x-debug": "d".repeat(20000) }); return r.end("All of it"); }
+    const body = q.url === "/" ? PAGE : q.url === "/alive" ? ALIVE : MORE[q.url];
     r.statusCode = body ? 200 : 404;
     r.setHeader("content-type", (q.url === "/w.js" ? "text/javascript" : "text/html") + "; charset=utf-8");
     r.end(body || "no");
@@ -187,7 +198,7 @@ const ws=new WebSocket(location.origin.replace("http","ws")+"/ws");on("ws",()=>w
     s.on("error", () => {}); s.on("end", () => s.destroy()); s.on("data", (d) => { if ((d[0] & 15) !== 8) got.push("WS " + q.url); });
     s.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + crypto.createHash("sha1").update(q.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64") + "\r\n\r\n");
   });
-  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  await new Promise((done) => server.listen(0, "127.0.0.1", done)); await new Promise((done) => other.listen(0, "127.0.0.1", done));
   const url = `http://127.0.0.1:${server.address().port}/`;
   try {
     const real = (...a) => new Promise((done) => { // processes, so that the walk and the recordings run side by side
@@ -199,9 +210,16 @@ const ws=new WebSocket(location.origin.replace("http","ws")+"/ws");on("ws",()=>w
     write([{ say: "Open the window", click: { role: "button", name: "Open" } }, { fill: { label: "Password" }, withEnv: "SHOP_PASS" }]);
     fs.writeFileSync(path.join(p, "leak.json"), js({ title: "x", url, steps: [{ say: "Name", fill: { label: "Name" }, withEnv: "SHOP_PASS" }] }));
     fs.writeFileSync(path.join(p, "eye.json"), js({ title: "x", url, steps: [{ fill: { label: "Password" }, withEnv: "SHOP_PASS" }, { say: "Look", click: { role: "button", name: "Show password" } }] }));
-    const [r, one, leaked, seenOnce] = await Promise.all([real("buttons", url, "--out", pictures), real("demo", "tour.json"), real("demo", "leak.json"), real("demo", "eye.json")]);
+    const [alive, r, one, leaked, seenOnce] = await Promise.all([real("buttons", url + "alive"), real("buttons", url, "--out", pictures), real("demo", "tour.json"), real("demo", "leak.json"), real("demo", "eye.json")]);
     const walk = JSON.parse(r.stdout), by = (n) => (walk.results.find((x) => x.name === n) || {}).status;
     await new Promise((done) => setTimeout(done, 500)); // a request held anywhere would go out now
+    const lives = JSON.parse(alive.stdout), of = (n) => lives.results.find((x) => x.name === n) || { effects: [] }, own = (x) => x === "POST /poll" || x === "WS /ping", sentAlive = got.filter(own).length; // the page's own, while it was watched
+    got.splice(0, got.length, ...got.filter((x) => !own(x)));
+    all("1.64 buttons (review): a page that moves and talks by itself — what the press did is told from what the page does anyway (got " + js(lives.results.map((x) => [x.name, x.status, ...x.effects.map((y) => y.code)])) + js(outside) + ")", {
+      works: () => ["Late save", "Add row", "Next slide", "Keep", "Connect", "Big headers", "Pay outside", "Listen", "Sync now", "Say hi", "Voltar ao início"].every((n) => of(n).status === "works"), dead: () => ["Still dead", "Dead too", "Top sellers"].every((n) => of(n).status === "nothing"),
+      says: () => of("Sync now").effects.some((x) => x.code === "sends") && of("Say hi").effects.some((x) => x.code === "live") && of("Listen").effects.some((x) => x.code === "plays") && of("Still dead").effects.some((x) => x.code === "stirs") && js(of("Connect").effects).includes("Connected") && js(of("Big headers").effects).includes("All of it"),
+      away: () => outside.length === 0 && of("Pay outside").effects[0].code === "leaves", watched: () => sentAlive > 0,
+    });
     const seen = Object.fromEntries(walk.results.map((x) => [x.name, x.status]));
     all("1.64 buttons: a real page walked — the button that undoes itself, the missing page and the error are the suspects, and the server's own log holds no write (got " + js([seen, got]) + ")", {
       ran: () => r.code === 0 && walk.ok !== false && walk.results.length === 18,
@@ -223,5 +241,5 @@ const ws=new WebSocket(location.origin.replace("http","ws")+"/ws");on("ws",()=>w
       shown: () => eye.code === "secret-visible" && eye.step === 2 && !js(eye).includes("s3cret-1.64") && !fs.existsSync(path.join(p, "eye", "demo.json")), // typed as dots, then shown
       picture: () => !two.shot.startsWith(out),
     });
-  } finally { server.closeAllConnections(); server.close(); }
+  } finally { server.closeAllConnections(); server.close(); other.closeAllConnections(); other.close(); }
 };

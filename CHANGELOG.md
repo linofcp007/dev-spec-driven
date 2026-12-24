@@ -28,7 +28,7 @@ new dependency. The two that drive a browser use the Playwright you have, or tel
 - The button walk watches a page for about six seconds before it starts, to learn what moves by itself. It presses each control once, from the page as it opens. What only shows after another press needs a `before` step in
   `--steps`. It can't see what a cut request would have done afterwards.
 - A demo really presses the buttons: record it against test data. A password that shows on the screen throws the recording away, but
-  one shown for less than about a fifth of a second can be missed: use a test account.
+  one shown for less than about a fifth of a second, or letter by letter, can be missed: use a test account.
 - Without `ffmpeg` the video is a WebM, which some phones don't play.
 - The comment page is served on this machine alone: it is not a link to send to someone else.
 

@@ -20,7 +20,8 @@ When a version comes out (a tag, a deploy the user calls a release), offer it: `
 3. **Check with the user**: show the summary and the lines, and fold in their corrections.
 4. **Report** — the same call again writes `report.html`. While something is missing it is refused, naming each: a TODO left, a
    shipped feature no line tells, a named feature that has not shipped — in these notes or in an earlier version's, which
-   the page tells again. Fix the notes; never drop a line just to pass.
+   the page tells again. Fix the notes; never drop a line just to pass. A *change delivered after the version that named it*
+   is a question to you: tell it here unless that line already did.
 
 One offline page with three views: **this version** · **since the last report** · **since the beginning** (the totals, every version, and what
 already existed before the first one told). Commit `notes.md` — it is the only record: the page and the video are git-ignored,
@@ -52,8 +53,8 @@ The steps are those of `references/button-walk.md`, plus `say`: the caption, at 
   an e-mail already registered, a coupon already used: reset the data first.
 - **When a step fails** nothing new is kept: the answer names the step, a picture of that moment (in the system's temporary folder)
   and what the screen does have. Fix the step — or the app, if the walk is right and the app is not.
-- **A password seen on the screen** (a "show password" button) throws the recording away. One shown for a blink may be missed:
-  use a test account's, never a real one.
+- **A password seen on the screen** (a "show password" button) throws the recording away. One shown for a blink, or one letter at a
+  time, may be missed: use a test account's, never a real one.
 - **Where it goes**: a folder named after the steps file, `--out <folder>`, or `--release <version>` — inside that version's report,
   which then shows it (write the report again after recording). `demo.html` is one file to send. It replaces its own last recording
   and nothing else; a video open in a player can't be replaced — close it first.
