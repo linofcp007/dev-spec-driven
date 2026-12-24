@@ -33,7 +33,7 @@ new dependency. The two that drive a browser use the Playwright you have, or tel
 - The comment page is served on this machine alone: it is not a link to send to someone else.
 
 ### Tests
-- `node mcp/test.js` 4551 assertions (was 4551), `node cli/test-cli.js` 796 (was 796).
+- `node mcp/test.js` 4569 assertions (was 4551), `node cli/test-cli.js` 806 (was 796).
 
 ## [1.63.0] — 2026-12-23
 
