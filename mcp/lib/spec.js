@@ -92,7 +92,7 @@ const { addTrack, affectsWarnings, agentCosts, appendTasks, APPROVAL_GUARD_LEVEL
   traceGaps, traceMatrix, traceWarningLines, LESSON_CAUSES, TRACK_MARKER, TRACK_SECTIONS, TRACKERS, trackLabel, trackPacks, FEATURE_SIZES, TRACK_OVERLAPS, TRACK_TASK_OVERLAPS,
   changeViews, closestName, today, dayOf, decodeText, specsReadBlocked, featureBranch, IMPORT_TOOLS,
   userDefaults, VALID_TRACKS, verificationStatus, verifyPipeMasked, commandHasControl, controlVisible, windowsShellFailure, withFeatureLock, withinRoot,
-  withReadCache, writeFileAtomic, writeRoadmapHtml, writeRoadmapMd, journalMergedState, afterCheck } = engine;
+  withReadCache, writeFileAtomic, writeRoadmapHtml, writeRoadmapMd, journalMergedState, afterCheck, releaseReport, releaseFolder, demoHtml, commentDoc, commentHtml, commentMemo, commentResult } = engine;
 
 module.exports = {
   CLI_SWITCHES, // the CLI's boolean switches — ONE list (cli/commands.js BOOL_FLAGS, the approval hook's lexer)
@@ -294,6 +294,10 @@ module.exports = {
 
   exportSpecs, // spec_export / `dev-spec export` — the stakeholder document (.specs/exports/, offline HTML or markdown)
   changelog, // spec_export {format: "changelog"} / `dev-spec changelog` — release notes from the specs (.specs/RELEASE-NOTES.md + meta.changelogAt)
+  releaseReport, // spec_export {format: "release"} / `dev-spec release` — the client's report of a version (.specs/exports/releases/<version>/)
+  releaseFolder, // the folder `dev-spec demo --release <version>` records into (a version that has notes)
+  demoHtml, // `dev-spec demo`: the recording as one offline page, its video inside
+  commentDoc, commentHtml, commentMemo, commentResult, // `dev-spec comment`: an artifact as a page to comment on (served by cli/comment.js)
   markdownToHtml, // the export's zero-dep markdown renderer (every text escaped; links http(s)/mailto only; no images)
   traceMatrix, // the requirements traceability matrix of a feature (trace_check {matrix} / `dev-spec trace --matrix`)
   matrixCsv, // traceMatrix results → RFC 4180 CSV (`trace --csv`; opts.document: + BOM and the AUTO-GENERATED record — spec_export csv)

@@ -49,7 +49,7 @@ const EXPORT_DIR = "exports";
 // csv: the requirements traceability matrix; 1.16 E1 gherkin, E2 jira / linear; 1.25 adr: the decision log as MADR files
 // (decisions.js — exportAdr); 1.26 catalog (SPECS.md — catalog(), finish.js) and changelog (the release notes — changelog() below):
 // the two documents spec_export {format: "catalog"} / spec_export {format: "changelog"} returned before spec_export took them as formats.
-const EXPORT_FORMATS = ["html", "md", "csv", "gherkin", "jira", "linear", "adr", "catalog", "changelog"];
+const EXPORT_FORMATS = ["html", "md", "csv", "gherkin", "jira", "linear", "adr", "catalog", "changelog", "release"];
 // html / md without write and without includeBody — a markdown preview of the document, not the document (an 18.5k-character
 // HTML for a template-only feature landed in the agent's context on every call): its first EXPORT_PREVIEW_CHARS characters.
 const EXPORT_PREVIEW_CHARS = 1500;
@@ -1614,5 +1614,5 @@ function milestonesFollow(rm, slug, how, to) {
 }
 
 module.exports = { EXPORT_DIR, EXPORT_FORMATS, mdPlainText, markdownToHtml, shiftHeadings, squeezeBlankLines, specTitle,
-  mdCell, utcStamp, italic, exportSpecs, earsSteps, TRACKERS, oneLiner, changelog, MILESTONE_ACTIONS, milestoneInvalidInfo,
+  mdCell, utcStamp, italic, exportSpecs, earsSteps, TRACKERS, oneLiner, changelog, changelogData, expInline, expItem, expList, expFence, EXPORT_CSS, EXPORT_JS, MILESTONE_ACTIONS, milestoneInvalidInfo,
   milestoneStatuses, milestoneAttention, MILESTONE_ICON, milestoneLine, milestone, milestonesFollow, __link };

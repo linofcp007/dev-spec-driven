@@ -9,7 +9,7 @@
  *     "steps": [{ "say": "Choose the product", "click": { "role": "button", "name": "Buy" } }, …], "outro": "…" }
  *
  * What it writes in the output folder: demo.webm (Playwright's), demo.mp4 when ffmpeg is on PATH (a WebM does not play on every
- * phone), demo-NN.png per step with a `say`, demo.json (the manifest: what the release report reads) — and the CLI adds demo.html.
+ * phone), demo-NN.png per step with a `say`, demo.json (the manifest: what the release report reads) and demo.html (one file to send).
  *
  * ONE pass, no rehearsal: a second walk would order twice, or register an e-mail already taken. A step that fails ends it: nothing of
  * the new recording is kept, the last good one stays, and the answer names the step, with a picture and what the screen does show.
@@ -24,6 +24,7 @@ const B = require(path.join(__dirname, "browser.js"));
 
 const SIZE = [1280, 720], SIZE_MIN = 320, SIZE_MAX = 1920;
 const TEXT_MAX = 200;
+const EMBED_MAX = 24 * 1024 * 1024; // a bigger video stays beside the page (engine/release.js DEMO_MAX)
 const CARD_MS = 2600, LEAD_MS = 500, TAIL_MS = 700, READ_MIN_MS = 1600, WORD_MS = 340, READ_MAX_MS = 9000;
 const DOC_KEYS = ["title", "intro", "url", "size", "login", "steps", "outro"];
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -99,7 +100,7 @@ function toMp4(webm, mp4, from) {
   return !r.error && r.status === 0 && fs.existsSync(mp4) && fs.statSync(mp4).size > 0;
 }
 
-// o: { chromium, doc (checked), url (URL), out (an existing folder), env, show, mp4 (false: none), onStep }
+// o: { page (manifest, src → demo.html's text), chromium, doc (checked), url (URL), out (an existing folder), env, show, mp4 (false: none), onStep }
 // → { ok, dir, manifest } | { ok: false, code: "step-failed" | "no-answer" | "no-recorder", step, error, names?, shot? }
 async function recordDemo(o) {
   const { doc, url } = o;
@@ -130,7 +131,7 @@ async function recordDemo(o) {
     } catch (e) { return { ok: false, code: /ffmpeg/i.test(String(e && e.message)) ? "no-recorder" : "no-browser", error: B.errorLine(e) }; }
     const t0 = Date.now();
     page.on("dialog", (d) => d.accept().catch(() => {}));
-    const video = page.video();
+    const recording = page.video();
     const r = await page.goto(url.href, { waitUntil: "load", timeout: 30000 });
     if (r && r.status() >= 400) return { ok: false, code: "no-answer", error: "HTTP " + r.status() };
     await page.waitForLoadState("networkidle", { timeout: 4000 }).catch(() => {});
@@ -155,6 +156,7 @@ async function recordDemo(o) {
       }
       if (own(s, "fill")) { // typed letter by letter, so the video shows it
         const l = B.locate(page, s.fill);
+        if (own(s, "withEnv") && (await l.getAttribute("type", { timeout: 10000 })) !== "password") throw Object.assign(new Error(s.withEnv), { code: "secret-visible" });
         await l.fill("", { timeout: 10000 });
         await l.pressSequentially(own(s, "withEnv") ? String((o.env || {})[s.withEnv]) : s.with, { delay: 55, timeout: 30000 });
       } else await step(page, s);
@@ -174,7 +176,7 @@ async function recordDemo(o) {
     await context.close();
     page = null;
     const webm = path.join(tmp, "demo.webm");
-    await video.saveAs(webm);
+    await recording.saveAs(webm);
     const mp4 = o.mp4 === false ? false : toMp4(webm, path.join(tmp, "demo.mp4"), from);
     const manifest = { schema: "dev-spec.demo", version: 1, title: doc.title, ...(doc.intro ? { intro: doc.intro } : {}), recordedAt: new Date().toISOString(), size: [width, height], seconds,
       video: mp4 ? "demo.mp4" : "demo.webm", steps: shots.map((s) => (mp4 ? s : { ...s, at: Math.round((s.at + from) * 10) / 10 })) };
@@ -182,9 +184,11 @@ async function recordDemo(o) {
     for (const f of fs.readdirSync(o.out)) if (/^demo(?:-\d{2,3})?\.(?:webm|mp4|png|json|html)$/.test(f)) fs.rmSync(path.join(o.out, f), { force: true });
     for (const f of [mp4 ? "demo.mp4" : "demo.webm", ...shots.map((s) => s.shot)]) fs.copyFileSync(path.join(tmp, f), path.join(o.out, f));
     fs.writeFileSync(path.join(o.out, "demo.json"), JSON.stringify(manifest, null, 2) + "\n");
+    const video = path.join(o.out, manifest.video);
+    if (o.page) fs.writeFileSync(path.join(o.out, "demo.html"), o.page(manifest, fs.statSync(video).size <= EMBED_MAX ? `data:video/${manifest.video.slice(5)};base64,${fs.readFileSync(video).toString("base64")}` : manifest.video));
     return { ok: true, dir: o.out, browser: channel, mp4, manifest };
   } catch (e) {
-    const res = { ok: false, code: at ? "step-failed" : "no-answer", ...(at ? { step: at, part } : {}), error: B.errorLine(e) };
+    const res = { ok: false, code: e && e.code === "secret-visible" ? e.code : at ? "step-failed" : "no-answer", ...(at ? { step: at, part } : {}), error: B.errorLine(e) };
     if (page && at) {
       res.names = await page.evaluate(namesOnScreen).catch(() => []);
       const shot = path.join(o.out, "demo-failed.png");

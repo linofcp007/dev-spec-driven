@@ -382,15 +382,16 @@ const TOOLS = [
   {
     name: "spec_export",
     description:
-      "Documents generated from the specs. `format`: html (default) / md — ONE self-contained, offline stakeholder document: a feature (`name`, in its language) or the whole project · csv — the requirements traceability matrix · gherkin — a .feature per feature (the EARS clauses as steps, never invented) · jira / linear — a tracker import CSV (nothing is sent) · adr — decisions.md as MADR files · catalog — every feature and AC with its status (.specs/SPECS.md) · changelog — release notes from the specs: Added / Changed / Fixed since `since`, or of one `milestone` (.specs/RELEASE-NOTES.md). `write: true` writes the file (AUTO-GENERATED; a hand-written one is never overwritten) and returns its path. Without write: html / md return a markdown `preview`, catalog / changelog their structure — `includeBody: true` adds the whole document.",
+      "Documents generated from the specs. `format`: html (default) / md — ONE self-contained, offline stakeholder document: a feature (`name`, in its language) or the whole project · csv — the requirements traceability matrix · gherkin — a .feature per feature (the EARS clauses as steps, never invented) · jira / linear — a tracker import CSV (nothing is sent) · adr — decisions.md as MADR files · catalog — every feature and AC with its status (.specs/SPECS.md) · changelog — release notes from the specs: Added / Changed / Fixed since `since`, or of one `milestone` (.specs/RELEASE-NOTES.md) · release — a `version`'s report for the client, in plain words (this version / since the last report / since the beginning): write drafts its notes.md, then, once every TODO is written, report.html; no version lists them. `write: true` writes the file (AUTO-GENERATED; a hand-written one is never overwritten) and returns its path. Without write: html / md return a markdown `preview`, catalog / changelog their structure — `includeBody: true` adds the whole document.",
     inputSchema: {
       type: "object",
       properties: {
-        name: { type: "string", description: "One feature (not for catalog / changelog). Omit for the whole project." },
+        name: { type: "string", description: "One feature (not for catalog / changelog / release). Omit for the whole project." },
         format: { type: "string", enum: spec.EXPORT_FORMATS.slice(), description: "Default html." },
         write: { type: "boolean", description: "Write the file instead of returning it." },
         includeBody: { type: "boolean", description: "html / md / catalog / changelog without write: return the whole document." },
-        since: { type: "string", description: "changelog: an ISO date / timestamp, 'last' (default — since the last written notes) or 'all'." },
+        since: { type: "string", description: "changelog: an ISO date / timestamp, 'last' (default — since the last written notes) or 'all'. release: the first day a new version covers (default: the previous version's)." },
+        version: { type: "string", description: "release: e.g. 1.2.0." },
         milestone: { type: "string", description: "changelog: only this milestone's features." },
         projectDir: PROJECT_DIR,
       },
