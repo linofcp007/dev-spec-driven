@@ -183,6 +183,7 @@ const samePath = (a, b) => {
 // TMP / TEMP / TMPDIR, as the runner does (neutralTmpBase). → the working folder.
 function isolate(prefix) {
   for (const k of Object.keys(process.env)) if (chainDropsKey(k)) delete process.env[k];
+  process.env.BROWSER = "none"; // 1.64: no test ever opens a page in the user's browser (cli/browser.js openUrl)
   const given = process.env[CWD_ENV];
   // Claude Code's config folder (its plugin cache): one that does not exist, inside the chain's own folder
   if (given && samePath(given, process.cwd())) { process.env.CLAUDE_CONFIG_DIR = path.join(process.cwd(), "no-claude-config"); return process.cwd(); }

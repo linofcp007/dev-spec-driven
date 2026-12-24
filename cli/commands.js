@@ -2450,17 +2450,17 @@ const COMMANDS = [
       const found = (r) => { (r.problems || []).forEach((p) => log("  ✗ " + p.text)); (r.warnings || []).forEach((w) => log("  ⚠ " + w.text)); };
       if (!r.ok) { if (!c.flags.json) found(r); return fail(r); }
       return out(r, () => {
-        if (r.step === "list") {
+        if (r.stage === "list") {
           if (!r.versions.length) log(L.none);
           r.versions.forEach((v) => log(L.line(v.version, v.date, v.counts.new, v.counts.improved, v.counts.fixed, v.reported ? L.reported(v.reported) : L.notReported)));
           if (r.untold.length) { log(L.untold); facts(r.untold); }
           return;
         }
-        if (r.step === "draft") { log(r.wrote ? L.draft(r.notes) : L.wouldDraft(r.version, r.facts.length)); facts(r.facts); return found(r); }
+        if (r.stage === "draft") { log(r.wrote ? L.draft(r.notes) : L.wouldDraft(r.version, r.facts.length)); facts(r.facts); return found(r); }
         const n = (k) => Object.values(r.counts[k]).reduce((a, b) => a + b, 0);
         found(r);
         log(L.views(n("version"), n("last"), n("all")));
-        if (r.step !== "fill") log(r.wrote ? L.wrote(r.file) : L.ready(r.version));
+        if (r.stage !== "fill") log(r.wrote ? L.wrote(r.file) : L.ready(r.version));
       });
     },
   },

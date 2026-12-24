@@ -3,6 +3,37 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.64.0] — 2026-12-24
+
+For the people around the code: the one who tries the screen, the one who reads the plan, and the client. Four new commands, no
+new dependency. The two that drive a browser use the Playwright you have, or tell you the one line that gets it.
+
+### Added
+- **Every button, pressed.** `dev-spec buttons <url>` (`/spec-review buttons <url>`) opens a running screen, presses each button and
+  link on a fresh page, and says what each one did. The ones that do nothing, fail or undo themselves come first. It works on any app,
+  with or without `.specs/`. What a press would send is cut before it leaves, so an order or a deletion can't happen.
+  `--steps` signs in first, `--out` keeps a picture of each suspect. `references/button-walk.md` says how to read the list.
+- **Comments on the plan, in your browser.** `dev-spec comment <feature>` (`/spec-review <feature> comment`) shows the requirements, the
+  design or the tasks as a page. You press a paragraph and write next to it, and Claude gets each comment with its line. After
+  the changes, the open page loads the new version with what changed marked. It approves nothing: that stays in the chat.
+- **A release report for the client.** `dev-spec release <version>` (`/spec-report release`, `spec_export {format: "release"}`) drafts the
+  notes from what shipped. Once they are written, it makes one offline page with three views: this version, since the last
+  report, since the beginning. It refuses the page while a shipped feature is missing from the notes, or one that has not shipped
+  is in them.
+- **A demo video of the app.** `dev-spec demo <steps.json>` (`/spec-report demo`) records the running app doing what a short steps file
+  says, with captions, and makes one file to send. With `--release <version>` the video goes inside that version's report. The same
+  command makes it again after every change. `references/release-and-demo.md` covers both.
+
+### Known limits
+- The button walk presses each control once, from the page as it opens. What only shows after another press needs a `before` step in
+  `--steps`. It can't see what a cut request would have done afterwards.
+- A demo really presses the buttons: record it against test data.
+- Without `ffmpeg` the video is a WebM, which some phones don't play.
+- The comment page is served on this machine alone: it is not a link to send to someone else.
+
+### Tests
+- `node mcp/test.js` 4551 assertions (was 4551), `node cli/test-cli.js` 796 (was 796).
+
 ## [1.63.0] — 2026-12-23
 
 Found by reading three weeks of real use: what the plugin refused, what came too late and what nobody asked for. No new tool,

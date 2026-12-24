@@ -301,7 +301,7 @@ function demoOf(projectDir, dir) {
 }
 
 // spec_export {format: "release", version?, since?, write?}. No version: the versions, and what shipped that no version tells.
-// step: "draft" (no notes yet — write makes them) · "fill" (something is missing: problems) · "ready" · "written" (report.html).
+// stage: "draft" (no notes yet — write makes them) · "fill" (something is missing: problems) · "ready" · "written" (report.html).
 function releaseReport(projectDir, opts = {}) {
   const lang = projectLang(projectDir);
   const M = i18n.msg(lang), R = M.releaseReport;
@@ -311,7 +311,7 @@ function releaseReport(projectDir, opts = {}) {
   const view = (v) => ({ version: v.version, date: v.date, reported: v.reported, counts: countsOf([v]) });
   if (opts.version == null || String(opts.version).trim() === "") {
     const prev = versions[versions.length - 1] || null;
-    return { ok: true, lang, step: "list", versions: versions.map(view), untold: untold(projectDir, prev && prev.date, versions).facts, ...(unreadable.length ? { unreadable } : {}) };
+    return { ok: true, lang, stage: "list", versions: versions.map(view), untold: untold(projectDir, prev && prev.date, versions).facts, ...(unreadable.length ? { unreadable } : {}) };
   }
   const version = versionName(opts.version);
   if (!version) return { ok: false, error: R.badVersion(String(opts.version)) };
@@ -329,14 +329,14 @@ function releaseReport(projectDir, opts = {}) {
   const res = { ok: true, lang, version, notes, file: report, wrote: false };
   const warnUnread = unreadable.filter((u) => u !== version).map((u) => ({ code: "unreadable", text: R.check.unreadable(u) }));
 
-  if (unreadable.includes(version)) return { ...res, ok: false, step: "fill", problems: [{ code: "title", text: R.check.title() }], warnings: warnUnread, error: R.notReady(1) };
+  if (unreadable.includes(version)) return { ...res, ok: false, stage: "fill", problems: [{ code: "title", text: R.check.title() }], warnings: warnUnread, error: R.notReady(1) };
   const at = versions.findIndex((v) => v.version === version);
   if (at < 0) { // the draft: what shipped and is told nowhere, each a line to write
     const prev = versions[versions.length - 1] || null;
     const from = since || (!everything && prev && prev.date) || null;
     const { facts } = untold(projectDir, from, versions);
     const name = (prev && prev.name) || path.basename(path.resolve(projectDir));
-    const out = { ...res, step: "draft", since: from, facts, warnings: warnUnread };
+    const out = { ...res, stage: "draft", since: from, facts, warnings: warnUnread };
     if (!opts.write) return out;
     return withRoadmapLock(projectDir, () => {
       if (existsRaw(notes)) return { ...out, ok: false, error: R.exists(rel(notes)) }; // another session drafted it meanwhile
@@ -356,20 +356,20 @@ function releaseReport(projectDir, opts = {}) {
   if (demo && !demo.embedded) warnings.push({ code: "demo-big", text: R.check["demo-big"](demo.video) });
   Object.assign(res, { name: v.name, date: v.date, since: v.since, reported: v.reported, lastReported, counts: { version: countsOf([v]), last: countsOf(last), all: countsOf(upTo) },
     demo: demo ? { video: demo.video, embedded: demo.embedded } : null, problems, warnings: [...warnings, ...warnUnread], ...(missing.length ? { facts: missing } : {}) });
-  if (problems.length) return { ...res, step: "fill", ...(opts.write ? { ok: false, error: R.notReady(problems.length) } : {}) };
-  if (!opts.write) return { ...res, step: "ready" };
+  if (problems.length) return { ...res, stage: "fill", ...(opts.write ? { ok: false, error: R.notReady(problems.length) } : {}) };
+  if (!opts.write) return { ...res, stage: "ready" };
   const start = upTo[0].since; // what shipped before the first version, by title alone
   const told = new Set(versions.flatMap(namedIn));
   const before = start ? changelogData(projectDir, null).added.filter((e) => dayOf(e.at) < start && !told.has(e.feature)).map((e) => mdPlainText(e.title)) : [];
   const html = reportHtml({ v, last, all: upTo, lastReported, before, demo, lang });
   return withRoadmapLock(projectDir, () => {
-    if (!isGeneratedOrAbsent(report)) return { ...res, ok: false, skipped: true, step: "ready", error: M.err.notGenerated(rel(report)) };
-    if (readContained(projectDir, notes) !== v.text) return { ...res, ok: false, step: "ready", error: R.changed(rel(notes)) };
+    if (!isGeneratedOrAbsent(report)) return { ...res, ok: false, skipped: true, stage: "ready", error: M.err.notGenerated(rel(report)) };
+    if (readContained(projectDir, notes) !== v.text) return { ...res, ok: false, stage: "ready", error: R.changed(rel(notes)) };
     const day = today();
     if (!v.reported) writeFileAtomic(notes, stampReported(v.text, day));
     writeIfAbsent(path.join(releasesRoot(projectDir), ".gitignore"), `*/${REPORT}\n*/demo*\n`);
     writeFileAtomic(report, html);
-    return { ...res, step: "written", wrote: true, reported: v.reported || day, bytes: Buffer.byteLength(html, "utf8") };
+    return { ...res, stage: "written", wrote: true, reported: v.reported || day, bytes: Buffer.byteLength(html, "utf8") };
   });
 }
 // The folder a demo of `version` is recorded into → { ok, dir } | { ok: false, error }.

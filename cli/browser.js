@@ -164,8 +164,10 @@ async function runStep(page, s, o) {
 const RE_ANSI = new RegExp(String.fromCharCode(27) + "\\[[0-9;]*m", "g");
 const errorLine = (e) => String((e && e.message) || e).replace(RE_ANSI, "").split("\n").map((l) => l.trim()).filter(Boolean)[0] || "error";
 
-// The user's default browser, by the system's own opener — an argument, never a shell line. false: it could not start.
+// The user's default browser, by the system's own opener — an argument, never a shell line. false: it could not start, or BROWSER=none
+// (many tools' own way to say "open nothing": a remote session — and the test suites, scripts/test-runner.js isolate).
 function openUrl(url) {
+  if (/^none$/i.test(process.env.BROWSER || "")) return false;
   const root = process.env.SystemRoot || "C:\\Windows";
   const [cmd, args] = process.platform === "win32" ? [path.join(root, "System32", "rundll32.exe"), ["url.dll,FileProtocolHandler", url]]
     : process.platform === "darwin" ? ["/usr/bin/open", [url]] : ["/usr/bin/xdg-open", [url]];

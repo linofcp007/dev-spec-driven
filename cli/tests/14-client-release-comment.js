@@ -22,7 +22,7 @@ exports.run = async ({ ok, all, runIn, spawnIn, tmp, require, __dirname }) => {
       none: () => none.code === 0 && /cli[\\/]dev-spec\.js" release <version> --write/.test(none.out),
       would: () => would.code === 0 && draft.code === 0 && draft.out.includes(path.join("1.0.0", "notes.md")),
       fill: () => fill.code === 1 && (fill.out.match(/✗/g) || []).length === 2,
-      json: () => j.ok === true && j.step === "fill" && js(j.problems.map((x) => x.code)) === js(["summary", "empty"]),
+      json: () => j.ok === true && j.stage === "fill" && js(j.problems.map((x) => x.code)) === js(["summary", "empty"]),
       bad: () => bad.code === 1 && !fs.existsSync(path.join(p, ".specs", "exports", "x")),
     });
   }
