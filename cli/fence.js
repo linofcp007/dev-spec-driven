@@ -10,7 +10,7 @@
  *                    that did not answer: its error code), hold(onCut), shut() }
  *     as it opens     everything goes through: the page's own loading
  *     hold(onCut, o)  from the press on: a request that is not GET / HEAD / OPTIONS, and any message on a WebSocket, is reported
- *                     (onCut(method | "WS", url, page)) and never sent; to the page the server is just slow. o.acts(url, dest): a GET the
+ *                     (onCut(method | "WS", url, page)) and never sent; to the page the server is just slow. o.acts(url, dest): what the
  *                     walk does not want is held too, wherever it came from (a redirect is seen only here); dest: what the browser
  *                     says it is for (sec-fetch-dest). o.writes: only that second rule
  *     shut()          before the page closes: every connection ends and nothing goes through any more — what a page sends as it leaves,
@@ -78,9 +78,9 @@ function openFence() {
       if (state === "held") {
         const dest = req.headers["sec-fetch-dest"] || "", page = dest === "document";
         const write = !SAFE_METHODS.has(req.method);
-        if (write ? !writes : acts(u, dest)) {
+        if ((write && !writes) || acts(u, dest)) {
           onCut(req.method, u.href, page);
-          if (page && !write) { res.writeHead(204); res.end(); } // the browser stays where it was
+          if (page && (!write || writes)) { res.writeHead(204); res.end(); } // the browser stays where it was (left waiting, it would not close)
           return undefined; // else never answered: its connection ends with the gate
         }
       }

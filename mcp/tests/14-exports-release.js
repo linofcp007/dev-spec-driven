@@ -160,12 +160,13 @@ exports.run = async ({ ok, skip, all, rpc, payload, S, tmp, shipFeature }) => {
     fs.writeFileSync(file("1.2.0"), fs.readFileSync(file("1.1.0"), "utf8").replace("# Shop 1.1.0 — 2026-01-10", "# Shop 1.2.0 — 2026-01-20").replace(line(b), "- **Nueva feature: exports** — Descarga tus pedidos.\n").replace(/\n## Improved[\s\S]*/, "\n"));
     const copied = write("1.2.0");
     fs.appendFileSync(file("1.2.0"), line(c));
-    const told = write("1.2.0"), marks = fs.readFileSync(file("1.2.0"), "utf8").match(/_Reported:.*/g), after = go();
+    fs.writeFileSync(file("1.2.0"), fs.readFileSync(file("1.2.0"), "utf8").replace("\n\nAhora", "\n\n_Reported: by our own team_\n\nAhora")); // words of the summary
+    const told = write("1.2.0"), marks = fs.readFileSync(file("1.2.0"), "utf8").match(/_Reported: [2b].*/g), after = go();
     all("1.64 release (review): a version with nothing for the client holds the next one back no more, nor is it on its page; a change delivered after the version that named it is asked about; notes begun as a copy were told to nobody (got " + js([codes(alone), next.stage, codes(next), listed.warnings, codes(copied), told.stage, marks, after.warnings]) + ")", {
       alone: () => codes(alone).includes("empty"), next: () => next.stage === "written" && next.counts.all.new === 2 && !html.includes("1.0.1") && !html.includes("TODO:") && html.includes("TODO el equipo"),
       early: () => js(listed.untold) === "[]" && listed.warnings.length === 1 && listed.warnings[0].code === "early" && listed.warnings[0].text.includes("1.1.0"),
-      copied: () => copied.ok === false && js(codes(copied)) === js(["missing"]) && copied.warnings.some((w) => w.code === "early"),
-      told: () => told.stage === "written" && told.lastReported.version === "1.1.0" && js(marks) === js([`_Reported: ${told.reported} (3)_`]), once: () => after.warnings === undefined,
+      copied: () => copied.ok === false && js(codes(copied)) === js(["missing"]) && copied.warnings.some((w) => w.code === "twice" && w.text.includes("1.1.0")) && copied.warnings.some((w) => w.code === "early"),
+      told: () => told.stage === "written" && told.lastReported.version === "1.1.0" && js(marks) === js([`_Reported: ${told.reported} (3)_`, "_Reported: by our own team_"]), once: () => after.warnings === undefined,
     });
   }
 

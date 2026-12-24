@@ -103,17 +103,23 @@ exports.run = async ({ skip, all, spawnIn, tmp, CLI, require, __dirname }) => {
     g.shut();
     const shut = [await ask(g, "GET", base + "/late"), await ask(g, "POST", base + "/late"), await ask(other, "GET", base + "/other")];
     await wait(100);
+    const late = got.splice(0);
+    // with --allow-writes only another site's page is stopped
+    const free = await fence.gate(), offs = [];
+    free.hold((m, u) => offs.push(m), { writes: true, acts: (u, dest) => dest === "document" && u.pathname === "/off" });
+    const allowed = [await ask(free, "POST", base + "/pay"), await ask(free, "GET", base + "/off", nav), await ask(free, "POST", base + "/off", nav)], freed = got.splice(0);
     const dead = await fence.gate(), port = plain.address().port;
     plain.closeAllConnections(); await new Promise((done) => plain.close(done));
     const gone = await ask(dead, "GET", "http://127.0.0.1:" + port + "/");
     fence.close(); secure.closeAllConnections(); secure.close();
     const afterClose = await ask(other, "GET", base + "/x");
-    all("1.64 buttons: the fence — everything passes while a page loads; from the press on no write and no live message gets through, over http, https or a WebSocket, and once shut nothing does (got " + js([before, loading, held, cuts, afterHold, shut, got, gone, dead.failed, afterClose]) + ")", {
+    all("1.64 buttons: the fence — everything passes while a page loads; from the press on no write and no live message gets through, over http, https or a WebSocket, and once shut nothing does (got " + js([before, loading, held, cuts, afterHold, shut, late, gone, dead.failed, afterClose, allowed, freed, offs]) + ")", {
       cert: () => x.verify(x.publicKey) && Date.parse(x.validTo) - Date.now() < 3 * 864e5 && F.makeCert().cert !== cert.cert,
       loads: () => js(before) === js([200, 200, 404]) && js(loading) === js(["GET /a", "POST /load", "GET /none", "POST /tls-load", "WS one"]) && /ok POST/.test(o1.text) && (o1.text.match(/set-cookie/gi) || []).length === 2 && /hello$/.test(ow.text),
       held: () => js(held) === js([200, "waits", "waits", 204, "waits", 200]) && js(afterHold) === js(["GET /a", "GET /x?action=delete"]),
       told: () => js(cuts.map((c) => c[0]).sort()) === js(["DELETE", "GET", "GET", "PATCH", "POST", "PUT", "WS"]) && cuts.some((c) => c[1] === "https://127.0.0.1/tls-pay") && cuts.find((c) => c[1].endsWith("/logout"))[2] === true,
-      shut: () => js(shut) === js(["cut", "cut", 200]) && js(got) === js(["GET /other"]) && afterClose === "cut", gone: () => gone === 502 && dead.failed === "ECONNREFUSED",
+      shut: () => js(shut) === js(["cut", "cut", 200]) && js(late) === js(["GET /other"]) && afterClose === "cut", gone: () => gone === 502 && dead.failed === "ECONNREFUSED",
+      free: () => js(allowed) === js([200, 204, 204]) && js(freed) === js(["POST /pay"]) && js(offs) === js(["GET", "POST"]),
     });
   }
 
@@ -174,13 +180,13 @@ on("inert",()=>{modal.classList.add("on");modal.classList.remove("on")});on("ope
 on("bea",()=>navigator.sendBeacon("/stats","1"));on("later",()=>setTimeout(()=>{const x=new XMLHttpRequest();x.open("POST","/api/later");x.send("1")},50));
 on("shw",()=>new SharedWorker("/w.js"));on("tab",()=>window.open("/bye"));on("slow",()=>setTimeout(()=>{out.textContent="Saved"},900));on("red",()=>{location.href="/go"});on("eye",()=>{pass.type="text"});on("thm",()=>{document.documentElement.dataset.t="1"});
 const ws=new WebSocket(location.origin.replace("http","ws")+"/ws");on("ws",()=>ws.send("hi"));setInterval(()=>{clock.textContent=Date.now()},700);</script>`;
-  // one that moves and talks by itself: a banner that marks the whole page once, a carousel, a status line, a ping, a poll by POST
+  // one that moves and talks by itself: a banner that marks the whole page once, a carousel that presses its own button, a strip moved frame by frame, a status line, a ping, a poll by POST
   const ALIVE = `<!doctype html><meta charset="utf-8"><title>Alive</title><style>.s{display:none}.s.on{display:block}</style><div id="root"><p id="o">-</p><button onclick="o.textContent='Saved'">Late save</button><button onclick="root.append(Object.assign(document.createElement('p'),{textContent:'Row'}))">Add row</button>
-<div class="s on">One</div><div class="s">Two</div><div class="s">Three</div><button onclick="turn()">Next slide</button><p id="st"></p><button onclick="st.textContent='Kept!'">Keep</button><button onclick="post()">Sync now</button><button onclick="ws.send('1')">Say hi</button>
+<div class="s on">One</div><div class="s">Two</div><div class="s">Three</div><button id="nx" onclick="turn()">Next slide</button><p id="f"></p><div id="strip">Strip</div><p id="st"></p><button onclick="st.textContent='Kept!'">Keep</button><button onclick="post()">Sync now</button><button onclick="ws.send('1')">Say hi</button>
 <button onclick="const e=new EventSource('/feed');e.onopen=()=>{o.textContent='Connected'}">Connect</button><button onclick="fetch('/big').then((r)=>r.text()).then((t)=>{o.textContent=t})">Big headers</button><button onclick="location.href='/away'">Pay outside</button><button onclick="new Audio('/a.mp3').play().catch(()=>{})">Listen</button>
 <button>Still dead</button><button>Dead too</button><a href="#">Top sellers</a> <a href="#50%-off">Offers</a></div><a href="#">Voltar ao início</a><div style="height:3000px"></div>
 <script>let i=0;const sl=document.querySelectorAll('.s'),turn=()=>{sl[i].classList.remove('on');i=(i+1)%3;sl[i].classList.add('on')},post=()=>fetch('/poll',{method:'POST',body:'1'}).catch(()=>{}),ws=new WebSocket(location.origin.replace('http','ws')+'/ping');
-setInterval(turn,2000);setInterval(post,1500);setInterval(()=>ws.send('p'),1500);setInterval(()=>{st.textContent=st.textContent?'':'Synced'},2500);setTimeout(()=>root.setAttribute('aria-hidden','true'),3500);</script>`;
+setInterval(()=>nx.click(),2000);const fr=(t)=>{f.textContent=Math.round(t);strip.style.transform='translateX('+(t%300)+'px)';requestAnimationFrame(fr)};requestAnimationFrame(fr);setInterval(post,1500);setInterval(()=>ws.send('p'),1500);setInterval(()=>{st.textContent=st.textContent?'':'Synced'},2500);setTimeout(()=>root.setAttribute('aria-hidden','true'),3500);</script>`;
   const outside = [], other = http.createServer((q, r) => { outside.push(q.url); r.end("other"); });
   const MORE = { "/w.js": "fetch('/shared',{method:'POST'})", "/bye": "<title>Bye</title><script>addEventListener('pagehide',()=>{navigator.sendBeacon('/bye-beacon','1');fetch('/bye-keep',{method:'POST',keepalive:true})})</script>" };
   const server = http.createServer((q, r) => {

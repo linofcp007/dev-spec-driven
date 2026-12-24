@@ -63,6 +63,12 @@ before calling the button dead.
 
 ## What it can't see
 
-A change inside a `<canvas>` or an embedded frame, a sound no `<audio>` makes, that something stopped ("Pause the counter"), a control that only appears after another is pressed (open it with
-`before`), text fields and lists of choices (they are not pressed), and whether the server would have done the right thing with
-what was cut. A clean walk says that the controls react — not that the feature is right.
+A change inside a `<canvas>` or an embedded frame, a sound no `<audio>` makes, that something stopped ("Pause the counter"), a
+control that only appears after another is pressed (open it with `before`), text fields and lists of choices (they are not
+pressed), and whether the server would have done the right thing with what was cut.
+
+A dead button can also look alive: something the page shows once by itself at that very moment (a late pop-up), or a visit counter
+that posts on every click. The answer names what it saw (*shows "Join our list"*, *would send POST /collect*): when that is
+not what the button is for, treat it as a suspect.
+
+A clean walk says that the controls react — not that the feature is right.

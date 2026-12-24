@@ -143,7 +143,7 @@ function inPage(risky) {
   const W = { control: null, before: null, armed: false, writes: false, moved: false, flashes: [], sent: [], last: 0, copied: 0, printed: 0, invalid: [], full: 0, leaves: null, media: 0, talked: 0, asked: [], own: new Set(),
     // what changes by itself, by its place in the page: an element's own text or state · how many it holds · only its size or style · touched at all
     self: new Set(), grows: new Set(), sizes: new Set(), touched: new Map(), learning: false,
-    // the press itself: while the page answers the event nothing else can run, so what changes then is the press's doing, a clock's place included
+    // the press itself: nothing else runs while the page answers the event, so what changes then is the press's doing, a clock's place included
     pressing: false, pressedAt: -1e9, byPress: new Set(), filled: new Set() };
   const parentKey = (key) => key.slice(0, key.lastIndexOf("/"));
   const under = (set, key) => { for (let k = parentKey(key); k; k = parentKey(k)) if (set.has(k)) return true; return false; };
@@ -185,12 +185,25 @@ function inPage(risky) {
   start();
   const turn = new MessageChannel();
   turn.port1.onmessage = () => { read(watch.takeRecords()); W.pressing = false; };
-  for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) window.addEventListener(t, () => {
-    if (!W.armed) return;
+  for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) window.addEventListener(t, (e) => {
+    if (!W.armed || !e.isTrusted) return; // a carousel that presses its own button is no press
     if (!W.pressing) read(watch.takeRecords());
     W.pressing = true; W.pressedAt = performance.now();
     turn.port2.postMessage(0); // the first turn after everything the event set off
   }, true);
+  // what can still come in between: a frame or a timer the page had asked for before the press. What it changes is the page's own
+  for (const name of ["requestAnimationFrame", "setTimeout", "setInterval"]) {
+    const real = window[name];
+    window[name] = function (cb, ...more) {
+      if (typeof cb !== "function") return real.call(window, cb, ...more);
+      const mine = W.armed && W.pressing;
+      return real.call(window, function (...args) {
+        if (!W.pressing || mine) return cb.apply(this, args);
+        read(watch.takeRecords()); W.pressing = false;
+        try { return cb.apply(this, args); } finally { read(watch.takeRecords()); W.pressing = true; }
+      }, ...more);
+    };
+  }
   const soon = () => W.pressing || performance.now() - W.pressedAt < 60; // a library can put its request off by a turn or two
   for (const t of ["play", "pause", "volumechange", "ratechange"]) document.addEventListener(t, () => { if (W.armed && soon()) W.media++; }, true);
   const play = window.HTMLMediaElement && HTMLMediaElement.prototype.play;
@@ -303,8 +316,8 @@ function inPage(risky) {
 // What happens to a request made after the press → "go" · "cut" (recorded, never sent; a page: not opened).
 // r: { method, url (URL), nav (it opens a page), part (a script, a style, an image, a font: read to draw the page) }, o: { origin, allowWrites }
 function holdRule(r, o) {
+  if (r.nav && r.url.origin !== o.origin) return "cut"; // a page of another site: never, whatever is allowed here
   if (!SAFE_METHODS.has(r.method)) return o.allowWrites ? "go" : "cut";
-  if (r.nav && r.url.origin !== o.origin) return "cut";
   if (!o.allowWrites && !r.part && RE_RISKY_GET.test(r.url.pathname + r.url.search)) return "cut";
   return "go";
 }
@@ -420,7 +433,10 @@ async function pressOne(W, c) {
     const failed = [...S.status].filter(([u, s]) => s >= 400 && [...S.navs, ...S.reqs].some((r) => r.href === u && !r.outside));
     if (went && !failed.some(([u]) => u === nav.href)) add("goes", nav.url, await page.title().catch(() => ""));
     else if (went) { /* the page it opens is the failure below */ }
-    else if (nav) add(SAFE_METHODS.has(nav.method) ? (nav.outside || new URL(nav.href).origin !== W.url.origin ? "leaves" : "notOpened") : "sends", ...(SAFE_METHODS.has(nav.method) ? [nav.url] : [nav.method, nav.url, W.allowWrites]));
+    else if (nav) {
+      const safe = SAFE_METHODS.has(nav.method), off = nav.outside || new URL(nav.href).origin !== W.url.origin;
+      if (off && (safe || W.allowWrites)) add("leaves", nav.url); else if (safe) add("notOpened", nav.url); else add("sends", nav.method, nav.url, W.allowWrites);
+    }
     if (tab && !SAFE_METHODS.has(tab.method)) add("sends", tab.method, tab.url, W.allowWrites);
     if (tab) add("tab", tab.url);
     else if (S.tabs.length) add("tab", S.tabs[0].url().replace(/^(blob|data):.*$/s, "$1:"));
@@ -456,7 +472,7 @@ async function pressOne(W, c) {
     const noticed = res.effects.length > 0;
     // read, but nothing on the screen: said, never counted as an effect
     const reads = dedupe(S.reqs.filter((x) => !x.outside && SAFE_METHODS.has(x.method)));
-    if (!noticed && reads.length) add("reads", reads[0].url);
+    if (!noticed && reads.length) add("reads", reads[0].url, !!(d && d.stirred));
     if (!noticed && S.reqs.some((x) => x.outside)) add("counts", new URL(S.reqs.find((x) => x.outside).href).host);
     if (S.logs.length) add("log", S.logs[0]);
     if (S.errors.length) { res.status = "error"; res.effects.unshift({ code: "throws", args: [S.errors[0]] }); }
@@ -465,7 +481,7 @@ async function pressOne(W, c) {
       res.status = d && d.moved ? "undone" : "nothing";
       if (d && d.moved && d.flashes.length) res.effects.unshift({ code: "flashed", args: [d.flashes] });
       if (d && !d.moved && d.ownLook) add("ownLook");
-      if (d && d.stirred && !res.effects.length) add("stirs"); // the reader knows where to look: a carousel, a status line
+      if (d && d.stirred && !res.effects.some((x) => x.code === "flashed" || x.code === "ownLook")) add("stirs"); // the reader knows where to look: a carousel, a status line
     }
     if (W.out && SUSPECT.includes(res.status) && !(await B.shownOn(page, W.sec.hidden))) {
       const file = path.join(W.out, "button-" + String(c.n).padStart(3, "0") + ".png");

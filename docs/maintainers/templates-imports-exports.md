@@ -330,7 +330,7 @@ Four commands for people, not for the model's chain. Two are pages (the release 
   IDs or code in it is a warning only, and so is a change delivered after the version that named it (`early`: only its writer knows
   whether that line told it; said until a report is made that could have). "Since the last report" = the versions after the newest
   earlier one reported before this one: its `_Reported: <day> (<n>)_` has a lower number; writing a version again never changes its
-  own views. A number found twice is a copied line: the later version was told to nobody yet.
+  own views. A number found twice is a copied line: the later version was told to nobody yet, and the `twice` warning names both.
 - A version of `Internal only` lines alone has no report of its own and is on no page; it never holds the next one back.
 - Versions sort by `compareVersions` (natural, a pre-release before its version), never by folder name.
 - The page: EXPORT_CSS + its own; every text through `expInline` / `htmlEsc`; its CSP loads nothing. The video goes inside as a data:
@@ -363,8 +363,10 @@ Four commands for people, not for the model's chain. Two are pages (the release 
 - What a press did is judged against the idle page, watched for `LOOKS × LOOK_MS`: what changes by itself is learnt **by element and by
   kind** (`self`, `grows`, `sizes`), never with what it holds — a banner that marks the page's root once left every working button
   "does nothing". What the page sends by itself is learnt too (`W.asks`: a ping, a poll). **The press always wins over what was learnt**:
-  while the page answers the event nothing else can run, so what changes then (`byPress`, `filled`) and what is sent within 60 ms
-  (`soon`) is the press's — "Next slide" of a carousel that turns by itself, a "Sync now" that uses the poll's address.
+  nothing else runs while the page answers the event, so what changes then (`byPress`, `filled`) and what is sent within 60 ms
+  (`soon`) is the press's — "Next slide" of a carousel that turns by itself, a "Sync now" that uses the poll's address. Two things
+  do get in between, and are the page's: a frame or a timer asked for before the press (`requestAnimationFrame`, `setTimeout` and
+  `setInterval` are wrapped) and a press the page makes itself (`isTrusted`).
 - The pressed control's own focus is nothing (`refocused`); a link to `#` is nothing unless its name says "top" (`isTop`). A review, never
   a gate: exit 0 whenever it ran.
 - **Secrets** (`secretsOf`, `mask`, `shownOn` in cli/browser.js): a `withEnv` value is masked in every answer, and no picture is kept while

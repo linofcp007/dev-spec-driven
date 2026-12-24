@@ -41,6 +41,7 @@ const RE_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const RE_MARKER = /\s*_{1,2}Features?:\s*`?([^_`]*)`?_{1,2}/gi;
 // a draft's mark — not the Spanish or Portuguese word in capitals ("Ahora TODO el equipo…")
 const RE_TODO = /\bTODO\b(?!\s+(?:el|lo|o|un|um|su|seu|meu|tu|mi|nuestro|nosso|este|esto|isto|ese|eso|esse|isso|aquel|aquele|aquello|aquilo)(?![\p{L}\p{N}]))/u;
+const RE_HEAD = /^\s*_(Since|Reported):\s*(\S+?)(?:\s+\((\d{1,6})\))?_\s*$/i;
 const RE_JARGON = /\b(?:US-?\d+|AC-?\d+|FR-?\d+|NFR-?\d+|T-\d+)\b|`|\.specs\b/;
 // Every language's heading of each section: notes written in one stay readable when the project's language changes.
 const HEADINGS = { new: ["new", "novidades", "novedades"], improved: ["improved", "melhorias", "mejoras"], fixed: ["fixed", "correcoes", "correcciones"], internal: ["internal only", "so interno", "solo interno"] };
@@ -102,7 +103,7 @@ function parseNotes(text, version) {
     if (!l.trim()) return close();
     if (section === "?") return;
     if (section === null) {
-      const m = /^\s*_(Since|Reported):\s*(\S+?)(?:\s+\((\d{1,6})\))?_\s*$/i.exec(l);
+      const m = RE_HEAD.exec(l);
       if (!m) return void summary.push(l.trim());
       const key = m[1].toLowerCase(), day = key === "since" && /^all$/i.test(m[2]) ? "all" : dayName(m[2]);
       if (key === "reported" && m[3]) out.report = Number(m[3]);
@@ -153,8 +154,8 @@ function releaseVersions(projectDir) {
   }
   versions.sort((a, b) => (a.date !== b.date ? (a.date < b.date ? -1 : 1) : compareVersions(a.version, b.version)));
   // each report has a number of its own: notes begun as a copy of the last ones carry its mark, and were told to nobody yet
-  const seen = new Set();
-  for (const v of versions) if (v.reported && v.report) { if (seen.has(v.report)) { v.reported = null; v.report = null; } else seen.add(v.report); }
+  const seen = new Map();
+  for (const v of versions) if (v.reported && v.report) { if (seen.has(v.report)) { v.twin = seen.get(v.report); v.reported = null; v.report = null; } else seen.set(v.report, v.version); }
   return { versions, unreadable };
 }
 const namedIn = (v) => [...KINDS.flatMap((k) => v.items[k].flatMap((x) => x.features)), ...v.internal];
@@ -210,7 +211,7 @@ const dayText = (lang, day) => new Intl.DateTimeFormat({ en: "en-GB", pt: "pt-PT
 // The notes with their _Reported:_ line, under the title and its _Since:_ line — the file's own line ends kept.
 function stampReported(text, day, n) {
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
-  const lines = text.split(/\r?\n/).filter((l, i, all) => !(/^\s*_Reported:[^_]*_\s*$/i.test(l) && !all.slice(0, i).some((x) => /^\s{0,3}##/.test(x)))); // a copied mark goes
+  const lines = text.split(/\r?\n/).filter((l, i, all) => !(RE_HEAD.test(l) && /^\s*_R/i.test(l) && !all.slice(0, i).some((x) => /^\s{0,3}##/.test(x)))); // a copied mark goes
   let k = lines.findIndex((l) => /^\s{0,3}#\s/.test(l));
   for (let j = k + 1; j < lines.length && (!lines[j].trim() || /^\s*_Since:/i.test(lines[j])); j++) if (lines[j].trim()) k = j;
   lines.splice(k + 1, 0, ...(/^\s*_Since:/i.test(lines[k]) ? [] : [""]), `_Reported: ${day} (${n})_`);
@@ -385,10 +386,11 @@ function releaseReport(projectDir, opts = {}) {
   if (!existsRaw(root)) return { ok: false, error: M.err.noSpecs(root) };
   const { versions, unreadable } = releaseVersions(projectDir);
   const earlyText = (list) => list.map((x) => ({ code: "early", text: R.check.early(x.feature, x.version) }));
+  const twice = versions.filter((x) => x.twin).map((x) => ({ code: "twice", text: R.check.twice(x.twin, x.version) }));
   const view = (v) => ({ version: v.version, date: v.date, reported: v.reported, counts: countsOf([v]) });
   if (opts.version == null || String(opts.version).trim() === "") {
     const { facts, early } = untold(projectDir, sinceOf(versions), versions);
-    return { ok: true, lang, stage: "list", versions: versions.map(view), untold: facts, ...(early.length ? { warnings: earlyText(early) } : {}), ...(unreadable.length ? { unreadable } : {}) };
+    return { ok: true, lang, stage: "list", versions: versions.map(view), untold: facts, ...(early.length + twice.length ? { warnings: [...twice, ...earlyText(early)] } : {}), ...(unreadable.length ? { unreadable } : {}) };
   }
   const version = versionName(opts.version);
   if (!version) return { ok: false, error: R.badVersion(String(opts.version)) };
@@ -438,6 +440,7 @@ function releaseReport(projectDir, opts = {}) {
     const gone = untold(projectDir, sinceOf(earlier), versions).facts.filter((f) => dayOf(f.at) < v.since).map((f) => f.feature);
     if (gone.length) warnings.push({ code: "skipped", text: R.check.skipped(gone.join(", "), v.since) });
   }
+  warnings.push(...twice);
   if (since || everything) warnings.push({ code: "since", text: R.check.since(rel(notes)) });
   // The last report: of the newest earlier version whose report was made before this one's (its number) — written again, a report says the same
   const order = (x) => (x.reported ? x.report || 0 : Infinity);
