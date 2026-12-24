@@ -24,10 +24,10 @@ const i18n = require("../i18n.js");
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let specsRoot, projectLang, normalizeLang, existsRaw, readContained, readDirCached, readBytes, specsWriteContained, writeFileAtomic, writeIfAbsent,
   isGeneratedOrAbsent, withRoadmapLock, compareSemver, today, dayOf, stripHtmlComments, htmlEsc, changelogData, expInline, mdPlainText, oneLiner,
-  EXPORT_DIR, EXPORT_CSS, EXPORT_JS, slugify;
+  EXPORT_DIR, EXPORT_CSS, EXPORT_JS;
 function __link(E) { ({ specsRoot, projectLang, normalizeLang, existsRaw, readContained, readDirCached, readBytes, specsWriteContained, writeFileAtomic, writeIfAbsent,
   isGeneratedOrAbsent, withRoadmapLock, compareSemver, today, dayOf, stripHtmlComments, htmlEsc, changelogData, expInline, mdPlainText, oneLiner,
-  EXPORT_DIR, EXPORT_CSS, EXPORT_JS, slugify } = E); }
+  EXPORT_DIR, EXPORT_CSS, EXPORT_JS } = E); }
 
 const RELEASES_DIR = "releases";
 const NOTES = "notes.md", REPORT = "report.html";
@@ -316,7 +316,8 @@ function releaseReport(projectDir, opts = {}) {
   const version = versionName(opts.version);
   if (!version) return { ok: false, error: R.badVersion(String(opts.version)) };
   let since = null;
-  if (opts.since != null && String(opts.since).trim() !== "" && String(opts.since).trim().toLowerCase() !== "all") {
+  const everything = String(opts.since == null ? "" : opts.since).trim().toLowerCase() === "all"; // from the beginning, as changelog's
+  if (opts.since != null && String(opts.since).trim() !== "" && !everything) {
     since = dayName(opts.since);
     if (!since) return { ok: false, error: R.badSince(String(opts.since)) };
   }
@@ -332,10 +333,10 @@ function releaseReport(projectDir, opts = {}) {
   const at = versions.findIndex((v) => v.version === version);
   if (at < 0) { // the draft: what shipped and is told nowhere, each a line to write
     const prev = versions[versions.length - 1] || null;
-    const from = since || (prev && prev.date);
+    const from = since || (!everything && prev && prev.date) || null;
     const { facts } = untold(projectDir, from, versions);
     const name = (prev && prev.name) || path.basename(path.resolve(projectDir));
-    const out = { ...res, step: "draft", since: from || null, facts, warnings: warnUnread };
+    const out = { ...res, step: "draft", since: from, facts, warnings: warnUnread };
     if (!opts.write) return out;
     return withRoadmapLock(projectDir, () => {
       if (existsRaw(notes)) return { ...out, ok: false, error: R.exists(rel(notes)) }; // another session drafted it meanwhile
@@ -381,4 +382,4 @@ function releaseFolder(projectDir, version) {
   return specsWriteContained(projectDir, path.join(dir, "demo.json")) ? { ok: true, dir } : { ok: false, error: M.stakeholderExport.exportsLinked(path.relative(path.resolve(projectDir), dir).split(path.sep).join("/")) };
 }
 
-module.exports = { releaseReport, releaseFolder, demoHtml, parseNotes, RELEASES_DIR, __link };
+module.exports = { releaseReport, releaseFolder, demoHtml, __link };

@@ -1,7 +1,7 @@
 ---
-description: Review a feature — its branch against the spec, a converge or simplification pass, review feedback, a prompt change.
+description: Review a feature — branch, converge or simplification pass, feedback, a prompt change — or a running screen's buttons.
 disable-model-invocation: true
-argument-hint: "[feature] [branch | converge | simplify [--subagents] | prune | e2e | feedback <comments> | prompt]"
+argument-hint: "[feature] [branch | converge | simplify [--subagents] | prune | e2e | buttons <url> | comment | feedback … | prompt]"
 ---
 
 Use the **dev-spec-driven** skill, review loops. Args: $ARGUMENTS (default mode: `branch`). The protocols:
@@ -87,6 +87,17 @@ subagent tool → say it was skipped, never a pass. It ticks no task and records
 and the evidence folder's absolute path — made first, under an `.execution/` with a `.gitignore` holding `*`, the app's
 URL in its `origin` file (dev-spec's e2e hook refuses a typed navigation anywhere else but this machine). It never says
 how to check a criterion. If you can't read the e2e pass, say so and stop: never improvise one.
+
+**buttons `<url>`** — every button and link of a running screen pressed once, on any app, with or without `.specs/`:
+`node "${CLAUDE_PLUGIN_ROOT}/cli/dev-spec.js" buttons <url>` (nothing is sent). Read
+`${CLAUDE_PLUGIN_ROOT}/skills/dev-spec-driven/references/button-walk.md` first: the suspects' cause in the code, the others' names
+against what they did, the report in plain words. No Playwright → give the user the line it prints; never install it unasked.
+
+**comment `[phase]`** — the user comments on the plan in their own browser instead of quoting it in the chat:
+`node "${CLAUDE_PLUGIN_ROOT}/cli/dev-spec.js" comment <feature> [phase] --json` in the background (it opens the page and ends when they
+send; `--file <path.md>`: any document). Then each comment as in **feedback**: change the artifact or say why not, one by one, and run
+it again — the open page loads the new version with what changed marked. `"decision": "fine"` is not an approval: ask for it in the chat,
+as always.
 
 **feedback `<comments>`** — read them all, verify each against the code and the spec
 (`${CLAUDE_PLUGIN_ROOT}/skills/dev-spec-driven/references/review-feedback.md`): an AC violation → fix it, cite the AC ·

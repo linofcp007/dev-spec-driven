@@ -15,7 +15,7 @@ a bundled **local, zero-dependency MCP server**. Hard constraints set by the own
   No user-facing text may steer users toward PRs or CI (a test scans the prose; CHANGELOG is exempt).
 - **Zero runtime dependencies.** The MCP server and all scripts use only Node core (`fs`, `path`, `os`,
   `string_decoder`, `child_process`, `crypto`, `module` — the compile cache —, `worker_threads` — files.js's
-  readFileHeads, 1.35.4 —, `url` — probe.js's reading of a file: URL, 1.46 —, built-in `fetch`). No `npm install` required.
+  readFileHeads, 1.35.4 —, `http` — cli/comment.js's page on 127.0.0.1, 1.64 —, `url` — probe.js's reading of a file: URL, 1.46 —, built-in `fetch`). No `npm install` required.
   Keep it that way.
 - Specs always live in `.specs/` (no alternate directory detection).
 
@@ -54,10 +54,10 @@ file states the CURRENT rules first; its `## History` at the end keeps how they 
   /spec-garden — its codes, tiers and bound), reverts after a finish (spec_metrics' `reverts`, engine/metric.js revertsBlock)
   or the generated roadmap files: Catalog, drift, restore · A feature's own git branch · Upgrade · The garden · Reverts after a
   finish · Decisions and spikes · Forecasts and cross-feature overlap · Roadmap files and dependencies.
-- **`docs/maintainers/templates-imports-exports.md`** — before changing project templates, steering front matter, the
+- **`docs/maintainers/templates-imports-exports.md`** — before changing project templates, steering front matter, the client's release report, the comment page, `dev-spec buttons` / `demo` (cli/browser.js), the
   code's language (tech.md's `_Code language:_`, `codeLanguageOf()`, `codeLanguageNote`, the brief's line), an importer or
   an export format: Project templates · Scoped steering (The code's language) · Import sources · Stakeholder export and
-  release notes · Exports and planning.
+  release notes · The client and the screens (1.64) · Exports and planning.
 - **`docs/maintainers/markdown-and-trace.md`** — before changing how spec markdown is read (EARS, AC / T-IDs, sections,
   fences, HTML comments), trace_check or the traceability matrix: Readers · Requirements traceability matrix.
 - **`docs/maintainers/quality.md`** — before changing steering amendments, cross-feature criteria, the glossary, the
@@ -123,7 +123,7 @@ codes (`step`, `code`, `unverifiedReason`, check ids) never change, while messag
 **The module rule (1.18), in short:** a name an engine module needs at LOAD time comes from a destructured `require()`
 marked `// load time` (an acyclic graph); every other one is a bare `let` bound by `__link(E)`; shared mutable state is
 `CTX` (`engine/ctx.js`). A new module goes into `engine/index.js` `MODULES` (`LAZY`: the tier loaded on first use —
-dupes.js, design-values.js, design-system.js, ui-checks.js, breakpoints.js, garden.js, autopilot.js, import/) — details: architecture.md → The module rule.
+dupes.js, design-values.js, design-system.js, ui-checks.js, breakpoints.js, garden.js, autopilot.js, release.js, comment-page.js, import/) — details: architecture.md → The module rule.
 
 **i18n:** every user-facing string lives in `mcp/lib/i18n/*` — `en.js` · `pt.js` · `es.js` hold the same keys (EN is the
 reference), assembled by the `mcp/lib/i18n.js` facade; pt-BR is DERIVED from pt (`i18n/pt-br.js`, `toPtBr`), never
@@ -174,6 +174,8 @@ cli/dev-spec.js                the CLI's entry point alone (bin, printed CLI lin
 cli/main.js · cli/commands.js  main(argv, io) — parse, shared checks, dispatch, c.call · THE command table (options, args, help,
                                completion, handler — everything else derives from it)
 cli/run.js · cli/git.js        done --run / finish --run's runs (process tree, verdict) · every git call (one gitRun)
+cli/browser.js · cli/buttons.js · cli/demo.js · cli/comment.js   1.64: the user's Playwright · every button pressed · the client's video ·
+                               the comment page's server
 cli/completion.js              shell completion + the hidden __complete and the status line's pre-check (no engine)
 hooks/                         hooks.json (auto-loaded) + guard / approval / observe / spec / stop / plan / prompt (ONE
                                UserPromptSubmit process) / autopilot / readonly / e2e (the e2e tester's fence) / schedule

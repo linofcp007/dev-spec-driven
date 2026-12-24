@@ -18,9 +18,9 @@ const fs = require("fs");
 const path = require("path");
 const i18n = require("../i18n.js");
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
-let existingFeature, featureLang, projectLang, normalizeLang, stateFromFile, statePath, phaseFile, PHASE_FILE, existsRaw, readContained, readIfExists, writeFileAtomic, writeIfAbsent,
+let existingFeature, featureLang, projectLang, normalizeLang, stateFromFile, statePath, phaseFile, existsRaw, readContained, readIfExists, writeFileAtomic, writeIfAbsent,
   specsWriteContained, commentLines, fenceStep, atxHeading, indentOf, sha1Hex, cutText, htmlEsc, markdownToHtml, mdPlainText, expList, expFence, expItem, EXPORT_CSS, isRecord, isObj;
-function __link(E) { ({ existingFeature, featureLang, projectLang, normalizeLang, stateFromFile, statePath, phaseFile, PHASE_FILE, existsRaw, readContained, readIfExists, writeFileAtomic, writeIfAbsent,
+function __link(E) { ({ existingFeature, featureLang, projectLang, normalizeLang, stateFromFile, statePath, phaseFile, existsRaw, readContained, readIfExists, writeFileAtomic, writeIfAbsent,
   specsWriteContained, commentLines, fenceStep, atxHeading, indentOf, sha1Hex, cutText, htmlEsc, markdownToHtml, mdPlainText, expList, expFence, expItem, EXPORT_CSS, isRecord, isObj } = E); }
 
 const FILE_MAX = 1024 * 1024;
@@ -121,7 +121,7 @@ function commentResult(doc, body) {
     if (c.block === null) { comments.push({ line: null, section: null, quote: null, text }); continue; }
     const b = Number.isInteger(c.block) ? doc.blocks[c.block] : null;
     if (!b) return null;
-    const plain = mdPlainText(b.text.replace(/^\s*(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s+)?)/, "")).replace(/\s+/g, " ").trim();
+    const plain = mdPlainText(b.text.replace(/^(\s*#.*?)\s+#+\s*$/, "$1").replace(/^\s*(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s+)?)/, "")).replace(/\s+/g, " ").trim();
     comments.push({ line: b.line, section: b.section || null, quote: cutText(typeof c.quote === "string" && c.quote.trim() ? typed(c.quote, QUOTE_MAX).replace(/\s+/g, " ") : plain, QUOTE_MAX), text });
   }
   if (body.decision === "comments" && !comments.length) return null;
@@ -229,4 +229,4 @@ ${doc.blocks.map((b) => `<div class="b${b.changed ? " new" : ""}" data-id="${b.i
 `;
 }
 
-module.exports = { commentDoc, commentHtml, commentMemo, commentResult, markdownBlocks, __link };
+module.exports = { commentDoc, commentHtml, commentMemo, commentResult, __link };

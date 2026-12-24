@@ -114,6 +114,10 @@ mcp/lib/engine/                ALL domain logic, one module per concern (The mod
   after.js                     1.54 the after-check (afterCheck): what hooks/after-hook.js asks once a guarded call changed a guarded
                                file — each change judged (the write journal, the asked marker, git's verdict), undone under the
                                engine's locks, the report worded; hook-only — LAZY (claude-code-integration.md → The after-check)
+  release.js                   1.64 the client's report of a version (releaseReport), the demo's folder and page (releaseFolder,
+                               demoHtml) — LAZY (templates-imports-exports.md → The release report)
+  comment-page.js              1.64 an artifact as a page to comment on (commentDoc, commentHtml, commentMemo, commentResult), served by
+                               cli/comment.js — LAZY (templates-imports-exports.md → The comment page)
   import/                      spec_import: index.js · common.js · kiro · speckit · openspec · plan · bmad · fluidplan · steering —
                                LAZY (the tool lists IMPORT_TOOLS / STEERING_IMPORT_TOOLS: scaffold.js)
 mcp/lib/i18n.js · i18n/        the localized content: the facade (the tables, LAYOUTS — the structure every language shares)
@@ -127,6 +131,9 @@ cli/main.js                    main(argv, io) → the exit code: the parser, the
 cli/commands.js                THE command table (`COMMANDS`): options, arguments, completion, help, handler — everything else
                                derives from it (conventions.md → The CLI); `mcpConfigBlocks()`
 cli/run.js · cli/git.js        done --run / finish --run (`execCommand`, `runVerdict`) · every git call (`gitRun`)
+cli/browser.js                 1.64 the user's Playwright, found and never installed; the steps file; the address rule
+cli/buttons.js · cli/demo.js   1.64 `buttons <url>` · `demo <steps.json>` (templates-imports-exports.md → The browser commands)
+cli/comment.js                 1.64 `comment`: the loopback server of engine/comment-page.js's page
 cli/completion.js · completion/ shell completion (+ the hidden `__complete`, before the engine loads) and the status line's
                                pre-check · the bash / zsh / fish / PowerShell templates (conventions.md → Shell completion)
 cli/test-cli.js · cli/tests/   the CLI suite: entry point + NN-<area>-<topic>.js files + harness.js
@@ -229,7 +236,7 @@ The engine is plain CommonJS modules, one per concern, behind two facades: `spec
   a new one goes there); operations.js, which no engine module requires, it doesn't.
 - **Few, cohesive files.** Every hook and CLI call is a fresh process that loads the whole engine, and on Windows each file
   costs ~0.65 ms before any compile (the open is the expensive part): 41 modules loaded with the engine (+ dupes.js, design-values.js,
-  design-system.js, ui-checks.js, breakpoints.js, garden.js, autopilot.js, after.js and 9 in import/, the lazy tier) of a few hundred to a few thousand lines, never one per helper. Add to
+  design-system.js, ui-checks.js, breakpoints.js, garden.js, autopilot.js, after.js, release.js, comment-page.js and 9 in import/, the lazy tier) of a few hundred to a few thousand lines, never one per helper. Add to
   the module of the concept; a new file must earn its load cost. The facade's first line enables Node's compile cache (`module.enableCompileCache()`, Node ≥ 22.8; `NODE_COMPILE_CACHE`,
   `NODE_DISABLE_COMPILE_CACHE=1`): it saves the compile of large modules but costs a cache-file read per module — a tiny module
   loads SLOWER with it. Measure by interleaving the variants in fresh processes, p50 + spread — never one run. On a slow file
@@ -458,6 +465,9 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
 - **1.43** — garden.js joins the lazy tier (`LAZY_ENTRIES` + `garden`, `gardenLines`; Layout names it): the garden runs only on
   `spec_doctor {all: true}` / `doctor --all`, never in a hook, so no eager load pays for it. Its links are bare `let` +
   `__link` like every lazy module's.
+- **1.64** — release.js and comment-page.js join the lazy tier (`LAZY_ENTRIES` + `releaseReport`, `releaseFolder`, `demoHtml`,
+  `commentDoc`, `commentHtml`, `commentMemo`, `commentResult`): the CLI's `release`, `demo` and `comment` and spec_export {format:
+  "release"} alone ask them, never a hook.
 - **1.45** — autopilot.js joins the lazy tier (`LAZY_ENTRIES` + `autopilotGrant`, `autopilotStep`, `autopilotPause`; 35
   modules in README's trees): a hook asks it, but only in a session the user granted the autopilot — without a grant the
   prompt, Stop and AskUserQuestion hooks make one lstat and load no mcp/lib module for it (10-guards-hooks-cost.js counts

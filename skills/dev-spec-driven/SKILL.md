@@ -58,8 +58,8 @@ language; text users see follows the product.
 6. **Evidence before claims.** Nothing is done, passing or fixed until a command proved it on the final code. Tick only
    through `spec_complete_task {evidence}` with `{command, exitCode}` of the task's own `_Verify:_` run (an
    `_Expect: fail_` task: its red run) — never by editing the checkbox, never with an exit code you didn't see.
-   **No shell?** Don't tick, and don't send a subagent to look for one: ask the user for the output (or to run the
-   `node "<clone>/cli/dev-spec.js" done <feature> <n> --run` line the tool's note prints) and record what they report.
+   **No shell?** Don't tick, and don't send a subagent to look for one: ask the user for the output (or to run
+   the line the tool's note prints) and record what they report.
    `references/verification.md`; the excuses for skipping a step: `references/red-flags.md`.
 7. **An approved spec that changed is not approved** — diffed (`spec_impact`), reviewed and re-approved.
 
@@ -169,7 +169,7 @@ failing check refuses it; `force: true` only when the user explicitly accepts th
 edited since its approval is re-approved first); `{through: "tasks"}` approves several filled ones only after the user
 said go. When the approval guard asks the user or refuses you, give them the command it names and wait — never retry
 another way. A cloned `.specs/`: its approvals aren't this user's, `--run` runs its commands — show both first. **Execution:** a green run is evidence, not the sign-off — show it with the merge summary and ask for an
-explicit yes. Lost? `spec_next_action` names ONE next step.
+explicit yes.
 
 ## Finish and after
 
@@ -181,4 +181,5 @@ into the base branch locally** or **keep the branch** — no pull requests, no C
 (pushing the merged base too). An approved artifact edited later: `spec_impact` lists what each change reaches; with
 the user's OK, `reopen: true` unticks the affected done tasks (a removed criterion's are never redone — `retire` lists
 them), then re-approve. Drift, metrics, exports, archive, roles, waivers, the user's other commands:
-`references/workflows.md`, `references/change-management.md`; every file: `references/index.md`.
+`references/workflows.md`, `references/change-management.md`; a screen's buttons: `references/button-walk.md`; the client's
+report, demo: `references/release-and-demo.md`; all: `references/index.md`.

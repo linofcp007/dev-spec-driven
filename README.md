@@ -160,6 +160,14 @@ every task is done, `/spec-review <feature> e2e` walks each criterion in your ru
 add (the `spec-e2e-tester` agent, run against `@playwright/mcp` 0.0.86; a hook keeps its screenshots in the feature's
 evidence folder and its typed navigation on your machine or the app's origin).
 
+**The buttons, your say, your client.** `/spec-review buttons <url>` presses every button and link of a running screen —
+any app, with or without `.specs/` — and says which do nothing, fail or undo themselves; what they would send is cut before it
+leaves. `/spec-review <feature> comment` opens the plan in your browser: you write next to a paragraph and Claude gets it with its
+line. `/spec-report release <version>` makes a version's report for your client, in plain words (this version · since the last
+report · since the beginning), and `/spec-report demo` records a captioned video of the app to go with it, made again by the same
+command after every change. The buttons and the video need Playwright once on your machine (the command prints the line to run; it
+uses your Chrome or Edge).
+
 **The autopilot.** `/executeTask <feature> --autopilot` (Claude Code 2.1.163 or later) lets the session run past "should
 I continue?" up to the next `**Checkpoint:**`: when a turn ends with that section's tasks still open, a Stop hook sends
 Claude back. Every gate still runs; approvals, permission prompts and every stop you must decide stay yours. Any message
@@ -200,14 +208,14 @@ are yours to type, so their descriptions stay out of its context. As a plugin th
 | | `/spec-change [impact \| decide \| track ±x]` | After an approval: what an edit touches, a decision-log entry, a track on or off |
 | execute | `/executeTask [--subagents] [--autopilot [all\|run] [away]] \| commit` | The next task (or task N) with evidence; `--autopilot` runs on to the next checkpoint (`all`: every task; `run`: the roadmap's runnable features); `commit` drafts a commit citing the spec |
 | | `/eval [run \| baseline \| migrate]` | (+ai) The local eval harness with your own API key; a model migration gated on it |
-| review | `/spec-review [branch \| converge \| simplify \| prune \| e2e \| feedback \| prompt]` | Review against the spec — the branch, a converge, simplification, pruning or e2e pass, review comments, a prompt change |
+| review | `/spec-review [branch \| converge \| simplify \| prune \| e2e \| buttons \| comment \| feedback \| prompt]` | Review against the spec — the branch, a converge, simplification, pruning or e2e pass, review comments, a prompt change; `buttons <url>` presses every button of a running screen, `comment` lets you write on the plan in the browser |
 | close | `/spec-finish` | Verify it is really done, draft the merge summary, then merge locally or keep the branch |
 | | `/feature [archive \| restore \| rename \| remove \| flow]` | A feature's lifecycle; `flow design-first` for work that starts from an architecture |
 | adopt | `/spec-adopt [scan \| reverse \| coverage \| import \| code-language]` | An existing codebase: inventory it, reverse-engineer specs, measure coverage, import Kiro / spec-kit / OpenSpec / plans / BMAD, check its comments and names against the recorded code language |
 | report | `/spec-status` | Tracks, phase, tasks, verification — of one feature or all |
 | | `/spec-garden [--quick]` | A global check of everything, by priority — every feature, the roadmap, lessons, steering and, when installed, dev-guardian's local checkup —, then fixes only on your yes |
 | | `/roadmap [depend \| backlog \| milestone]` | Progress, dependencies, ETAs, milestones → `.specs/ROADMAP.md` (`--html`) |
-| | `/spec-report [catalog \| drift \| metrics \| changelog \| export]` | The living catalog, drift since finish, metrics and a retro, release notes, stakeholder exports |
+| | `/spec-report [catalog \| drift \| metrics \| changelog \| export \| release \| demo]` | The living catalog, drift since finish, metrics and a retro, release notes, stakeholder exports; `release <version>`: the report for your client, in plain words; `demo`: a video of the app for them |
 | setup | `/spec-setup [init \| guard \| statusline \| superpowers \| templates \| tracks]` | `.specs/` and steering, guard mode (`tests`: the tests the plan approved change only when a task names them), the status line, superpowers precedence, your templates and tracks |
 | | `/spec-upgrade` | After a plugin update: audit `.specs/` against the current rules, then the safe migrations |
 | aliases | `/ds` · `/dss` · `/dsx` | `/spec` · `/spec-status` · `/executeTask` |
@@ -253,7 +261,7 @@ calls the same engine:
 | `spec_metrics` | Lead times, rework, forced approvals, change requests, evidence pass rate, the first-pass rate (as the controller's ledger states it); reverts after a finish (CLI, git); `write` a pre-filled `retro.md` |
 | `spec_roadmap` | Progress, dependencies, ETAs from the velocity of ticked tasks, milestones, overlapping features; `write` → `.specs/ROADMAP.md` (+ `html`) |
 | `spec_roadmap_edit` | `kind`: `depend` (cycle-checked) · `backlog` (planned, not specced yet) · `milestone` (a target date for a set of features) |
-| `spec_export` | `format`: html / md for stakeholders, csv (traceability matrix), gherkin, jira / linear, adr, `catalog` (`.specs/SPECS.md`), `changelog` (release notes) |
+| `spec_export` | `format`: html / md for stakeholders, csv (traceability matrix), gherkin, jira / linear, adr, `catalog` (`.specs/SPECS.md`), `changelog` (release notes), `release` (a version's report for the client) |
 | `spec_scan` | Brownfield inventory — stack, routes, tests, entry points, env var names, migrations; `coverage: true` — the share of code the specs name; `duplicates: true` — code a feature repeats (`existing` / `within`); `designSystem: true` — the design-system registry against the code, or a feature against it |
 | `spec_upgrade` | After a plugin update: audit `.specs/` against the current rules; `apply` the safe migrations (never edits a spec) |
 | `spec_templates` | The team's own scaffolds in `.specs/templates/`: list · init · check |
@@ -274,8 +282,8 @@ PowerShell, bash, zsh and fish is in [INSTALL.md](./INSTALL.md).
 ```text
 plan      classify · signals · init · steering · templates · tracks · create · bugfix · spike · import · clarify · ears
 progress  list · status · next-action · next · brief · done · undone · append-tasks · approve · impact · decide · add-track · feature
-check     doctor · trace · finish · drift · stop-check · log · evals · upgrade
-report    roadmap · depend · backlog · milestone · catalog · export · changelog · metrics · scan · dupes · design-system · coverage · run
+check     doctor · trace · finish · drift · buttons · comment · stop-check · log · evals · upgrade
+report    roadmap · depend · backlog · milestone · catalog · export · changelog · release · demo · metrics · scan · dupes · design-system · coverage · run
 setup     mcp-config · rules · prompts · statusline · merge-state · completion · bundle · version
 ```
 
@@ -361,7 +369,7 @@ dev-spec-driven/                      ← plugin root
 │   ├── server.js                     ← local stdio MCP server (32 tools + prompts + resources, zero-dependency)
 │   ├── servers.json                  ← plugin MCP registration (plugin.json → mcpServers)
 │   ├── lib/spec.js                   ← the spec engine's facade (the one object the server, CLI and hooks require)
-│   ├── lib/engine/                   ← the engine: 49 modules, one per concern (core, files, state, markdown, tracks, classify, scaffold, tasks, port, evidence, trace, gates, doctor, finish, scan, …) + one importer per source tool (import/)
+│   ├── lib/engine/                   ← the engine: 51 modules, one per concern (core, files, state, markdown, tracks, classify, scaffold, tasks, port, evidence, trace, gates, doctor, finish, scan, …) + one importer per source tool (import/)
 │   ├── lib/i18n.js · lib/i18n/       ← localized content (en · pt · es) + the pt-BR derivation
 │   ├── lib/prompts-resources.js      ← MCP prompts (one per command) + specs:// resources
 │   ├── evals/run-evals.js            ← local eval harness (your API key; --dry-run offline)

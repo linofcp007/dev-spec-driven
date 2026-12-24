@@ -275,7 +275,7 @@ exports.run = async ({ ok, all, eq, rpc, S, root, tmp, SERVER, abort, list, cliI
     const direct = [...new Set(OPS.OPERATIONS.map((op) => op.engine))].filter((fn) => new RegExp("\\bspec\\." + fn + "\\(").test(src));
     all("1.27 operations: every tool runs an operation (" + OPS.OPERATIONS.length + " operations, " + tools.length + " tools) whose call is its facade function's; each operation argument is its tool's, of the type its kind reads; every tool argument is read; server.js calls no operation's engine function itself (got " +
       js({ bad, direct }) + ")", {
-      operations: () => OPS.OPERATIONS.length === 43 /* 1.35: + design-system · 1.43: + garden */, noBad: () => !bad.length, noDirectCall: () => !direct.length,
+      operations: () => OPS.OPERATIONS.length === 44 /* 1.35: + design-system · 1.43: + garden · 1.64: + release */, noBad: () => !bad.length, noDirectCall: () => !direct.length,
     });
   }
 
@@ -285,7 +285,7 @@ exports.run = async ({ ok, all, eq, rpc, S, root, tmp, SERVER, abort, list, cliI
       spec_doctor: { key: "all", fallback: false, modes: { false: ["name"], true: [] }, required: { false: ["name"] } }, // 1.43: the garden — {all: true}
       spec_roadmap_edit: { key: "kind", modes: { backlog: ["action", "name", "note"], depend: ["name", "dependsOn", "add", "remove", "order"], milestone: ["action", "name", "date", "features"] }, required: { depend: ["name"] } },
       spec_scan: { key: "coverage", fallback: false, modes: { false: ["cap"], true: [] }, alt: { duplicates: { modes: { true: ["name", "minLines", "tests"] } }, designSystem: { modes: { true: ["name"] } } } },
-      spec_export: { key: "format", fallback: "html", modes: { html: DOC, md: DOC, csv: FILE, gherkin: FILE, jira: FILE, linear: FILE, adr: FILE, catalog: ["write", "includeBody"], changelog: ["since", "milestone", "write", "includeBody"] } },
+      spec_export: { key: "format", fallback: "html", modes: { html: DOC, md: DOC, csv: FILE, gherkin: FILE, jira: FILE, linear: FILE, adr: FILE, catalog: ["write", "includeBody"], changelog: ["since", "milestone", "write", "includeBody"], release: ["version", "since", "write"] } },
     }, "1.27 operations: ARG_MODES derives from the table — the 1.26 modes, each with its operation's arguments (export's includeBody in html / md only), depend's name required; 1.28: spec_scan's second key (duplicates) as `alt`; 1.35: its third (designSystem); 1.43: spec_doctor's `all` (the garden), its feature mode requiring name");
     const pick = (tool, a) => (OPS.forTool(tool, a) || {}).id;
     eq([pick("spec_status", {}), pick("spec_status", { name: " " }), pick("spec_status", { name: "x" }), pick("ears_validate", { name: "x" }), pick("ears_validate", { name: "x", text: "t" }),
@@ -395,6 +395,8 @@ exports.run = async ({ ok, all, eq, rpc, S, root, tmp, SERVER, abort, list, cliI
       ["export", "spec_export", { name: "login", format: "csv" }, ["export", "login", "--csv"]],
       ["catalog", "spec_export", { format: "catalog" }, ["catalog"]],
       ["changelog", "spec_export", { format: "changelog", since: "all" }, ["changelog", "--since", "all"]],
+      ["release", "spec_export", { format: "release" }, ["release"]],
+      ["release", "spec_export", { format: "release", version: "1.0.0", since: "2099-01-01", write: true }, ["release", "1.0.0", "--since", "2099-01-01", "--write"]],
       ["scan", "spec_scan", {}, ["scan"]],
       ["scan", "spec_scan", { cap: 1 }, ["scan", "--cap", "1"]],
       ["coverage", "spec_scan", { coverage: true }, ["coverage"]],

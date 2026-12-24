@@ -313,8 +313,49 @@ engine/scan.js — area 13 of the suites.
   while unset) or `all`. `write` → `.specs/RELEASE-NOTES.md` (never over a hand-written one) and stamps
   `meta.changelogAt`, under the roadmap lock; nothing to report → nothing written or stamped (`note`).
 
+## The client and the screens (1.64)
+Four commands for people, not for the model's chain. Two are pages (the release report, the comment page), two drive a browser.
+
+### The release report
+- `spec_export {format: "release", version?, since?, write?}` = `dev-spec release` (engine/release.js). **notes.md is the only record** —
+  `.specs/exports/releases/<version>/notes.md`, hand-written, committed; no key in roadmap.json (no merge-driver rule to add).
+  `_Since:_` and `_Reported:_` are English-stable markers; `report.html` and `demo*` are git-ignored
+  (`releases/.gitignore`): the report travels as a file, the state travels in git.
+- **What must be told** (`untold`): what `changelogData` says shipped from `_Since:_` on and no other version's notes name — by
+  name, never by a time window alone (a feature shipped on the day of a release would be told twice or never); a change made
+  after a feature shipped counts once the feature is finished again.
+- **A report is refused** (`problems`) for a TODO, a shipped feature no line tells, a named slug that has not shipped, a broken title
+  line, an unknown section. An IDs-or-code word is a warning only. "Since the last report" = the versions after the latest
+  earlier one with `_Reported:_`; writing a version again never changes its own views.
+- The page: EXPORT_CSS + its own; every text through `expInline` / `htmlEsc`; its CSP loads nothing. The video goes inside as a data:
+  URI up to `DEMO_MAX` (24 MB), else beside it. Without JavaScript the three views follow each other.
+
+### The comment page
+- `dev-spec comment <feature> [phase]` · `--file` — engine/comment-page.js (the blocks, the page, what comes back), cli/comment.js (the
+  server). CLI only: an MCP call can't wait half an hour. **It approves nothing**, and its page says so.
+- **The server**: 127.0.0.1 alone, a random 128-bit token in the path, the `Host` header its own (DNS rebinding), a POST only with its
+  own `Origin` and JSON, a body bound, a nonce CSP. What the page posts names a block by its number: the line, the section and
+  the file are the engine's own, never the page's. Control and bidi characters are taken out of what was typed.
+- **Rounds**: `.execution/comment-<phase>.json` keeps the port, the token and the hashes the reader last saw; the next run listens
+  there again, the open tab reloads by itself, changed blocks are marked, and no second tab opens. Drafts live in the page's
+  localStorage until sent.
+
+### The browser commands
+- cli/browser.js: **Playwright is the user's, found and never installed** — `--playwright` / `DEV_SPEC_PLAYWRIGHT` (that one alone),
+  `~/.dev-spec/browser`, the project LAST (its node_modules may be someone else's code). The machine's Chrome or Edge serve when Playwright
+  has no browser. Loopback unless `--remote`; no credentials in an address. A steps file is data, checked whole before a browser starts;
+  `withEnv` keeps a password out of it.
+- `buttons` (cli/buttons.js): **nothing a press would send may leave.** Not GET / HEAD / OPTIONS → recorded and ABORTED at once.
+  Never parked: a request held in the browser goes out when its context closes (seen while building it: the server got the DELETE).
+  cli/tests/14-buttons.js reads the server's own log. The rule is a property of the request, never a list of button names.
+- What a press did is judged against the idle page (clocks, polling and counters are learnt first and ignored). A review, never a
+  gate: exit 0 whenever it ran.
+- `demo` (cli/demo.js): one pass, no rehearsal (a second walk orders twice). A failed step keeps the last good recording. `withEnv` in a
+  recorded step only into a password field (`secret-visible`). The overlay is a closed shadow root styled through the CSSOM, so a strict CSP
+  lets it through. ffmpeg from PATH only (`fromPathOnly`).
+
 ## Exports and planning
-- **Formats** — `EXPORT_FORMATS`: html, md, csv, gherkin, jira, linear, adr, catalog, changelog (server.js reads the
+- **Formats** — `EXPORT_FORMATS`: html, md, csv, gherkin, jira, linear, adr, catalog, changelog, release (server.js reads the
   facade's copy); catalog and changelog return what `dev-spec catalog` and `dev-spec changelog` do.
 - **ADR** (`format: "adr"`, CLI `--adr`; `exportAdr()` in engine/decisions.js, beside the log): one MADR 4 file per
   decision, `.specs/exports/adr/<slug>/NNNN-<title>.md` and an `index.md`; no name → every feature's (archived ones under
