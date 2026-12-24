@@ -606,6 +606,15 @@
       "added": "2026-12-18T11:35:28.199Z"
     },
     {
+      "identity": "168d9c40915ddadfaa717d5cb08f7b7254704c549face4aeb46c1dbd198bb7b0",
+      "match_id": "da1c70630abc384d0582c1cefafc93932be60268f5ee2192f0ceddda370f796f",
+      "fingerprint": "87dc15a4992481fc4ae11d85005f40ac7b5679666f6559ff43f178758481b3c4",
+      "severity": "medium",
+      "title": "The special variable IFS affects how splitting takes place when expanding unquoted variables. Don't set it globally. Prefer a dedicated u…",
+      "file_path": "cli/completion/dev-spec.bash",
+      "added": "2026-12-24T13:00:45.509Z"
+    },
+    {
       "identity": "16ace9d1ed7234fcbbecd82a954bfb852a21a6ebe6761ba9ba5be8e5702c5a56",
       "match_id": "cd698393668af6f25a8f692978f903646c442e81fc302064ac45b03582dd0c29",
       "fingerprint": "6b0e64defd296551cb5bc2835786db859da5d66f05e4807e71b8f4396de5e308",
@@ -3360,6 +3369,15 @@
       "added": "2026-12-18T11:35:28.199Z"
     },
     {
+      "identity": "72a0219d84759e620fc40aecc9d62f38cc53ea7f05b1a55a8a94974d9893897a",
+      "match_id": "4104e7f9f3584cb3bfa1a7c8d635dadf75b0c244b4c46db9fb51538a887e639d",
+      "fingerprint": "4595e3962dde924b944c02e34cc86a6ff1c8766af60a6b4e724fa199a8b7077f",
+      "severity": "info",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "mcp/lib/engine/scaffold.js",
+      "added": "2026-12-24T13:00:45.509Z"
+    },
+    {
       "identity": "72a4d11bf265a13e6f9fd4104f41391e7273daae73ef2d6a8d6417a5ed0e65ed",
       "match_id": "06c2ca999cdd77f2991eebb1b5ed4a487e71ffe4577132f4782ef08c6d36851e",
       "fingerprint": "785e06e92cec52a1dd35ab57fe62e1c321fb9028ba392fa58cb0b4ae580f4b16",
@@ -3835,6 +3853,15 @@
       "title": "RegExp() called with a `name` function argument, this might allow an attacker to cause a Regular Expression Denial-of-Service (ReDoS) wit…",
       "file_path": "mcp/lib/engine/shell-carried.js",
       "added": "2026-12-21T13:30:54.993Z"
+    },
+    {
+      "identity": "818de2f7a371ba3e7b1e9acbeba61f30073dc8c78138c272cc44d8a53755f2f8",
+      "match_id": "ed77e5bf06883b24304c7db86b44e7b646e1b70d03a428db924c949caf921e3f",
+      "fingerprint": "629c5f9c7625c3f9a7878906f150472235eabc543e6bdb37010e9a9680856b78",
+      "severity": "medium",
+      "title": "The special variable IFS affects how splitting takes place when expanding unquoted variables. Don't set it globally. Prefer a dedicated u…",
+      "file_path": "cli/completion/dev-spec.bash",
+      "added": "2026-12-24T13:00:45.509Z"
     },
     {
       "identity": "81b83da177af0c0e492c2b70e7a226f99d6f29a32c5194bd84089726e530cc3c",
@@ -4926,6 +4953,15 @@
       "added": "2026-11-27T01:02:20.330Z"
     },
     {
+      "identity": "a39308c94800825fccae8b5712183dcc9c7f0743eb5bae65fbec4d5a9113169c",
+      "match_id": "e5dee9b35e749c8b54d657901f18e888951580bfe172724a14877b61dfd12889",
+      "fingerprint": "d730140026bdfbe718a4af55bbe2a239aaad444f8f03326aa5f6b7a4f77fdce4",
+      "severity": "medium",
+      "title": "The special variable IFS affects how splitting takes place when expanding unquoted variables. Don't set it globally. Prefer a dedicated u…",
+      "file_path": "cli/completion/dev-spec.bash",
+      "added": "2026-12-24T13:00:45.509Z"
+    },
+    {
       "identity": "a3b8ae518f87865cd01bb34ed0ce5dfe44c7e791034e39c43479cc6a4e941ccb",
       "match_id": "32cfd8ee5948d6b6912400262ef3d532f5c0b1267852b6b98f6d556b9610c06c",
       "fingerprint": "ea2c663bb2a9f52795556bc9ad3be50370deecd3d5fde5c498e7c02e0840a045",
@@ -4969,6 +5005,15 @@
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/probe.js",
       "added": "2026-12-20T16:16:50.340Z"
+    },
+    {
+      "identity": "a53f249b6db262b54b32c2a889fad03786ed8c9a203e3ab93540c01a6610a361",
+      "match_id": "ecd847bc357597e8fab8476543b035bd347adc7be47f9b6f80268e2808eb8ae4",
+      "fingerprint": "ff85bf3b6fa881554a22b324e82f6b52877401cfd8082486d1ac3f685e474471",
+      "severity": "info",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "mcp/lib/engine/scaffold.js",
+      "added": "2026-12-24T13:00:45.509Z"
     },
     {
       "identity": "a582ec822adaf26230256bd99dbe2b1f8af08a52efcb625f134b8981239f5eb4",
