@@ -321,12 +321,15 @@ Four commands for people, not for the model's chain. Two are pages (the release 
   `.specs/exports/releases/<version>/notes.md`, hand-written, committed; no key in roadmap.json (no merge-driver rule to add).
   `_Since:_` and `_Reported:_` are English-stable markers; `report.html` and `demo*` are git-ignored
   (`releases/.gitignore`): the report travels as a file, the state travels in git.
-- **What must be told** (`untold`): what `changelogData` says shipped from `_Since:_` on and no other version's notes name — by
-  name, never by a time window alone (a feature shipped on the day of a release would be told twice or never); a change made
-  after a feature shipped counts once the feature is finished again.
+- **What must be told** (`untold`): whatever `changelogData` says shipped and NO version's notes name — by name, never by a time
+  window (a feature shipped on the day of a release would be told twice or never, and one shipped before the last version and
+  forgotten there was never asked for again). A change made after a feature shipped is told by delivery (`changeTold`).
+  `_Since:_` is written only when the user gave a day, holds for the later versions too (`sinceOf`: the nearest one; `all` ends it).
 - **A report is refused** (`problems`) for a TODO, a shipped feature no line tells, a named slug that has not shipped, a broken title
-  line, an unknown section. An IDs-or-code word is a warning only. "Since the last report" = the versions after the latest
-  earlier one with `_Reported:_`; writing a version again never changes its own views.
+  line, an unknown section — in this version's notes or in an earlier one's (`earlier`), which its page tells again. A word with
+  IDs or code in it is a warning only. "Since the last report" = the versions after the one whose `_Reported: <day> (<n>)_`
+  has the highest number before this one's (two reports on one day keep their order); writing a version again never changes its own views.
+- Versions sort by `compareVersions` (natural, a pre-release before its version), never by folder name.
 - The page: EXPORT_CSS + its own; every text through `expInline` / `htmlEsc`; its CSP loads nothing. The video goes inside as a data:
   URI up to `DEMO_MAX` (24 MB), else beside it. Without JavaScript the three views follow each other.
 
@@ -335,7 +338,8 @@ Four commands for people, not for the model's chain. Two are pages (the release 
   server). CLI only: an MCP call can't wait half an hour. **It approves nothing**, and its page says so.
 - **The server**: 127.0.0.1 alone, a random 128-bit token in the path, the `Host` header its own (DNS rebinding), a POST only with its
   own `Origin` and JSON, a body bound, a nonce CSP. What the page posts names a block by its number: the line, the section and
-  the file are the engine's own, never the page's. Control and bidi characters are taken out of what was typed.
+  the file are the engine's own, never the page's, and a quoted passage is kept only when that block says it (`quoted`). Control,
+  bidi and invisible characters are taken out of what was typed: the model reads only what the user can see.
 - **Rounds**: `.execution/comment-<phase>.json` keeps the port, the token and the hashes the reader last saw; the next run listens
   there again, the open tab reloads by itself, changed blocks are marked, and no second tab opens. Drafts live in the page's
   localStorage until sent.
@@ -345,13 +349,23 @@ Four commands for people, not for the model's chain. Two are pages (the release 
   `~/.dev-spec/browser`, the project LAST (its node_modules may be someone else's code). The machine's Chrome or Edge serve when Playwright
   has no browser. Loopback unless `--remote`; no credentials in an address. A steps file is data, checked whole before a browser starts;
   `withEnv` keeps a password out of it.
-- `buttons` (cli/buttons.js): **nothing a press would send may leave.** Not GET / HEAD / OPTIONS → recorded and ABORTED at once.
-  Never parked: a request held in the browser goes out when its context closes (seen while building it: the server got the DELETE).
+- `buttons` (cli/buttons.js): **nothing a press would send may leave.** Every walked page has its own proxy on this machine
+  (cli/fence.js, `gate()`): open while the page loads, held from the press on (not GET / HEAD / OPTIONS, a WebSocket message, a GET that
+  acts → reported and never forwarded), shut before the page closes. **A rule inside the browser is not enough**: the
+  1.64 review sent 41 writes past `context.route` — a worker, a shared worker, a beacon as the page or a popup closes, a request parked
+  until its context closed, a redirect to `/logout`. Never go back to `route` alone, and never let a page run whose traffic the gate
+  has not seen (`no-fence`). https is opened with a certificate made in memory for the walk (`makeCert`: DER by hand, no dependency);
+  the real server's is still checked, except on loopback. WebRTC gets no way out but the proxy (`LAUNCH`).
   cli/tests/14-buttons.js reads the server's own log. The rule is a property of the request, never a list of button names.
-- What a press did is judged against the idle page (clocks, polling and counters are learnt first and ignored). A review, never a
-  gate: exit 0 whenever it ran.
-- `demo` (cli/demo.js): one pass, no rehearsal (a second walk orders twice). A failed step keeps the last good recording. `withEnv` in a
-  recorded step only into a password field (`secret-visible`). The overlay is a closed shadow root styled through the CSSOM, so a strict CSP
+- What a press did is judged against the idle page, watched for `LOOKS × LOOK_MS` (clocks, polling, carousels are learnt and
+  ignored; sizes too while an element moves by itself). The pressed control's own focus is nothing (`refocused`); a link to `#`
+  is nothing unless its name says "top". A review, never a gate: exit 0 whenever it ran.
+- **Secrets** (`secretsOf`, `mask`, `shownOn` in cli/browser.js): a `withEnv` value is masked in every answer, and no picture is kept while
+  a password is on the screen.
+- `demo` (cli/demo.js): one pass, no rehearsal (a second walk orders twice). A failed step keeps the last good recording; its picture goes
+  to the temporary folder. It replaces only what its own last recording made (`ownFiles` — demo.json with our `schema`), all of it
+  or none (`swapIn`), and says so before a browser starts (`out-taken`, `busy`). `withEnv` in a recorded step only into a password
+  field, and the screen is searched for it every 200 ms: seen, the recording is thrown away (`secret-visible`). The overlay is a closed shadow root styled through the CSSOM, so a strict CSP
   lets it through. ffmpeg from PATH only (`fromPathOnly`).
 
 ## Exports and planning

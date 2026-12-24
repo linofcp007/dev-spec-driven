@@ -11,23 +11,24 @@ new dependency. The two that drive a browser use the Playwright you have, or tel
 ### Added
 - **Every button, pressed.** `dev-spec buttons <url>` (`/spec-review buttons <url>`) opens a running screen, presses each button and
   link on a fresh page, and says what each one did. The ones that do nothing, fail or undo themselves come first. It works on any app,
-  with or without `.specs/`. What a press would send is cut before it leaves, so an order or a deletion can't happen.
+  with or without `.specs/`. What a press would send is stopped on your machine before it leaves, so an order or a deletion can't happen.
   `--steps` signs in first, `--out` keeps a picture of each suspect. `references/button-walk.md` says how to read the list.
 - **Comments on the plan, in your browser.** `dev-spec comment <feature>` (`/spec-review <feature> comment`) shows the requirements, the
   design or the tasks as a page. You press a paragraph and write next to it, and Claude gets each comment with its line. After
   the changes, the open page loads the new version with what changed marked. It approves nothing: that stays in the chat.
 - **A release report for the client.** `dev-spec release <version>` (`/spec-report release`, `spec_export {format: "release"}`) drafts the
   notes from what shipped. Once they are written, it makes one offline page with three views: this version, since the last
-  report, since the beginning. It refuses the page while a shipped feature is missing from the notes, or one that has not shipped
-  is in them.
+  report, since the beginning. It refuses the page while something that shipped is told by no version, or something that has not
+  shipped is in the notes.
 - **A demo video of the app.** `dev-spec demo <steps.json>` (`/spec-report demo`) records the running app doing what a short steps file
   says, with captions, and makes one file to send. With `--release <version>` the video goes inside that version's report. The same
   command makes it again after every change. `references/release-and-demo.md` covers both.
 
 ### Known limits
-- The button walk presses each control once, from the page as it opens. What only shows after another press needs a `before` step in
+- The button walk watches a page for about six seconds before it starts, to learn what moves by itself. It presses each control once, from the page as it opens. What only shows after another press needs a `before` step in
   `--steps`. It can't see what a cut request would have done afterwards.
-- A demo really presses the buttons: record it against test data.
+- A demo really presses the buttons: record it against test data. A password that shows on the screen throws the recording away, but
+  one shown for less than about a fifth of a second can be missed: use a test account.
 - Without `ffmpeg` the video is a WebM, which some phones don't play.
 - The comment page is served on this machine alone: it is not a link to send to someone else.
 

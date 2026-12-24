@@ -132,6 +132,7 @@ cli/commands.js                THE command table (`COMMANDS`): options, argument
                                derives from it (conventions.md → The CLI); `mcpConfigBlocks()`
 cli/run.js · cli/git.js        done --run / finish --run (`execCommand`, `runVerdict`) · every git call (`gitRun`)
 cli/browser.js                 1.64 the user's Playwright, found and never installed; the steps file; the address rule
+cli/fence.js                   1.64 the proxy each walked page of `buttons` goes through: nothing a press would send leaves it
 cli/buttons.js · cli/demo.js   1.64 `buttons <url>` · `demo <steps.json>` (templates-imports-exports.md → The browser commands)
 cli/comment.js                 1.64 `comment`: the loopback server of engine/comment-page.js's page
 cli/completion.js · completion/ shell completion (+ the hidden `__complete`, before the engine loads) and the status line's

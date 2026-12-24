@@ -27,7 +27,8 @@ One action per step: `goto` · `click` · `fill` (+ `with`, or `withEnv` — the
 never written in a file) · `choose` (+ `with`) · `press` · `hover` · `show` · `expect` · `pause`. A target is what a person sees: `role` +
 `name`, `label`, `text`, `placeholder`; `testid` or `css` when nothing else tells it; `nth` when several match.
 
-**Nothing is sent.** What a press would send (an order, a deletion, a message) is recorded and cut before it leaves;
+**Nothing is sent.** Each page reaches the network through a fence on this machine: what a press would send (an order, a
+deletion, a message) is recorded and goes no further, whatever sends it. A page that does not go through it is not walked;
 `confirm()` is answered no; an address that looks like an action (`/logout`, `?delete=`) is not opened. The page's own
 loading and the `login` steps are real. `--allow-writes` lets a press through: only when the user says the data is
 disposable.
@@ -44,7 +45,9 @@ The suspects come first: *does nothing* · *undoes itself* · *fails* · *can't 
    In a feature with `.specs/`, a button that breaks a criterion is a `/spec-bugfix` or a task; elsewhere, fix one at a time and
    run the walk again.
 
-A suspect is a question, not a verdict: "does nothing" may be right (the tab already open, "Refresh" with nothing new).
+A suspect is a question, not a verdict: "does nothing" may be right (the tab already open, "Refresh" with nothing new). A link to `#`
+only scrolls to the top, so it counts as nothing: usually a link nobody finished. What moves by itself (a clock, a carousel) is watched
+for some seconds first and left out.
 
 ## Where the cause usually is
 

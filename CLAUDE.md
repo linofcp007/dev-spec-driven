@@ -15,7 +15,7 @@ a bundled **local, zero-dependency MCP server**. Hard constraints set by the own
   No user-facing text may steer users toward PRs or CI (a test scans the prose; CHANGELOG is exempt).
 - **Zero runtime dependencies.** The MCP server and all scripts use only Node core (`fs`, `path`, `os`,
   `string_decoder`, `child_process`, `crypto`, `module` — the compile cache —, `worker_threads` — files.js's
-  readFileHeads, 1.35.4 —, `http` — cli/comment.js's page on 127.0.0.1, 1.64 —, `url` — probe.js's reading of a file: URL, 1.46 —, built-in `fetch`). No `npm install` required.
+  readFileHeads, 1.35.4 —, `http` — cli/comment.js's page on 127.0.0.1, 1.64 —, `https` / `net` / `tls` — cli/fence.js, the local proxy of `dev-spec buttons`, 1.64 —, `url` — probe.js's reading of a file: URL, 1.46 —, built-in `fetch`). No `npm install` required.
   Keep it that way.
 - Specs always live in `.specs/` (no alternate directory detection).
 
@@ -174,8 +174,8 @@ cli/dev-spec.js                the CLI's entry point alone (bin, printed CLI lin
 cli/main.js · cli/commands.js  main(argv, io) — parse, shared checks, dispatch, c.call · THE command table (options, args, help,
                                completion, handler — everything else derives from it)
 cli/run.js · cli/git.js        done --run / finish --run's runs (process tree, verdict) · every git call (one gitRun)
-cli/browser.js · cli/buttons.js · cli/demo.js · cli/comment.js   1.64: the user's Playwright · every button pressed · the client's video ·
-                               the comment page's server
+cli/browser.js · fence.js · buttons.js · demo.js · comment.js   1.64: the user's Playwright · the fence no write gets through · every
+                               button pressed · the client's video · the comment page's server
 cli/completion.js              shell completion + the hidden __complete and the status line's pre-check (no engine)
 hooks/                         hooks.json (auto-loaded) + guard / approval / observe / spec / stop / plan / prompt (ONE
                                UserPromptSubmit process) / autopilot / readonly / e2e (the e2e tester's fence) / schedule
