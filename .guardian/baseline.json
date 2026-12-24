@@ -5106,6 +5106,15 @@
       "added": "2026-11-27T01:02:20.330Z"
     },
     {
+      "identity": "a7a41c4dfb22eb08cebf6a81a2ca0a37032a7647bab0da7ef5f712d87309402d",
+      "match_id": "72be68703c223291efcc386ab17f651b4488b4f14185560af9fe2e657a63d98b",
+      "fingerprint": "919af35f86fa605e3c97de5e66f7501cff27adf8507d0fd4521c166dcd20c439",
+      "severity": "critical",
+      "title": "Detected calls to child_process from a function argument `url`. This could lead to a command injection if the input is user controllable.…",
+      "file_path": "cli/browser.js",
+      "added": "2026-12-24T20:51:15.656Z"
+    },
+    {
       "identity": "a86e93044c5f4aecbba724fe2a00e32ada100ceddfd97bf977aba15b8cfa7761",
       "match_id": "2fe3c034b04c1c5cf6abb14be0b008122d66e72bb411e26106cebf0194edc6ac",
       "fingerprint": "84a566fd27d2c1da240e08dd185749d9a2d1f86ddfa68d2f735425db950c7644",

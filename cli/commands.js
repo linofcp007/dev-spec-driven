@@ -52,6 +52,7 @@ let SPEC = null;
 const loadSpec = () => SPEC || (SPEC = require(path.join(__dirname, "..", "mcp", "lib", "spec.js")));
 const spec = new Proxy({}, { get: (_, k) => loadSpec()[k], has: (_, k) => k in loadSpec() });
 const engineLoaded = () => SPEC !== null;
+const I18N = () => require(path.join(__dirname, "..", "mcp", "lib", "i18n.js")); // the texts alone, without the engine
 
 const CLI_FILE = path.join(__dirname, "dev-spec.js"); // the entry point: what the printed lines, the status line and git's merge driver run
 const CLI_PATH = CLI_FILE.replace(/\\/g, "/"); // forward slashes (the help's completion install lines, version, completion)
@@ -104,6 +105,7 @@ const VALUE_FLAG_SPECS = [
   ["since", { values: "last all" }], // changelog --since <ISO date|last|all>
   ["tracker", { values: "@tracker" }], // export [f] --tracker jira|linear
   ["milestone"], // changelog --milestone <name>
+  ["steps", { values: "@file" }], ["playwright", { values: "@file" }], ["release"], // buttons / demo (1.64): --steps <file.json> · --playwright <folder> · demo --release <version>
   ["flow", { values: "@flow" }], // create --flow design-first · feature flow <name> --flow <flow>
   // spike / create --kind spike --question … --timebox … · decide <f> --title … --decision … [--context …] [--consequences …] [--affects …] [--supersedes …]
   ["question"], ["timebox"], ["title"], ["decision"], ["context"], ["consequences"], ["affects", { repeatable: true }], ["supersedes", { repeatable: true }],
@@ -190,6 +192,50 @@ function metricRunLines(r, MT, label) {
   if (r.metricsMalformed) out.push("  ⚠ " + label + MT.notRead(r.metricsMalformed, r.metricsLastMalformed, spec.METRIC_GRAMMAR));
   if (r.metricsDropped) out.push("  ⚠ " + label + MT.dropped(r.metricsDropped.join(", ")));
   return out;
+}
+
+// ---- buttons / demo (1.64): the user's Playwright, the address and the steps file, each refused in words before a browser starts
+const PLAYWRIGHT_CMD = 'npm install --prefix "~/.dev-spec/browser" playwright-core'; // what the user runs once
+const FFMPEG_CMD = 'npx --prefix "~/.dev-spec/browser" playwright-core install ffmpeg';
+// One refusal in words: err[code](...args), exit 1 (--json: {ok: false, error, code, …more}).
+const refuseBrowser = (c, code, args, more) => c.die(I18N().msg(c.flags.lang || c.projectLang()).browser.err[code](...args), { code, ...more });
+const homed = (cmd) => cmd.replace("~", require("os").homedir().replace(/\\/g, "/"));
+// What a walk or a recording ended with → its words.
+function browserFailed(c, e, url) {
+  const why = e.message || e.error, step = e.step ? { step: e.step } : {};
+  if (e.code === "step-failed") return refuseBrowser(c, e.code, [e.part, e.step, why], { ...step, ...(e.names ? { names: e.names } : {}), ...(e.shot ? { shot: e.shot } : {}) });
+  if (e.code === "secret-visible") return refuseBrowser(c, e.code, [e.step], step);
+  if (e.code === "no-browser") return refuseBrowser(c, e.code, [why]);
+  if (e.code === "no-fence") return refuseBrowser(c, e.code, []);
+  if (e.code === "out-taken" || e.code === "busy") return refuseBrowser(c, e.code, [e.file], { file: e.file });
+  if (e.code === "no-recorder") return refuseBrowser(c, e.code, [homed(FFMPEG_CMD)]);
+  return refuseBrowser(c, "no-answer", [url.href, why]);
+}
+// The address (this machine's, unless --remote) and the user's Playwright → { url, chromium }
+function browserFor(c, address) {
+  const BR = require(path.join(__dirname, "browser.js"));
+  const u = BR.originRule(address, c.on("remote"));
+  if (!u.ok) refuseBrowser(c, u.code, [String(address)]);
+  const pw = BR.findPlaywright({ named: c.flags.playwright, env: c.env, cwd: c.cwd, projectDir: c.projectDir });
+  if (!pw.ok) refuseBrowser(c, pw.code, [homed(PLAYWRIGHT_CMD)]);
+  return { url: u.url, chromium: pw.chromium };
+}
+function stepsFile(c, given) {
+  const file = path.resolve(c.cwd, given);
+  const r = require(path.join(__dirname, "browser.js")).readSteps(file);
+  if (!r.ok) refuseBrowser(c, r.code, [given, r.error]);
+  return { file, doc: r.doc };
+}
+// checkSteps' / checkDemo's finding (null: fine) about name
+function stepsOk(c, bad, name) {
+  if (bad) refuseBrowser(c, bad.code, bad.code === "bad-key" ? [name, bad.what] : [name, bad.step, bad.what], bad.step ? { step: bad.step } : {});
+}
+function stepsEnv(c, ...lists) {
+  const missing = require(path.join(__dirname, "browser.js")).missingEnv(lists.flatMap((l) => l || []), c.env);
+  if (missing.length) refuseBrowser(c, "missing-env", [missing.join(", ")]);
+}
+function makeFolder(c, dir) {
+  try { return require(path.join(__dirname, "buttons.js")).outFolder(dir); } catch { return refuseBrowser(c, "bad-out", [dir]); }
 }
 
 // Every --check occurrence (the shared parser keeps only the last value) → {name: command} (null-prototype: "__proto__" stays a plain
@@ -2387,6 +2433,156 @@ const COMMANDS = [
       const r = PR.getPrompt(pos[0], typeof flags.args === "string" ? flags.args : pos.slice(1).join(" "), { lang });
       if (!r.ok) return fail(r);
       return out(r, (r) => write(r.messages[0].content.text));
+    },
+  },
+  {
+    name: "release",
+    options: TABLE, max: 1,
+    help: `  release [version] [--write]     The report of a version for the client, in plain words, in three views: this version · since the last
+                                  report · since the beginning. --write drafts .specs/exports/releases/<version>/notes.md from what
+                                  shipped (each TODO is written by hand), then, once nothing is missing, report.html — one offline
+                                  file, the demo's video inside (demo --release <version>); --since <YYYY-MM-DD>: the first day a new
+                                  version covers (default: the previous version's); no version: the versions + what none tells yet`,
+    run(c) {
+      // dev-spec release [version] [--since <day>] [--write] = spec_export {format: "release", version, since, write}
+      const { pos, projectDir, out, fail, log } = c;
+      const r = c.call("release", {});
+      const R = spec.msg(r.lang || spec.projectLang(projectDir)).releaseReport, L = R.cli;
+      const facts = (list) => (list || []).forEach((f) => log(`  - ${f.feature} (${R.sections[f.kind]}): ${f.title}${f.summary ? " — " + f.summary : ""}`));
+      const found = (r) => { (r.problems || []).forEach((p) => log("  ✗ " + p.text)); (r.warnings || []).forEach((w) => log("  ⚠ " + w.text)); };
+      if (!r.ok) { if (!c.flags.json) found(r); return fail(r); }
+      return out(r, () => {
+        if (r.stage === "list") {
+          if (!r.versions.length) log(L.none);
+          r.versions.forEach((v) => log(L.line(v.version, v.date, v.counts.new, v.counts.improved, v.counts.fixed, v.reported ? L.reported(v.reported) : L.notReported)));
+          if (r.untold.length) { log(L.untold); facts(r.untold); }
+          return found(r);
+        }
+        if (r.stage === "draft") { log(r.wrote ? L.draft(r.notes) : L.wouldDraft(r.version, r.facts.length)); facts(r.facts); return found(r); }
+        const n = (k) => Object.values(r.counts[k]).reduce((a, b) => a + b, 0);
+        found(r);
+        log(L.views(n("version"), n("last"), n("all")));
+        if (r.stage !== "fill") log(r.wrote ? L.wrote(r.file) : L.ready(r.version));
+      });
+    },
+  },
+  {
+    name: "comment",
+    options: ["file", "timeout", "no-open", "lang"], max: 2, bounds: { timeout: TIMEOUT_MAX_S },
+    args: ["@feature", "requirements design test-plan eval-plan tasks"],
+    help: `  comment <feature> [phase]       The plan as a page in your browser: press a paragraph and write next to it; the command waits and
+                                  prints the comments (it approves nothing). No phase: the first one written and not approved yet.
+                                  --file <path.md>: any markdown file instead; --timeout <seconds> (default 1800); --no-open: only
+                                  print the address. Served on this machine alone; the open page loads the next version by itself`,
+    run(c) {
+      // dev-spec comment <feature> [phase] | --file <path>: cli/comment.js serves engine/comment-page.js's page. The address on stderr
+      // (--json keeps stdout one document), the comments on stdout. Exit 1: refused, or nobody answered in time.
+      const { flags, pos, projectDir, out, fail, usage, log, err } = c;
+      if (flags.file === undefined ? !pos.length : pos.length) usage("dev-spec comment <feature> [requirements|design|test-plan|eval-plan|tasks] | --file <path.md> [--timeout <seconds>] [--no-open]");
+      const timeoutS = c.timeoutFlag();
+      const doc = spec.commentDoc(projectDir, flags.file !== undefined ? { file: path.resolve(c.cwd, flags.file) } : { name: pos[0], phase: pos[1] });
+      if (!doc.ok) return fail(doc);
+      const C = spec.msg(doc.lang).commentPage;
+      const file = path.relative(projectDir, doc.file).split(path.sep).join("/");
+      return require(path.join(__dirname, "comment.js")).serveComments({ spec, projectDir, doc, timeoutS, open: !c.on("no-open"), onUrl: (u) => err(C.open(u) + "\n" + C.waiting) }).then((r) => {
+        if (!r.ok) return fail({ ...r, error: r.code === "timeout" ? C.timeout : C.noServer(r.error) });
+        return out({ ok: true, ...(doc.feature ? { feature: doc.feature, phase: doc.phase } : {}), file, decision: r.decision, comments: r.comments }, () => {
+          if (!r.comments.length) return log(C.fine2);
+          log(C.heading(r.comments.length, file));
+          r.comments.forEach((x, i) => log(`\n${i + 1}. ${x.line === null ? C.onWhole : C.line(x.line) + (x.section ? " · " + x.section : "")}${x.quote ? `\n   > ${x.quote}` : ""}\n   ${x.text.replace(/\n/g, "\n   ")}`));
+        });
+      });
+    },
+  },
+  {
+    name: "buttons",
+    options: ["steps", "out", "max", "timeout", "playwright", "allow-writes", "remote", "show", "lang"], max: 1, bounds: { max: [1, 300], timeout: TIMEOUT_MAX_S },
+    help: `  buttons <url>                   Press every button and link of a running screen, one at a time on a fresh page, and say what each
+                                  did: the one that does nothing, fails or undoes itself comes first. What a press would send is cut
+                                  before it leaves (--allow-writes, for disposable data, lets it through). Any app, with or without
+                                  .specs/; needs Playwright once (the first run says how) and uses your Chrome or Edge.
+                                  --steps <file.json> {"login": […], "before": […]}: signed in / with a window open; --out <folder>: a
+                                  picture of each suspect; --max N (80); --timeout <seconds>; --remote: an address that is not this
+                                  machine (a test site of yours); --show: watch it`,
+    run(c) {
+      // dev-spec buttons <url> — cli/buttons.js walkButtons; the texts of each status / effect: i18n buttons. Exit 0 whenever the walk ran.
+      const { flags, pos, out, usage, log, err } = c;
+      if (pos.length !== 1) usage("dev-spec buttons <url> [--steps <file.json>] [--out <folder>] [--max N] [--timeout <seconds>] [--playwright <folder>] [--allow-writes] [--remote] [--show]");
+      const WALK = require(path.join(__dirname, "buttons.js")), BR = require(path.join(__dirname, "browser.js"));
+      const max = c.intFlag("max"), timeoutS = c.timeoutFlag();
+      let login = null, before = null;
+      if (flags.steps !== undefined) {
+        const { doc } = stepsFile(c, flags.steps);
+        const stray = Array.isArray(doc) ? "[]" : Object.keys(doc).find((k) => k !== "login" && k !== "before");
+        stepsOk(c, stray ? { code: "bad-key", what: stray } : null, flags.steps);
+        for (const k of ["login", "before"]) if (doc[k] !== undefined) stepsOk(c, BR.checkSteps(doc[k]), `${flags.steps} (${k})`);
+        ({ login = null, before = null } = doc);
+        stepsEnv(c, login, before);
+      }
+      const { url, chromium } = browserFor(c, pos[0]);
+      const dir = flags.out !== undefined ? makeFolder(c, path.resolve(c.cwd, flags.out)) : null;
+      const M = I18N().msg(flags.lang || c.projectLang()), T = M.buttons;
+      const t0 = Date.now();
+      return WALK.walkButtons({ chromium, url, login, before, env: c.env, out: dir, max, timeoutS, allowWrites: c.on("allow-writes"), show: c.on("show") }).then((r) => {
+        const words = (x) => x.effects.map((e) => T.effect[e.code](...e.args)).join("; ");
+        const res = { ...r, results: r.results.map((x) => ({ ...x, says: [T.status[x.status], words(x)].filter(Boolean).join(": ") })) };
+        return out(res, () => {
+          if (!r.controls) return log(T.none);
+          log(T.heading(r.title || r.url, r.results.length, Math.round((Date.now() - t0) / 1000)) + "\n");
+          const line = (x) => log(`  ${x.n}. ${x.name || "?"}${x.where ? ` [${x.where}]` : ""} — ${x.says}${x.shot ? `\n      ${x.shot}` : ""}`);
+          const bad = WALK.SUSPECT.flatMap((s) => res.results.filter((x) => x.status === s)), rest = res.results.filter((x) => !WALK.SUSPECT.includes(x.status));
+          if (bad.length) { log(T.suspects(bad.length)); bad.forEach(line); } else log(T.noSuspects);
+          if (rest.length) { log("\n" + T.rest); rest.forEach(line); }
+          log("");
+          if (r.truncated) log(T.truncated(r.truncated));
+          if (r.frames) log(T.frames(r.frames));
+          if (r.results.some((x) => x.effects.some((e) => e.code === "sends")) && !r.allowWrites) log(T.cut);
+        });
+      }, (e) => browserFailed(c, e, url));
+    },
+  },
+  {
+    name: "demo",
+    options: ["out", "release", "playwright", "remote", "show", "lang"], max: 1,
+    args: ["@file"],
+    help: `  demo <steps.json>               Record the running app doing what a steps file says — a video for the client, with captions, made
+                                  again by the same command after every change: {"title", "intro", "url", "login" (not recorded),
+                                  "steps": [{"say": "Choose the product", "click": {"role": "button", "name": "Buy"}}, …], "outro"}.
+                                  Writes demo.mp4 (WebM without ffmpeg), a picture per caption and demo.html — one file to send — in
+                                  a folder named after the steps file, --out <folder>, or --release <version>: inside that version's
+                                  report. It really presses the buttons: use test data. --playwright, --remote, --show as in buttons`,
+    run(c) {
+      // dev-spec demo <steps.json> — cli/demo.js recordDemo. Progress on stderr. Exit 1 when a step failed (the last good recording stays).
+      const { flags, pos, projectDir, out, usage, log, err } = c;
+      if (pos.length !== 1 || (flags.out !== undefined && flags.release !== undefined)) usage("dev-spec demo <steps.json> [--out <folder> | --release <version>] [--playwright <folder>] [--remote] [--show]");
+      const DEMO = require(path.join(__dirname, "demo.js"));
+      const { file, doc } = stepsFile(c, pos[0]);
+      const bad = DEMO.checkDemo(doc);
+      stepsOk(c, bad, bad && bad.part ? `${pos[0]} (${bad.part})` : pos[0]);
+      stepsEnv(c, doc.login, doc.steps);
+      const { url, chromium } = browserFor(c, doc.url);
+      let dir;
+      if (flags.release !== undefined) {
+        const f = spec.releaseFolder(projectDir, flags.release);
+        if (!f.ok) return c.fail(f);
+        dir = f.dir;
+      } else dir = makeFolder(c, flags.out !== undefined ? path.resolve(c.cwd, flags.out) : file.replace(/\.[^.\\/]*$/, "") + (/\.[^.\\/]*$/.test(file) ? "" : "-demo"));
+      const lang = flags.lang || c.projectLang();
+      const M = I18N().msg(lang), T = M.demo;
+      return DEMO.recordDemo({ chromium, doc, url, out: dir, env: c.env, show: c.on("show"), page: (m, src) => spec.demoHtml(m, src, lang), onStep: (n, all, s) => err(T.step(n, all, s.say)) }).then((r) => {
+        if (!r.ok) {
+          if (r.code === "step-failed" && r.names && r.names.length) err(M.browser.onScreen(r.names.join(" · ")));
+          if (r.shot) err(M.browser.picture(r.shot));
+          if (r.code !== "out-taken" && r.code !== "busy" && fs.existsSync(path.join(dir, "demo.json"))) err(T.kept);
+          return browserFailed(c, r, url);
+        }
+        const page = path.join(dir, "demo.html");
+        return out({ ok: true, dir, page, video: path.join(dir, r.manifest.video), seconds: r.manifest.seconds, steps: r.manifest.steps, mp4: r.mp4 }, () => {
+          log(T.wrote(path.join(dir, r.manifest.video), r.manifest.seconds, r.manifest.steps.length));
+          log(T.send(page));
+          if (!r.mp4) log(T.noMp4);
+        });
+      });
     },
   },
   {

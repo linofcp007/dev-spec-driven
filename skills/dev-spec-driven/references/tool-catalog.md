@@ -22,7 +22,8 @@ with real content from the `references/` templates. No MCP connection (e.g. clau
   each task, + a red-first check on +tdd, from the `git log --name-only --relative` text you pass — from the feature's
   `branch.commit` (`<commit>..HEAD`) when it has its own branch — the server never runs git).
 - **Change & after:** `spec_impact` (an edit after approval → what it touches; reopen) · `spec_decide` (decision log) ·
-  `spec_drift` · `spec_metrics` · `spec_export {format: "catalog"}` · `spec_export` · `spec_export {format: "changelog"}`.
+  `spec_drift` · `spec_metrics` · `spec_export {format: "catalog"}` · `spec_export` · `spec_export {format: "changelog"}` ·
+  `spec_export {format: "release"}` (the client's report of a version).
 - **Project:** `spec_status` (no `name`: every feature) · `spec_roadmap` / `spec_roadmap_edit {kind: "depend"}` / `spec_roadmap_edit {kind: "backlog"}` / `spec_roadmap_edit {kind: "milestone"}` ·
   `spec_add_track` / `spec_feature` · `spec_scan` / `spec_scan {coverage: true}` (brownfield) / `spec_scan {duplicates: true}`
   (repeated code) / `spec_scan {designSystem: true}` (the design-system registry against the code, or a feature against

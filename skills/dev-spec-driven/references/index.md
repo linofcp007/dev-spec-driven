@@ -55,10 +55,16 @@ the whole library.
   sides, the image-only reviewer, INVALID → recapture, the floor without a reference (320 px, 200 % zoom, focus), the
   worst-case capture, the fix loop, the verdict pass after a fix, what to capture per view (each state at one width, the
   worst case at every breakpoint)
+- `references/button-walk.md` — every button and link of a running screen pressed once (`dev-spec buttons`): the steps file, reading
+  the suspects, where the cause usually is, what it can't see
 - `references/critic-review.md` — the deep review before a gate: who reviews by size (the critic, a cold read, two
   critics at l), keeping reviewers fresh, the triage (fix · contest · ask), the one re-audit
 - `references/review-feedback.md` — handling review comments against the spec · `references/red-flags.md` — the
   rationalizations that precede skipping each phase
+
+**For the client**
+- `references/release-and-demo.md` — the report of a version in plain words (this version · since the last report · since the
+  beginning) and the demo video of the running app: writing the notes, the steps file, what to look at before sending
 
 **Per track**
 - +saas: `references/scale-design-template.md` (the 5 sections, filled) · `references/saas-patterns.md` (caching,

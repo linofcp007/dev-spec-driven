@@ -353,6 +353,11 @@ const OPERATIONS = [
     call: (S, dir, o) => S.changelog(dir, { since: o.since, milestone: o.milestone, write: o.write, includeBody: o.includeBody }),
   },
   {
+    id: "release", tool: "spec_export", mode: { key: "format", values: ["release"] }, cli: ["release"], engine: "releaseReport",
+    args: { version: { mcp: "version", pos: 0 }, since: { mcp: "since", cli: "--since" }, write: SWITCH("write", "--write") },
+    call: (S, dir, o) => S.releaseReport(dir, { version: o.version, since: o.since, write: o.write }),
+  },
+  {
     // an unknown _Affects:_ reference is refused, nothing written
     id: "decide", tool: "spec_decide", cli: ["decide"], engine: "decide",
     args: {

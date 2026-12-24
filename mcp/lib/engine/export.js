@@ -49,7 +49,7 @@ const EXPORT_DIR = "exports";
 // csv: the requirements traceability matrix; 1.16 E1 gherkin, E2 jira / linear; 1.25 adr: the decision log as MADR files
 // (decisions.js — exportAdr); 1.26 catalog (SPECS.md — catalog(), finish.js) and changelog (the release notes — changelog() below):
 // the two documents spec_export {format: "catalog"} / spec_export {format: "changelog"} returned before spec_export took them as formats.
-const EXPORT_FORMATS = ["html", "md", "csv", "gherkin", "jira", "linear", "adr", "catalog", "changelog"];
+const EXPORT_FORMATS = ["html", "md", "csv", "gherkin", "jira", "linear", "adr", "catalog", "changelog", "release"];
 // html / md without write and without includeBody — a markdown preview of the document, not the document (an 18.5k-character
 // HTML for a template-only feature landed in the agent's context on every call): its first EXPORT_PREVIEW_CHARS characters.
 const EXPORT_PREVIEW_CHARS = 1500;
@@ -1189,7 +1189,8 @@ function releaseAcs(reqs) {
 // execution sign-off is approved; one that already shipped before `since` (a finish, a sign-off or an execution approval in
 // its history at or before it) is not new — its change requests speak for it instead.
 // only: a Set of feature slugs — a milestone's (its features and the ones archived since) — the notes are scoped to.
-function changelogData(projectDir, since, only) {
+// everyChange: the change requests of a feature new in the window too, and when each entry shipped first (firstAt) — the release report's
+function changelogData(projectDir, since, only, everyChange) {
   const inWin = (t) => t != null && (since == null || t > since);
   const cache = new Map();
   const added = [];
@@ -1220,6 +1221,7 @@ function changelogData(projectDir, since, only) {
     const reqs = activeDesign(reqRaw, tracks);
     const kind = st.kind === "bugfix" || st.kind === "change" ? st.kind : "feature";
     const entry = { feature: s.slug, title: specTitle(reqRaw, s.slug), kind, at: new Date(at).toISOString(), event: at === fin ? "finished" : "execution-approved" };
+    if (everyChange) entry.firstAt = new Date(Math.min(...[fin, firstFin, exe, ...hist.filter((h) => isApprovalRecord(h) && h.phase === "execution").map((h) => timeOf(h.at))].filter((t) => t != null))).toISOString();
     if (s.archived) entry.archived = true;
     if (entry.kind === "bugfix") {
       const bug = readContained(projectDir, path.join(s.dir, "bug.md")) || "";
@@ -1241,7 +1243,7 @@ function changelogData(projectDir, since, only) {
   }
   // Change requests (spec_impact reopen) since then — except those of a feature new in these notes (its final state is it).
   for (const s of srcs) {
-    if (shipped.has(s.dir)) continue;
+    if (shipped.has(s.dir) && !everyChange) continue;
     (Array.isArray(s.st.changes) ? s.st.changes : []).forEach((c, i) => {
       if (!isRecord(c) || !inWin(timeOf(c.at))) return;
       const ids = (k) => (Array.isArray(c[k]) ? c[k].filter((x) => typeof x === "string" || typeof x === "number").map(String) : []);
@@ -1614,5 +1616,5 @@ function milestonesFollow(rm, slug, how, to) {
 }
 
 module.exports = { EXPORT_DIR, EXPORT_FORMATS, mdPlainText, markdownToHtml, shiftHeadings, squeezeBlankLines, specTitle,
-  mdCell, utcStamp, italic, exportSpecs, earsSteps, TRACKERS, oneLiner, changelog, MILESTONE_ACTIONS, milestoneInvalidInfo,
+  mdCell, utcStamp, italic, exportSpecs, earsSteps, TRACKERS, oneLiner, changelog, changelogData, expInline, expItem, expList, expFence, EXPORT_CSS, EXPORT_JS, MILESTONE_ACTIONS, milestoneInvalidInfo,
   milestoneStatuses, milestoneAttention, MILESTONE_ICON, milestoneLine, milestone, milestonesFollow, __link };

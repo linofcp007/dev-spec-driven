@@ -136,12 +136,13 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, cliIn, require, __dirname 
     // (c) every CLI command (in this process, as the CLI suite runs them), a feature name where it takes one — the CLI-only paths too:
     // `ears <file>`, `scan <a linked package>`, the status line
     const CMD = require(path.join(__dirname, "..", "cli", "commands.js"));
-    const names = CMD.COMMANDS.map((c) => c.name || c.cmd).filter((n) => !["evals", "bundle", "merge-state", "mcp-config", "rules", "completion", "help", "version", "import"].includes(n));
+    const names = CMD.COMMANDS.map((c) => c.name || c.cmd).filter((n) => !["evals", "bundle", "merge-state", "mcp-config", "rules", "completion", "help", "version", "import", "comment"].includes(n)); // (comment waits for its reader: its reads and its write below)
     const cli = (args) => { try { cliIn(args.concat(["--project", P]), { env, cwd: P }); } catch { /* a command that waits */ } };
     for (const n of names) { cli([n]); cli([n, "alpha"]); driven.add("cli:" + n); }
     cli(["ears", path.join(P, ".specs", "alpha", "requirements.md")]);
     cli(["scan", path.join(P, "packages", "web")]);
     cli(["statusline"]);
+    for (const phase of [undefined, "design"]) { const d = S.commentDoc(P, { name: "alpha", phase }); if (d.ok) S.commentMemo(P, d, 4321, "0".repeat(32)); } // 1.64
     cli(["run", "plan"]); cli(["run", "report"]); // 1.47: the autopilot run's plan and its record's report
     // (d) the hooks — their engine calls, in this process (hooks' own decide)
     const hook = (file, payload) => { hookIn(path.join(HOOKS, file), { input: js({ ...payload, cwd: P }), cwd: P, env }); driven.add("hook:" + file); };

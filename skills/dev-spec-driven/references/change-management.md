@@ -323,6 +323,11 @@ stamps `meta.changelogAt`; with nothing to report, nothing is written or stamped
 defaults to `all`, and `write` goes to `.specs/RELEASE-NOTES.<milestone-slug>.md` (the slug plus a short hash when the
 slug loses part of the name — `Sprint α` → `sprint-<8 hex>`) without touching `meta.changelogAt`.
 
+**The client's report (1.64 — `/spec-report release <version>`).** `spec_export {format: "release", version?, since?, write?}`: the same
+shipped features in plain words, one hand-written `notes.md` per version → `report.html` with three views (this version · since the
+last report · since the beginning). Refused while a line is missing, a TODO is left or a named feature has not shipped:
+`references/release-and-demo.md`.
+
 **Gherkin (1.16 — `format: "gherkin"`, CLI `export [feature] --gherkin`).** One `.feature` per feature for a BDD
 runner (Cucumber, behave, SpecFlow…): the feature's title and summary, its active tracks as tags (`@SaaS` `@AI` `@SEC`
 `@PRIVACY` `@DIST` `@tdd` …), and one `Scenario` per current acceptance criterion tagged `@US-n.AC-m`, the T-IDs the test plan

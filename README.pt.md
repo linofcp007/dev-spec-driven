@@ -166,6 +166,14 @@ anulado: um hook compara o que o git vê quando ele arranca e quando termina. Co
 acrescentas (o agente `spec-e2e-tester`, corrido contra o `@playwright/mcp` 0.0.86; um hook mantém as capturas de ecrã
 dele na pasta de evidências da feature e a navegação que ele escreve na tua máquina ou na origem da aplicação).
 
+**Os botões, a tua opinião, o teu cliente.** O `/spec-review buttons <url>` carrega em cada botão e link de um ecrã a
+correr — qualquer aplicação, com ou sem `.specs/` — e diz quais não fazem nada, falham ou se anulam a si próprios; o que
+enviariam é cortado antes de sair. O `/spec-review <feature> comment` abre o plano no teu browser: escreves ao lado de um
+parágrafo e o Claude recebe-o com a linha. O `/spec-report release <version>` faz o relatório de uma versão para o teu cliente, em
+palavras simples (nesta versão · desde o último relatório · desde o início), e o `/spec-report demo` grava um vídeo legendado da
+aplicação para o acompanhar, refeito pelo mesmo comando depois de cada mudança. Os botões e o vídeo precisam do Playwright uma vez
+na tua máquina (o comando mostra a linha a correr; usa o teu Chrome ou Edge).
+
 **O autopilot.** O `/executeTask <feature> --autopilot` (Claude Code 2.1.163 ou posterior) deixa a sessão seguir sem
 perguntar "continuo?" até ao próximo `**Checkpoint:**`: quando um turno acaba com tarefas dessa secção ainda abertas, um
 hook Stop manda o Claude continuar. Todos os gates continuam a correr; as aprovações, os pedidos de permissão e cada
@@ -209,14 +217,14 @@ namespace (`/dev-spec-driven:spec`); noutros clientes MCP são os prompts do ser
 | | `/spec-change [impact \| decide \| track ±x]` | Depois de uma aprovação: o que uma edição afeta, uma entrada no registo de decisões, um track ligado ou desligado |
 | executar | `/executeTask [--subagents] [--autopilot [all\|run] [away]] \| commit` | A tarefa seguinte (ou a tarefa N) com evidência; `--autopilot` segue até ao próximo checkpoint (`all`: todas as tarefas; `run`: as features do roadmap que podem correr); `commit` escreve um commit que cita a spec |
 | | `/eval [run \| baseline \| migrate]` | (+ai) O harness de evals local com a tua chave de API; uma migração de modelo condicionada por ele |
-| rever | `/spec-review [branch \| converge \| simplify \| prune \| e2e \| feedback \| prompt]` | Revisão face à spec — o branch, uma passagem de convergência, de simplificação, de poda ou e2e, comentários de revisão, uma alteração de prompt |
+| rever | `/spec-review [branch \| converge \| simplify \| prune \| e2e \| buttons \| comment \| feedback \| prompt]` | Revisão face à spec — o branch, uma passagem de convergência, de simplificação, de poda ou e2e, comentários de revisão, uma alteração de prompt; `buttons <url>` carrega em cada botão de um ecrã a correr, `comment` deixa-te escrever sobre o plano no browser |
 | fechar | `/spec-finish` | Verifica que está mesmo feito, escreve o resumo de merge e depois faz o merge localmente ou mantém o branch |
 | | `/feature [archive \| restore \| rename \| remove \| flow]` | O ciclo de vida de uma funcionalidade; `flow design-first` para trabalho que parte de uma arquitetura |
 | adotar | `/spec-adopt [scan \| reverse \| coverage \| import \| code-language]` | Código existente: inventariá-lo, gerar specs a partir dele, medir a cobertura, importar Kiro / spec-kit / OpenSpec / planos / BMAD, rever os comentários e os nomes face ao idioma do código registado |
 | relatórios | `/spec-status` | Tracks, fase, tarefas, verificação — de uma funcionalidade ou de todas |
 | | `/spec-garden [--quick]` | Uma verificação global de tudo, por prioridade — cada funcionalidade, o roadmap, as lições, o steering e, se estiver instalado, a verificação local do dev-guardian —, e depois só corrige com o teu sim |
 | | `/roadmap [depend \| backlog \| milestone]` | Progresso, dependências, ETAs, marcos → `.specs/ROADMAP.md` (`--html`) |
-| | `/spec-report [catalog \| drift \| metrics \| changelog \| export]` | O catálogo vivo, o drift desde o fecho, métricas e uma retrospetiva, notas de versão, exportações para stakeholders |
+| | `/spec-report [catalog \| drift \| metrics \| changelog \| export \| release \| demo]` | O catálogo vivo, o drift desde o fecho, métricas e uma retrospetiva, notas de versão, exportações para stakeholders; `release <version>`: o relatório para o teu cliente, em palavras simples; `demo`: um vídeo da aplicação para ele |
 | configurar | `/spec-setup [init \| guard \| statusline \| superpowers \| templates \| tracks]` | `.specs/` e steering, modo guarda (`tests`: os testes que o plano aprovou só mudam quando uma tarefa os nomeia), a linha de estado, a precedência sobre o superpowers, os teus templates e tracks |
 | | `/spec-upgrade` | Depois de atualizar o plugin: audita o `.specs/` face às regras atuais e depois aplica as migrações seguras |
 | atalhos | `/ds` · `/dss` · `/dsx` | `/spec` · `/spec-status` · `/executeTask` |
@@ -263,7 +271,7 @@ cliente MCP — chamam o mesmo motor:
 | `spec_metrics` | Lead times, retrabalho, aprovações forçadas, pedidos de alteração, taxa de sucesso da evidência, taxa de primeira passagem (como o ledger do controlador a declara); reversões depois de um finish (CLI, git); `write` um `retro.md` pré-preenchido |
 | `spec_roadmap` | Progresso, dependências, ETAs a partir da velocidade das tarefas marcadas, marcos, funcionalidades que se sobrepõem; `write` → `.specs/ROADMAP.md` (+ `html`) |
 | `spec_roadmap_edit` | `kind`: `depend` (deteta ciclos) · `backlog` (planeadas, ainda sem spec) · `milestone` (uma data-alvo para um conjunto de funcionalidades) |
-| `spec_export` | `format`: html / md para stakeholders, csv (matriz de rastreabilidade), gherkin, jira / linear, adr, `catalog` (`.specs/SPECS.md`), `changelog` (notas de versão) |
+| `spec_export` | `format`: html / md para stakeholders, csv (matriz de rastreabilidade), gherkin, jira / linear, adr, `catalog` (`.specs/SPECS.md`), `changelog` (notas de versão), `release` (o relatório de uma versão para o cliente) |
 | `spec_scan` | Inventário brownfield — stack, rotas, testes, pontos de entrada, nomes de variáveis de ambiente, migrações; `coverage: true` — a parte do código que as specs indicam; `duplicates: true` — o código que uma feature repete (`existing` / `within`); `designSystem: true` — o registo do design system contra o código, ou uma feature contra ele |
 | `spec_upgrade` | Depois de atualizar o plugin: audita o `.specs/` face às regras atuais; `apply` aplica as migrações seguras (nunca edita uma spec) |
 | `spec_templates` | Os scaffolds da equipa em `.specs/templates/`: list · init · check |
@@ -284,8 +292,8 @@ põe `dev-spec` no PATH, por isso cada mensagem que te pede para a correr mostra
 ```text
 planear     classify · signals · init · steering · templates · tracks · create · bugfix · spike · import · clarify · ears
 progresso   list · status · next-action · next · brief · done · undone · append-tasks · approve · impact · decide · add-track · feature
-verificar   doctor · trace · finish · drift · stop-check · log · evals · upgrade
-relatórios  roadmap · depend · backlog · milestone · catalog · export · changelog · metrics · scan · dupes · design-system · coverage · run
+verificar   doctor · trace · finish · drift · buttons · comment · stop-check · log · evals · upgrade
+relatórios  roadmap · depend · backlog · milestone · catalog · export · changelog · release · demo · metrics · scan · dupes · design-system · coverage · run
 configurar  mcp-config · rules · prompts · statusline · merge-state · completion · bundle · version
 ```
 
@@ -373,7 +381,7 @@ dev-spec-driven/                      ← raiz do plugin
 │   ├── server.js                     ← servidor MCP local por stdio (32 ferramentas + prompts + recursos, sem dependências)
 │   ├── servers.json                  ← registo MCP do plugin (plugin.json → mcpServers)
 │   ├── lib/spec.js                   ← a fachada do motor (o único objeto que o servidor, a CLI e os hooks carregam)
-│   ├── lib/engine/                   ← o motor: 49 módulos, um por assunto (core, files, state, markdown, tracks, classify, scaffold, tasks, port, evidence, trace, gates, doctor, finish, scan, …) + um importador por ferramenta de origem (import/)
+│   ├── lib/engine/                   ← o motor: 51 módulos, um por assunto (core, files, state, markdown, tracks, classify, scaffold, tasks, port, evidence, trace, gates, doctor, finish, scan, …) + um importador por ferramenta de origem (import/)
 │   ├── lib/i18n.js · lib/i18n/       ← conteúdo localizado (en · pt · es) + a derivação pt-BR
 │   ├── lib/prompts-resources.js      ← prompts MCP (um por comando) + recursos specs://
 │   ├── evals/run-evals.js            ← harness de evals local (a tua chave de API; --dry-run offline)
