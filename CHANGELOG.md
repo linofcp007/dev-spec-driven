@@ -33,6 +33,9 @@ Which tests are useless? Ask it in plain words. A test that never failed is not 
 - Rust: a crate that writes or connects by itself can't be stopped, so a `cargo test` suite needs `--trust-crates`. Where the code
   reaches out in a way its text can't show for sure, the tests that run it are not judged.
 
+### Tests
+- `node mcp/test.js` 4570 assertions (was 4569), `node cli/test-cli.js` 850 (was 806).
+
 ## [1.64.0] — 2026-12-24
 
 For the people around the code: the one who tries the screen, the one who reads the plan, and the client. Four new commands, no
