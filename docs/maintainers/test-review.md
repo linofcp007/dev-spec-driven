@@ -33,7 +33,7 @@ test, look. Two facts make it cheap enough for a suite of thousands:
   ends**: a test that goes red early leaves its work behind, and that work deletes once the test is over (between two tests the FILE is
   written down, and none of its tests is judged). The environment loses its secrets (by name, or an address or a connection text that
   holds one), home and temp are inside the work folder. The first, unprobed run is the user's own suite as it is: no fence there.
-  - PHP: `open_basedir` = the work folder; what connects or starts a program is switched off (`PHP_OFF`) and defined again to refuse and
+  - PHP: `open_basedir` = the work folder; what connects or starts a program is switched off (`PHP_OFF`; Windows' COM and FFI by their own settings) and defined again to refuse and
     say so (PHP 8 allows it), whoever calls it and by whatever way; http(s) and ftp(s) are a stream that refuses. PHPUnit's isolation needs
     `proc_open`: a test it runs in a process of its own is `outside`.
   - Rust: the marks turn std::fs's functions and `Command`, by whatever name a file gives them (`usesOf`), into the fence's own. A file that

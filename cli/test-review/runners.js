@@ -230,7 +230,7 @@ function phpRunner(ctx) {
     const ini = ["-d", "memory_limit=2G", "-d", "auto_prepend_file=" + path.join(__dirname, "probe.php")];
     if (probed) {
       Object.assign(e, { DEV_SPEC_PROBE_OUT: out, DEV_SPEC_PROBE_ROOTS: [work, __dirname].map(dirUrl).join("\n"), DEV_SPEC_PROBE_MINE: [os.homedir(), ctx.src].map(dirUrl).join("\n"), WP_TESTS_SKIP_INSTALL: "1" }); // (installed by the clean run: that starts a program)
-      ini.push("-d", "disable_functions=" + PHP_OFF);
+      ini.push("-d", "disable_functions=" + PHP_OFF, "-d", "disable_classes=COM,DOTNET", "-d", "ffi.enable=0"); // (Windows' own programs, any library)
     }
     if (plan) {
       const o = {};

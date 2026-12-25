@@ -55,7 +55,7 @@ final class ShelfTest extends TestCase
     public function test_the_sum_again(): void { $this->assertSame(27, total([10, 20], 10)); }
     public function test_the_limit(): void { $this->assertSame(50, total([100], 50)); $this->assertSame(-5, total([100], 51)); }
     public function test_the_label(): void { nobody(9); $this->assertSame('3 cm', label(3)); }
-    public function test_checks_nothing(): void { total([1], 5); label(2); $this->assertTrue(true); }
+    public function test_checks_nothing(): void { total([1], 5); label(2); $this->assertTrue(!getenv('DEV_SPEC_PROBE_OUT') || PHP_VERSION_ID >= 80500 || ini_get('disable_classes') === 'COM,DOTNET'); }
     public function test_asks_nothing(): void { total([1], 5); label(2); $this->expectNotToPerformAssertions(); }
     public function test_reaches_out(): void { $this->assertFalse(@file_get_contents('http://127.0.0.1:9/')); $this->assertSame('1 cm', label(1)); }
     public function test_starts_a_program(): void { exec('echo x', $out); $this->assertSame('1 cm', label(1)); }
