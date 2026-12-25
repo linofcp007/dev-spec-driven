@@ -106,6 +106,7 @@ const VALUE_FLAG_SPECS = [
   ["tracker", { values: "@tracker" }], // export [f] --tracker jira|linear
   ["milestone"], // changelog --milestone <name>
   ["steps", { values: "@file" }], ["playwright", { values: "@file" }], ["release"], // buttons / demo (1.64): --steps <file.json> · --playwright <folder> · demo --release <version>
+  ["suite"], ["only", { repeatable: true }], ["minutes"], ["jobs"], ["with", { values: "@file", repeatable: true }], // test-review (1.65)
   ["flow", { values: "@flow" }], // create --flow design-first · feature flow <name> --flow <flow>
   // spike / create --kind spike --question … --timebox … · decide <f> --title … --decision … [--context …] [--consequences …] [--affects …] [--supersedes …]
   ["question"], ["timebox"], ["title"], ["decision"], ["context"], ["consequences"], ["affects", { repeatable: true }], ["supersedes", { repeatable: true }],
@@ -2583,6 +2584,49 @@ const COMMANDS = [
           if (!r.mp4) log(T.noMp4);
         });
       });
+    },
+  },
+  {
+    name: "test-review",
+    options: ["suite", "only", "minutes", "jobs", "with", "args", "out", "keep", "clear", "lang"], max: 0, bounds: { minutes: [1, 600], jobs: [1, 64] },
+    help: `  test-review                     Which tests give a signal when the code breaks: in a COPY of the project, each test runs with one
+                                  thing broken for it alone (a function that does nothing, a condition turned round). Three lists —
+                                  may go · may be merged · to strengthen — and the code nobody would miss. It deletes nothing; while
+                                  the code is broken, no test writes outside the copy, starts a program or leaves this machine.
+                                  Jest, Vitest, PHPUnit 10+, cargo test; any git project, with or without .specs/. It runs the
+                                  project's tests many times: --minutes N (20) bounds it, and the same command goes on from there.
+                                  --suite <name>: one of several; --only <test file>; --jobs N; --args "<the runner's own>";
+                                  --with <file>: one git ignores and the tests need; --out <report.md>; --keep: the copy stays;
+                                  --clear: removes this project's kept copies`,
+    run(c) {
+      // dev-spec test-review — cli/test-review.js reviewTests; its words: i18n testReview. Progress on stderr. Exit 0 whenever it judged.
+      const { flags, usage, out, log, err } = c;
+      if (c.pos.length) usage("dev-spec test-review [--suite <name>] [--only <test file>] [--minutes N] [--jobs N] [--args \"…\"] [--with <file>] [--out <report.md>] [--keep | --clear]");
+      const TR = require(path.join(__dirname, "test-review.js"));
+      const lang = flags.lang || c.projectLang(), T = I18N().msg(lang).testReview;
+      const refuse = (code, args, more) => c.die(T.err[code](...args), { code, ...more });
+      const src = path.resolve(flags.project || c.cwd), minutes = c.intFlag("minutes"), jobs = c.intFlag("jobs");
+      if (c.on("clear")) { const removed = TR.clearCopies(src); return out({ ok: true, removed }, () => log(T.cleared(removed.length))); }
+      if (flags.out !== undefined && !/\.md$/i.test(flags.out)) refuse("not-md", [flags.out]);
+      const found = TR.findSuites(src);
+      if (!found.ok) refuse(found.code, [src]);
+      const names = found.suites.map((s) => s.name);
+      const suite = flags.suite === undefined ? (names.length === 1 ? found.suites[0] : null) : found.suites.find((s) => s.name === flags.suite);
+      if (!suite) refuse(flags.suite === undefined ? "which-suite" : "bad-suite", flags.suite === undefined ? [names] : [flags.suite, names], { suites: names });
+      const say = (x) => err(T.step[x.code](x));
+      const stop = (sig) => { TR.stopAll(); process.exit(sig === "SIGINT" ? 130 : 143); };
+      process.on("SIGINT", stop);
+      process.on("SIGTERM", stop);
+      const words = (s) => (s === undefined ? [] : (s.match(/"[^"]*"|'[^']*'|\S+/g) || []).map((w) => w.replace(/^(["'])(.*)\1$/, "$2")));
+      return TR.reviewTests({ src, suite, files: found.files, extra: c.every("with"), only: c.every("only"), args: words(flags.args), minutes, jobs, env: c.env, say }).then((r) => {
+        if (!r.ok) refuse(r.code, { busy: [r.work], "no-tests": [r.log], "all-red": [r.tests, r.log], "marks-broke-it": [r.log], "not-reached": [r.tests, r.reached] }[r.code] || [], r.log ? { log: r.log } : {});
+        const RP = require(path.join(__dirname, "test-review", "report.js")), project = path.basename(src);
+        const file = flags.out !== undefined ? path.resolve(c.cwd, flags.out) : TR.reportFile(src, suite);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, RP.reportMd(r, T, project));
+        if (r.done && !c.on("keep")) TR.dropWork(r.work);
+        return out({ ...r, report: file }, () => { log(RP.printed(r, T, project)); log(T.wrote(file)); });
+      }).finally(() => { process.removeListener("SIGINT", stop); process.removeListener("SIGTERM", stop); });
     },
   },
   {

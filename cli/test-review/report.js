@@ -1,0 +1,56 @@
+"use strict";
+
+// The test review's words: the report (Markdown, the user's language) and what the command prints. T: i18n testReview.
+
+const SHOWN = 8; // of each list, on the command line
+const code = (s) => "`" + String(s).replace(/`/g, "'") + "`";
+const inline = (s) => String(s).replace(/[\\`*_[\]<>|]/g, "\\$&");
+const placeOf = (e) => e.file + (e.line ? ":" + e.line : "");
+const LISTS = ["remove", "merge", "strengthen", "functions", "look"];
+
+// One entry → what it says after its name: the reason, what it repeats or leaves alone, what it protects.
+function saysOf(e, list, T) {
+  const names = (l) => [...new Set(l.map((p) => p.name || p.file))].slice(0, 3);
+  return [
+    list === "functions" ? T.ranBy(e.tests) : list === "merge" ? T.sameAs(e.by.name, e.by.file === e.file ? "" : e.by.file) : T.why[e.why],
+    e.missed ? T.onlyOne(names(e.missed)) : "",
+    e.protects ? T.protectsLine(e.protects.map((p) => T.protects[p])) : "",
+  ].filter(Boolean).join("; ");
+}
+
+function reportMd(r, T, project) {
+  const out = [`# ${T.title(project, suiteName(r.suite))}`, "", T.counted(r.tests) + ".", "", `**${T.nothing}** ${T.how}`, ""];
+  if (!r.done) out.push(T.partial(r.probes), "");
+  for (const list of LISTS) {
+    out.push(`## ${T.lists[list]} (${r[list].length})`, "", r[list].length ? T.about[list] : T.none, "");
+    let file = "";
+    for (const e of [...r[list]].sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : (a.line || 0) - (b.line || 0)))) {
+      if (e.file !== file) { file = e.file; out.push(`### ${code(file)}`, ""); }
+      out.push(`- ${e.line ? e.line + " · " : ""}${inline(e.name || "—")} — ${inline(saysOf(e, list, T))}`);
+    }
+    if (r[list].length) out.push("");
+  }
+  const u = Object.keys(r.unknown), all = u.reduce((n, k) => n + r.unknown[k].length, 0);
+  out.push(`## ${T.lists.unknown} (${all})`, "", all ? T.about.unknown : T.none, "");
+  for (const k of u) out.push(`- ${r.unknown[k].length} · ${T.unknown[k]}`);
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n";
+}
+
+const suiteName = (s) => (s.folder === "." ? s.runner : s.folder + ":" + s.runner);
+
+function printed(r, T, project) {
+  const out = [T.title(project, suiteName(r.suite)), T.counted(r.tests)];
+  if (!r.done) out.push(T.partial(r.probes));
+  for (const list of LISTS) {
+    if (!r[list].length) continue;
+    out.push("", `${T.lists[list]} (${r[list].length}) — ${T.about[list]}`);
+    for (const e of r[list].slice(0, SHOWN)) out.push(`  ${placeOf(e)}\n    ${e.name || "—"} — ${saysOf(e, list, T)}`);
+    if (r[list].length > SHOWN) out.push("  " + T.more(r[list].length - SHOWN));
+  }
+  if (LISTS.every((l) => !r[l].length)) out.push("", T.clean);
+  const u = Object.keys(r.unknown);
+  if (u.length) out.push("", `${T.lists.unknown} — ${T.about.unknown}`, ...u.map((k) => `  ${r.unknown[k].length} · ${T.unknown[k]}`));
+  return [...out, "", T.nothing].join("\n");
+}
+
+module.exports = { reportMd, printed, suiteName, LISTS };

@@ -1,0 +1,334 @@
+"use strict";
+
+/**
+ * The test runners the review drives, in its copy: Jest and Vitest (a .js / .ts / .svelte / .vue project), PHPUnit 10 or later,
+ * cargo test. Each: which files hold code, how they are marked, one run of the suite and what it said.
+ *
+ *   suitesOf(src, files)  → [{ folder, runner }] — the suites whose runner is installed there
+ *   runnerOf(ctx)         → { code, mark, run, lanes } — ctx: { src (the project), dir (the copy), pkg (its folder), work, jobs,
+ *                           jobsGiven, args, env, links, real, notes, say } — notes: what a run learnt and the next ones need
+ *   testKey(file, name)   · splitKey(key) — a test's name everywhere: "<file>\t<name>"
+ *   readHits(out, on)     → what the probes wrote: on.place(key, id) · on.fence(key, what)
+ *   reviewEnv(env, work)  → the environment of every run: no secret, its home and temporary folders inside the review's own, no way out
+ */
+
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { spawn, spawnSync } = require("child_process");
+const { fromPathOnly } = require("../git.js");
+const { slash, isTestFile } = require("./copy.js");
+const { markJs } = require("./mark-js.js");
+const { markRust } = require("./mark-rust.js");
+
+const WIN = process.platform === "win32";
+const FILE_MAX = 600000;   // a bigger source is generated, or data
+const LINE_MAX = 24000;    // Windows cuts a command line at 32,767 characters
+const DEATHS_MAX = 40;     // PHP: a fatal error ends the process; the rest run again without the test that hit it
+const testKey = (file, name) => file + "\t" + String(name).replace(/[\r\n]+/g, " ");
+const splitKey = (t) => { const i = t.indexOf("\t"); return [t.slice(0, i), t.slice(i + 1)]; };
+const plain = (p) => { const s = slash(path.resolve(p)); return WIN ? s.toLowerCase() : s; }; // probe.cjs writes the same
+const readJson = (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } };
+
+// ---- a run ---------------------------------------------------------------------------------------------------------------------
+const running = new Set();
+function killTree(c) {
+  if (WIN) { try { fromPathOnly(() => spawnSync("taskkill", ["/T", "/F", "/PID", String(c.pid)], { windowsHide: true, stdio: "ignore", timeout: 15000 })); } catch { /* gone */ } } else { try { process.kill(-c.pid, "SIGKILL"); } catch { /* gone */ } }
+}
+const stopAll = () => { for (const c of running) killTree(c); };
+// → { code, late }: what it printed goes to the log, its whole tree ends at the limit.
+function exec(cmd, args, { cwd, env, log, limitS }) {
+  return new Promise((done) => {
+    const fd = fs.openSync(log, "w");
+    const c = fromPathOnly(() => spawn(cmd, args, { cwd, env, stdio: ["ignore", fd, fd], windowsHide: true, detached: !WIN }));
+    running.add(c);
+    let late = false, over = false;
+    const timer = setTimeout(() => { late = true; killTree(c); }, limitS * 1000);
+    const end = (code) => { if (over) return; over = true; running.delete(c); clearTimeout(timer); fs.closeSync(fd); done({ code, late }); };
+    c.on("error", (e) => { fs.writeSync(fd, String(e)); end(null); });
+    c.on("close", end);
+    if (c.pid) try { os.setPriority(c.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* not allowed here */ }
+  });
+}
+
+const RE_SECRET = /(?:^|_)(?:TOKEN|SECRET|PASS|PASSWORD|PASSWD|CREDENTIALS?|APIKEY|KEY|PAT|AUTH)(?:$|_)/i;
+function reviewEnv(env, work) {
+  const e = {};
+  for (const k of Object.keys(env)) if (!RE_SECRET.test(k) || /TEST/i.test(k)) e[k] = env[k];
+  const home = path.join(work, "home"), tmp = path.join(work, "tmp"), was = os.homedir();
+  for (const d of [tmp, path.join(home, "AppData", "Roaming"), path.join(home, "AppData", "Local")]) fs.mkdirSync(d, { recursive: true });
+  Object.assign(e, { CARGO_HOME: env.CARGO_HOME || path.join(was, ".cargo"), RUSTUP_HOME: env.RUSTUP_HOME || path.join(was, ".rustup"), HOME: home, TMPDIR: tmp, TMP: tmp, TEMP: tmp });
+  if (WIN) Object.assign(e, { USERPROFILE: home, APPDATA: path.join(home, "AppData", "Roaming"), LOCALAPPDATA: path.join(home, "AppData", "Local") });
+  const nowhere = "http://127.0.0.1:9"; // a closed port: what reads the proxy's address (curl, PHP, Rust) reaches no other machine
+  for (const k of ["http_proxy", "https_proxy", "all_proxy"]) { e[k] = nowhere; if (!WIN) e[k.toUpperCase()] = nowhere; }
+  e.no_proxy = "localhost,127.0.0.1,::1";
+  if (!WIN) e.NO_PROXY = e.no_proxy;
+  return Object.assign(e, { CI: "1", NO_COLOR: "1", FORCE_COLOR: "0" });
+}
+
+function readHits(out, on) {
+  for (const f of fs.readdirSync(out)) {
+    if (!f.startsWith("hits-")) continue;
+    const names = [], lines = fs.readFileSync(path.join(out, f), "utf8").split("\n");
+    if (f.endsWith(".tsv")) { // Rust: [!]<program> \t <test> \t <id | what>
+      for (const l of lines) {
+        const p = l.split("\t");
+        if (p.length === 3) { if (l[0] === "!") on.fence(testKey(p[0].slice(1), p[1]), p[2]); else on.place(testKey(p[0], p[1]), Number(p[2])); }
+      }
+      continue;
+    }
+    for (const l of lines) { // =<n> \t <file> \t <name> · <n>:<id>,<id>… · !<n> \t <what>
+      if (l[0] === "=") { const i = l.indexOf("\t"); names[Number(l.slice(1, i))] = l.slice(i + 1); continue; }
+      const what = /^!(\d+)\t(.*)$/.exec(l), ids = /^(\d+):([\d,]+)$/.exec(l);
+      if (what && names[what[1]] !== undefined) on.fence(names[what[1]], what[2]);
+      if (ids && names[ids[1]] !== undefined) for (const id of ids[2].split(",")) on.place(names[ids[1]], Number(id));
+    }
+  }
+}
+
+// ---- which suites a project has ---------------------------------------------------------------------------------------------------
+// The nearest folder at or above d, up to the project's own, that holds rel → its path | null.
+function above(root, d, rel) {
+  for (let at = path.resolve(root, d); ; at = path.dirname(at)) {
+    if (fs.existsSync(path.join(at, rel))) return path.join(at, rel);
+    if (at === path.resolve(root) || at === path.dirname(at)) return null;
+  }
+}
+function suitesOf(src, files) {
+  const out = [], folders = (name) => files.filter((f) => path.posix.basename(f) === name && !isTestFile(f)).map((f) => path.posix.dirname(f));
+  for (const d of folders("package.json")) {
+    const p = readJson(path.join(src, d, "package.json"));
+    if (!p) continue;
+    const uses = (m) => [p.dependencies, p.devDependencies].some((o) => o && o[m]) || new RegExp("(^|[\\s/])" + m + "\\b").test(Object.values(p.scripts || {}).join("\n"));
+    for (const m of ["vitest", "jest"]) if (uses(m) && above(src, d, `node_modules/${m}/package.json`)) out.push({ folder: d, runner: m });
+  }
+  for (const d of folders("composer.json")) if (fs.existsSync(path.join(src, d, "vendor/phpunit/phpunit/phpunit"))) out.push({ folder: d, runner: "phpunit" });
+  const crates = folders("Cargo.toml");
+  for (const d of crates) if (!crates.some((c) => c !== d && (c === "." || d.startsWith(c + "/")))) out.push({ folder: d, runner: "cargo" });
+  return out;
+}
+
+// ---- Jest, Vitest --------------------------------------------------------------------------------------------------------------------
+const RE_JS = /\.(?:[cm]?[jt]sx?|svelte|vue)$/;
+const RE_JS_NOT = /\.d\.[cm]?ts$|\.min\.|(?:^|\/)(?:dist|build|vendor|coverage|node_modules)\/|\.config\.[cm]?[jt]s$|(?:^|\/)jest\.[\w-]+\.[cm]?[jt]s$|\.config\.\w+$/;
+// What the project's own test script says: the variables it sets (TZ=…), and whether it already decides how many run at once.
+function ownScript(at, runner) {
+  const scripts = Object.entries((readJson(path.join(at, "package.json")) || {}).scripts || {}).filter(([k, v]) => /^test\b/.test(k) && new RegExp("(^|[\\s/])" + runner + "\\b").test(v) && !/watch|coverage|--ui\b/.test(k + v));
+  const first = scripts.length ? scripts[0][1] : "", vars = {};
+  for (const m of first.slice(0, first.search(new RegExp("\\b" + runner + "\\b"))).matchAll(/(?:^|\s)([A-Za-z_]\w*)=("[^"]*"|'[^']*'|[^\s"']+)/g)) vars[m[1]] = m[2].replace(/^(["'])(.*)\1$/, "$2");
+  const configs = fs.readdirSync(at).filter((f) => /^(?:jest|vitest|vite)\.[\w.-]*[cm]?[jt]s(?:on)?$/.test(f)).map((f) => fs.readFileSync(path.join(at, f), "utf8")).join("\n");
+  return { vars, workers: /maxWorkers|runInBand|\s-i\b|fileParallelism|poolOptions|singleFork|singleThread/.test(first + "\n" + configs) };
+}
+function jsRunner(ctx, runner) {
+  const { dir, pkg, work, jobs, args, env, real, say } = ctx, at = path.join(dir, pkg);
+  const own = ownScript(at, runner), workers = own.workers && !ctx.jobsGiven ? [] : ["--maxWorkers=" + jobs];
+  const chunks = (files) => {
+    const out = [[]];
+    let len = 0;
+    for (const f of files) {
+      const p = real.get(f) || f;
+      if (len + p.length > LINE_MAX) { out.push([]); len = 0; }
+      out[out.length - 1].push(p);
+      len += p.length + 3;
+    }
+    return out;
+  };
+  // Vitest: the project's own config with one change — its packages may live outside the folder it serves (they are links).
+  const config = () => {
+    const mine = ["vitest.config", "vite.config"].flatMap((n) => [".ts", ".mts", ".js", ".mjs", ".cts", ".cjs"].map((e) => n + e)).find((f) => fs.existsSync(path.join(at, f)));
+    fs.writeFileSync(path.join(at, "vitest.dev-spec.mjs"), `import { loadConfigFromFile, mergeConfig } from "vite";
+export default async (env) => {
+  const own = ${JSON.stringify(mine || "")};
+  const r = own ? await loadConfigFromFile(env, own, ${JSON.stringify(slash(at))}) : null;
+  return mergeConfig(r ? r.config : {}, { server: { fs: { strict: false } } });
+};
+`);
+    return "vitest.dev-spec.mjs";
+  };
+  return {
+    lanes: 1, // it runs in parallel by itself
+    code: (f) => RE_JS.test(f) && !RE_JS_NOT.test(f),
+    mark(files, next, bad) {
+      const lib = above(dir, pkg, "node_modules/typescript") || above(dir, ".", "node_modules/typescript");
+      if (!lib) return null;
+      const ts = require(fs.realpathSync(lib)), places = [];
+      for (const f of files) {
+        const p = path.join(dir, f), t = fs.readFileSync(p, "utf8");
+        if (t.length > FILE_MAX) { bad.push(f); continue; }
+        const r = markJs(ts, f, t, next);
+        if (!r) { bad.push(f); continue; }
+        if (r.places.length) fs.writeFileSync(p, r.text);
+        for (const x of r.places) places.push({ ...x, file: f });
+      }
+      return places;
+    },
+    async run({ files, plan, out, probed, limitS }) {
+      const e = { ...own.vars, ...env, ...(own.vars.TZ ? { TZ: own.vars.TZ } : {}) }, res = new Map();
+      if (probed) Object.assign(e, { DEV_SPEC_PROBE_OUT: out, DEV_SPEC_PROBE_ROOT: work, NODE_OPTIONS: `--require "${slash(path.join(__dirname, "probe.cjs"))}"` });
+      if (plan) {
+        const o = {};
+        for (const [t, id] of plan) { const [f, n] = splitKey(t); (o[f] = o[f] || {})[n] = id; }
+        e.DEV_SPEC_PROBE_PLAN = path.join(out, "plan.json");
+        fs.writeFileSync(e.DEV_SPEC_PROBE_PLAN, JSON.stringify(o));
+      }
+      const bin = above(dir, pkg, runner === "jest" ? "node_modules/jest/bin/jest.js" : "node_modules/vitest/vitest.mjs");
+      for (const [i, some] of chunks(files || []).entries()) {
+        const json = path.join(out, `results-${i}.json`), log = path.join(out, `log-${i}.txt`);
+        const a = runner === "jest"
+          ? ["--ci", "--json", "--outputFile=" + json, ...workers, "--cacheDirectory=" + path.join(work, "jest-cache"), ...args, ...(some.length ? ["--runTestsByPath", ...some] : [])]
+          : ["run", "--config=" + config(), "--reporter=json", "--outputFile=" + json, ...workers, ...args, ...some];
+        const r = await exec(process.execPath, [bin, ...a], { cwd: at, env: e, log, limitS }), j = readJson(json);
+        if (!j) { say({ code: "no-result", exit: r.code, late: r.late, log }); continue; }
+        for (const f of j.testResults) {
+          const n = plain(f.name);
+          real.set(n, slash(path.relative(at, f.name)));
+          for (const t of f.assertionResults) {
+            const k = testKey(n, [...(t.ancestorTitles || []), t.title].filter(Boolean).join(" "));
+            res.set(k, res.has(k) && res.get(k) !== t.status ? "mixed" : t.status); // two tests of one name
+          }
+        }
+      }
+      return res;
+    },
+  };
+}
+
+// ---- PHPUnit -------------------------------------------------------------------------------------------------------------------------
+const PHP_OFF = "exec,shell_exec,system,passthru,popen,pcntl_exec,mail"; // proc_open: PHPUnit starts a process of its own with it (mark.php fences the rest)
+// The program behind `php` (on Windows often a .bat, which no process can be started from) and the ini it reads.
+let php = null;
+function phpProgram(env) {
+  if (php) return php;
+  const r = fromPathOnly(() => spawnSync(WIN ? "php -r \"echo PHP_BINARY,chr(10),php_ini_loaded_file();\"" : "php", WIN ? [] : ["-r", "echo PHP_BINARY,chr(10),php_ini_loaded_file();"], { env, encoding: "utf8", shell: WIN, windowsHide: true, timeout: 30000 }));
+  const [bin, ini] = String(r.stdout || "").trim().split(/\r?\n/);
+  return (php = { bin: bin || "php", ini: ini ? ["-c", ini.trim()] : [] });
+}
+function phpRunner(ctx) {
+  const { dir, pkg, work, jobs, args, env, links, real, notes, say } = ctx, at = path.join(dir, pkg);
+  // several paths on one command line: PHPUnit 11 and later
+  let several = false;
+  try { several = /function cliArguments\b/.test(fs.readFileSync(path.join(at, "vendor/phpunit/phpunit/src/TextUI/Configuration/Configuration.php"), "utf8")); } catch { /* another layout */ }
+  const lanes = () => (notes.database && !ctx.jobsGiven ? 1 : jobs); // one process each; two at once on one database trip over each other
+  const dirUrl = (p) => slash(p).replace(/\/?$/, "/");
+  const once = async ({ files, plan, out, probed, limitS }, dead, res, n) => {
+    const results = path.join(out, `results-${n}.txt`), log = path.join(out, `log-${n}.txt`), e = { ...env, DEV_SPEC_PROBE_RESULTS: results }, P = phpProgram(env);
+    const ini = ["-d", "memory_limit=2G", "-d", "auto_prepend_file=" + path.join(__dirname, "probe.php")];
+    if (probed) {
+      Object.assign(e, { DEV_SPEC_PROBE_OUT: out, DEV_SPEC_PROBE_ROOTS: [work, __dirname, ...links.filter((l) => !/(?:^|\/)node_modules(?:\/|$)/.test(slash(l)))].map(dirUrl).join("\n"), DEV_SPEC_PROBE_MINE: [os.homedir(), ctx.src].map(dirUrl).join("\n"), WP_TESTS_SKIP_INSTALL: "1" }); // (installed by the clean run: that starts a program)
+      ini.push("-d", "disable_functions=" + PHP_OFF);
+    }
+    if (plan) {
+      const o = {};
+      for (const [t, id] of plan) if (!dead.has(t)) o[splitKey(t)[1]] = id;
+      e.DEV_SPEC_PROBE_PLAN = path.join(out, `plan-${n}.json`);
+      fs.writeFileSync(e.DEV_SPEC_PROBE_PLAN, JSON.stringify(o));
+    }
+    const some = (files || []).map((f) => real.get(f) || f);
+    const r = await exec(P.bin, [...P.ini, ...ini, "vendor/phpunit/phpunit/phpunit", "--extension", "DevSpecProbeExtension", "--order-by", "default", "--no-progress", "--no-results", "--do-not-cache-result", ...args, ...(some.length && (several || some.length === 1) && some.join(" ").length < LINE_MAX ? some : [])], { cwd: at, env: e, log, limitS });
+    let open = null;
+    for (const l of fs.existsSync(results) ? fs.readFileSync(results, "utf8").split("\n") : []) {
+      if (!l) continue;
+      const [f, name, s] = JSON.parse(l);
+      if (s === "database") { notes.database = true; continue; }
+      const k = testKey(f ? plain(f) : "?", name);
+      if (f) real.set(plain(f), slash(path.relative(at, f)));
+      if (s === "started") open = k;
+      else { if (open === k) open = null; if (!(res.get(k) === "failed" && s === "passed")) res.set(k, s); }
+    }
+    const died = r.late || !/^[012]$/.test(String(r.code)) || open !== null;
+    if (died && !(open && plan)) say({ code: "no-result", exit: r.code, late: r.late, log });
+    return died && plan ? open : null;
+  };
+  return {
+    get lanes() { return lanes(); },
+    code: (f) => /\.php$/.test(f) && !/(?:^|\/)(?:vendor|node_modules|languages)\//.test(f),
+    mark(files, next, bad) {
+      const first = next(), list = path.join(work, "to-mark.json"), P = phpProgram(env);
+      fs.writeFileSync(list, JSON.stringify({ root: slash(dir), files, first, packages: [slash(path.join(at, "vendor"))] }));
+      const r = spawnSync(P.bin, [...P.ini, "-d", "memory_limit=2G", path.join(__dirname, "mark.php"), list], { env, encoding: "utf8", maxBuffer: 1 << 29, windowsHide: true });
+      let j = null;
+      try { j = JSON.parse(r.stdout); } catch { return null; }
+      bad.push(...j.bad);
+      return j.places;
+    },
+    async run(o) {
+      const res = new Map(), dead = new Set(), known = [...real.keys()].sort();
+      if (o.probed && !o.plan && !o.files && several && lanes() > 1 && known.length > lanes()) { // the recording run, in parts
+        const parts = Array.from({ length: lanes() }, (_, i) => known.filter((f, k) => k % lanes() === i));
+        await Promise.all(parts.map((files, i) => once({ ...o, files }, dead, res, i)));
+        return res;
+      }
+      for (let n = 0; n < DEATHS_MAX; n++) {
+        const hit = await once(o, dead, res, n);
+        if (!hit) break;
+        dead.add(hit);
+      }
+      for (const t of dead) res.set(t, "failed");
+      return res;
+    },
+  };
+}
+
+// ---- cargo test ------------------------------------------------------------------------------------------------------------------------
+const RE_CRATE_ROOT = /(?:^|\/)src\/(?:lib|main)\.rs$|(?:^|\/)src\/bin\/(?:[^/]+\.rs|[^/]+\/main\.rs)$/;
+function rustRunner(ctx) {
+  const { dir, pkg, work, jobs, args, env, real, say } = ctx, at = path.join(dir, pkg);
+  const stem = (program) => program.replace(/-[0-9a-f]{8,}$/, "");
+  const crates = new Map(); // a folder → the name in its Cargo.toml, as a program is named
+  const crateOf = (d) => {
+    if (!crates.has(d)) { let s = ""; try { s = fs.readFileSync(path.join(at, d, "Cargo.toml"), "utf8"); } catch { /* none */ } crates.set(d, ((/^\s*name\s*=\s*"([^"]+)"/m.exec(s) || [])[1] || "").replace(/-/g, "_")); }
+    return crates.get(d);
+  };
+  return {
+    lanes: 1,
+    // cargo names a program and the root it is built from; the test's modules say which file it is in.
+    fileOf(t, files) {
+      const [program, name] = splitKey(t), rel = real.get(program) || "src/lib.rs", roots = files.filter((f) => f === rel || f.endsWith("/" + rel));
+      const root = roots.find((f) => crateOf(path.posix.dirname(path.posix.dirname(f))) === stem(program)) || roots[0] || rel;
+      const mods = name.split("::").slice(0, -1), base = path.posix.dirname(root);
+      for (let k = mods.length; k; k--) {
+        const p = path.posix.join(base, ...mods.slice(0, k)), hit = [p + ".rs", p + "/mod.rs"].find((f) => files.includes(f));
+        if (hit) return hit;
+      }
+      return root;
+    },
+    code: (f) => /(?:^|\/)src\/.*\.rs$/.test(f),
+    mark(files, next) {
+      const probe = fs.readFileSync(path.join(__dirname, "probe.rs"), "utf8"), places = [];
+      for (const f of files) {
+        const p = path.join(dir, f), root = RE_CRATE_ROOT.test(f), r = markRust(fs.readFileSync(p, "utf8"), next);
+        if (r.places.length || root) fs.writeFileSync(p, r.text + (root ? probe : ""));
+        for (const x of r.places) places.push({ ...x, file: f });
+      }
+      return places;
+    },
+    async run({ plan, out, probed, limitS }) {
+      const e = { ...env, CARGO_TARGET_DIR: path.join(work, "target"), CARGO_TERM_COLOR: "never", RUST_BACKTRACE: "0", CARGO_PROFILE_DEV_DEBUG: "0", CARGO_PROFILE_TEST_DEBUG: "0" };
+      if (probed) Object.assign(e, { DEV_SPEC_PROBE_OUT: slash(out), DEV_SPEC_PROBE_ROOT: work });
+      if (plan) {
+        e.DEV_SPEC_PROBE_PLAN = path.join(out, "plan.txt");
+        fs.writeFileSync(e.DEV_SPEC_PROBE_PLAN, [...plan].map(([t, id]) => t + "\t" + id).join("\n") + "\n");
+      }
+      const log = path.join(out, "log-0.txt"), res = new Map();
+      const r = await exec("cargo", ["test", "--offline", "--no-fail-fast", "--lib", "--bins", "--tests", "--jobs", String(jobs), ...args], { cwd: at, env: e, log, limitS });
+      let bin = "";
+      for (const l of fs.readFileSync(log, "utf8").split(/\r?\n/)) {
+        const b = /^\s*Running (.+?) \((.+?)\)$/.exec(l), t = /^test (\S+)(?: - should panic)? \.\.\. (ok|FAILED|ignored)/.exec(l);
+        if (b) { bin = path.basename(b[2]).replace(/\.exe$/, ""); real.set(bin, b[1].replace(/^unittests /, "").split("\\").join("/")); }
+        if (t) res.set(testKey(bin, t[1]), { ok: "passed", ignored: "skipped" }[t[2]] || "failed");
+      }
+      if (!res.size) say({ code: "no-result", exit: r.code, late: r.late, log });
+      return res;
+    },
+    // A marked crate is another program (its name ends in a hash of its text) → the clean run's results under the marked names.
+    rename(clean, marked, was) {
+      const names = new Map([...clean].map(([t, s]) => { const [f, n] = splitKey(t); return [stem(f) + "|" + was.get(f) + "|" + n, s]; }));
+      return new Map([...marked.keys()].map((t) => { const [f, n] = splitKey(t); return [t, names.get(stem(f) + "|" + real.get(f) + "|" + n)]; }).filter(([, s]) => s));
+    },
+  };
+}
+
+const RUNNERS = { jest: (c) => jsRunner(c, "jest"), vitest: (c) => jsRunner(c, "vitest"), phpunit: phpRunner, cargo: rustRunner };
+const runnerOf = (runner, ctx) => RUNNERS[runner](ctx);
+
+module.exports = { suitesOf, runnerOf, RUNNERS, reviewEnv, readHits, testKey, splitKey, stopAll, killTree };

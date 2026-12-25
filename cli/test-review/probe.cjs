@@ -1,0 +1,170 @@
+"use strict";
+
+/**
+ * Loaded in every Node process of a run of the test review's copy (NODE_OPTIONS --require), never in the user's own project.
+ *
+ * The question a marked place asks: `__dsp(id, its global)` → true when that place is broken for the test that is running
+ * (DEV_SPEC_PROBE_PLAN). Without a plan (the recording run) it writes which test runs which place, once per pair, and is always
+ * false. Outside a test nothing is ever broken.
+ *
+ * The fence: a broken safeguard must not do for real what it exists to stop. While a test runs, a write or a removal outside the
+ * review's own folder (DEV_SPEC_PROBE_ROOT; the temporary and the home folder are inside it), a program started and a connection
+ * to another machine are refused, and the test is written down (`fence`): the review never judges it.
+ */
+
+const fs = require("fs");
+const path = require("path");
+
+const OUT = process.env.DEV_SPEC_PROBE_OUT, ROOT = process.env.DEV_SPEC_PROBE_ROOT;
+const ALL = 4294967295; // in a plan: every place at once
+const LIMIT_MS = 20000; // a broken place can make a loop endless: the test ends with an error
+
+if (OUT && ROOT && !process.__dsp) {
+  const WIN = process.platform === "win32";
+  const plain = (p) => { const s = path.resolve(p).split(path.sep).join("/"); return WIN ? s.toLowerCase() : s; };
+  const testPath = (p) => plain(/^file:/.test(p) ? require("url").fileURLToPath(p) : p);
+  let plan = null;
+  try { plan = JSON.parse(fs.readFileSync(process.env.DEV_SPEC_PROBE_PLAN, "utf8")); } catch { /* the recording run */ }
+
+  // ---- what is written: `=<n>\t<file>\t<name>` names a test, `<n>:<id>,<id>…` the places it ran, `!<n>\t<what>` the fence. At the
+  // end of every synchronous step: a runner kills its workers without an exit event
+  const file = path.join(OUT, "hits-" + process.pid + "-" + Date.now().toString(36) + ".txt");
+  const append = fs.appendFileSync, numbers = new Map(), seen = [], fresh = new Map();
+  let head = "", waiting = false;
+  const flush = () => {
+    waiting = false;
+    let t = head;
+    head = "";
+    for (const [n, ids] of fresh) t += n + ":" + ids.join(",") + "\n";
+    fresh.clear();
+    if (t) try { append(file, t); } catch { /* the folder is gone */ }
+  };
+  const later = () => { if (!waiting) { waiting = true; queueMicrotask(flush); } };
+  process.on("exit", flush);
+  const numberOf = (f, name) => {
+    const k = f + "\t" + name.replace(/[\r\n]+/g, " ");
+    let n = numbers.get(k);
+    if (n === undefined) { n = numbers.size; numbers.set(k, n); seen[n] = new Set(); head += "=" + n + "\t" + k + "\n"; }
+    return n;
+  };
+
+  // ---- the test that is running → [its file as the runner names it, its full name | ""], or null: no runner in this process
+  let jestGlobal = null; // the global of the test file a Jest worker runs now (it runs one at a time)
+  const vitestName = (task) => {
+    const names = [];
+    for (let t = task; t; t = t.suite) if (t.name && t.type !== "file" && !(t.filepath && !t.suite)) names.unshift(t.name);
+    return names.join(" ");
+  };
+  const current = () => {
+    const w = globalThis.__vitest_worker__ || (jestGlobal && jestGlobal.__vitest_worker__);
+    if (w) return [w.filepath || (w.current && w.current.file && w.current.file.filepath) || "", w.current ? vitestName(w.current) : ""];
+    const e = jestGlobal && jestGlobal.expect, s = e && e.getState && e.getState();
+    return s && s.testPath ? [s.testPath, s.currentTestName || ""] : null;
+  };
+  const files = new Map();
+  const now = () => {
+    let c = null;
+    try { c = current(); } catch { /* the runner is between two files */ }
+    if (!c) return ["?", ""];
+    let f = files.get(c[0]);
+    if (f === undefined) { f = c[0] ? testPath(c[0]) : "?"; files.set(c[0], f); }
+    return [f, c[1]];
+  };
+
+  let running = "", since = 0, calls = 0;
+  process.__dsp = globalThis.__dsp = (id, g) => {
+    if (g && g !== globalThis) jestGlobal = g;
+    const [f, name] = now();
+    if (!plan) {
+      const n = numberOf(f, name);
+      if (!seen[n].has(id)) {
+        seen[n].add(id);
+        if (!fresh.has(n)) fresh.set(n, []);
+        fresh.get(n).push(id);
+        later();
+      }
+      return false;
+    }
+    if (!name) return false;
+    const broken = plan[f] && plan[f][name.replace(/[\r\n]+/g, " ")];
+    if (!broken) return false;
+    if (running !== name) { running = name; since = Date.now(); calls = 0; }
+    else if ((++calls & 1023) === 0 && Date.now() - since > LIMIT_MS) throw new Error("dev-spec: the test did not end with this place broken");
+    return broken === id || broken === ALL;
+  };
+  // What a function answers when its answer is changed: of the same kind, or `true` where there was none.
+  const other = process.__dspOther = globalThis.__dspOther = (v) => {
+    if (v === undefined || v === null) return true;
+    if (Array.isArray(v)) return v.length ? v.slice(0, -1) : [true];
+    if (typeof v === "object") return typeof v.then === "function" ? v.then(other) : v;
+    return typeof v === "boolean" ? !v : typeof v === "number" ? (v === v ? v + 1 : 0) : typeof v === "string" ? v + "~" : v;
+  };
+
+  // ---- the fence
+  const refuse = (what, code) => {
+    const [f, name] = now();
+    if (!name) return null; // the runner's own work, a setup: nothing is broken there
+    const n = numberOf(f, name); // (it adds the test's own line to `head`)
+    head += "!" + n + "\t" + String(what).replace(/\s+/g, " ").slice(0, 200) + "\n";
+    later();
+    return Object.assign(new Error("dev-spec: refused while the tests are reviewed: " + what), { code });
+  };
+  const real = fs.realpathSync.native || fs.realpathSync;
+  const under = plain(real(ROOT)) + "/";
+  // Where a path really is: its nearest folder that exists, links followed.
+  const whereIs = (p) => {
+    const rest = [];
+    for (let d = path.resolve(p); ;) {
+      try { return plain(path.join(real(d), ...rest)); } catch { /* not there: its parent */ }
+      const up = path.dirname(d);
+      if (up === d) return plain(p);
+      rest.unshift(path.basename(d));
+      d = up;
+    }
+  };
+  const asPath = (p) => (Buffer.isBuffer(p) ? p.toString() : p instanceof URL ? require("url").fileURLToPath(p) : p);
+  const outside = (p, op) => {
+    const s = asPath(p);
+    if (typeof s !== "string") return null; // an open file, a wrong argument: Node's own answer
+    if (/^(?:[\\/]{2}[.?][\\/](?:pipe|nul)\b|\/dev\/(?:null|stdout|stderr|tty)$)/i.test(s)) return null;
+    return (whereIs(s) + "/").startsWith(under) ? null : refuse(op + " " + s, "EPERM");
+  };
+  const writes = (flags) => (typeof flags === "number" ? (flags & 3) !== 0 : typeof flags === "string" && /[wa+]/.test(flags));
+  const CHANGES = { // the arguments that name what is changed
+    writeFile: [0], appendFile: [0], rm: [0], rmdir: [0], unlink: [0], truncate: [0], mkdir: [0], mkdtemp: [0], chmod: [0], lchmod: [0], chown: [0], lchown: [0],
+    utimes: [0], lutimes: [0], rename: [0, 1], copyFile: [1], cp: [1], symlink: [1], link: [1], createWriteStream: [0], open: "flags",
+  };
+  const PROMISED = require("util").promisify.custom; // promisify(exec) answers {stdout, stderr} through it
+  const wrap = (o, name, make) => {
+    const was = o[name];
+    if (typeof was !== "function") return;
+    const mine = Object.assign(make(was), was);
+    if (was[PROMISED]) Object.defineProperty(mine, PROMISED, { value: make(was[PROMISED]), enumerable: false });
+    try { o[name] = mine; } catch { /* read-only */ }
+  };
+  const checked = (op, args) => {
+    const at = CHANGES[op];
+    if (at === "flags") return writes(args[1]) ? outside(args[0], op) : null;
+    for (const i of at) { const e = outside(args[i], op); if (e) return e; }
+    return null;
+  };
+  for (const op of Object.keys(CHANGES)) {
+    for (const name of [op, op + "Sync"]) wrap(fs, name, (was) => function (...a) { const e = checked(op, a); if (e) throw e; return was.apply(this, a); });
+    wrap(fs.promises, op, (was) => function (...a) { const e = checked(op, a); return e ? Promise.reject(e) : was.apply(this, a); });
+  }
+  const cp = require("child_process");
+  for (const name of ["spawn", "spawnSync", "exec", "execSync", "execFile", "execFileSync", "fork"]) {
+    wrap(cp, name, (was) => function (...a) { const e = refuse("start " + a[0], "EPERM"); if (e) throw e; return was.apply(this, a); });
+  }
+  wrap(process, "kill", (was) => function (pid, sig) { const e = sig === 0 ? null : refuse("kill " + pid, "EPERM"); if (e) throw e; return was.call(this, pid, sig); });
+  const LOOPBACK = /^(?:localhost|127(?:\.\d{1,3}){3}|::1|\[::1\]|::ffff:127(?:\.\d{1,3}){3}|0\.0\.0\.0|::)$/i;
+  wrap(require("net").Socket.prototype, "connect", (was) => function (...a) {
+    const o = Array.isArray(a[0]) ? a[0][0] : a[0];
+    const host = o && typeof o === "object" ? (o.path ? "" : o.host) : typeof a[1] === "string" && !isNaN(o) ? a[1] : "";
+    const e = host && !LOOPBACK.test(host) ? refuse("connect to " + host, "ECONNREFUSED") : null;
+    if (!e) return was.apply(this, a);
+    process.nextTick(() => this.destroy(e));
+    return this;
+  });
+  try { require("module").syncBuiltinESMExports(); } catch { /* an older Node: `import { rm } from "fs"` keeps the real one */ }
+}

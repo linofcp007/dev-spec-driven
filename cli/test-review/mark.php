@@ -1,0 +1,230 @@
+<?php
+
+/**
+ * Marks PHP files of the test review's copy, read by the project's own PHP (cli/test-review/runners.js starts it): argv[1] is a JSON
+ * file {root, files, first} → {places, bad} on stdout. Every function asks \__dsp(id) first and gives the empty answer of its
+ * declared return type at once when that says yes; one with no safe empty answer is only seen running. What it returns can be
+ * changed (\__dsp_out: "answer"), the condition of an `if` inside a function turned round, and each side of its `&&` and `||` and
+ * each number told apart ("value"). A line stays a line. What starts a program asks DevSpecProbe::program first (the fence:
+ * probe.php), in the packages too — PHPUnit's own needs it to run a test in a process of its own.
+ */
+
+const DSP_PROGRAMS = ['exec', 'shell_exec', 'system', 'passthru', 'proc_open', 'popen', 'pcntl_exec', 'mail'];
+
+$in = json_decode((string) file_get_contents($argv[1]), true);
+$id = $in['first'];
+$places = [];
+$bad = [];
+
+// The statement that gives a declared type's empty answer, or null: none that is safe.
+function dsp_empty(string $type): ?string
+{
+    $t = strtolower($type);
+    if ($t === '' || $t[0] === '?' || $t === 'mixed' || preg_match('/(^|\|)null($|\|)/', $t)) {
+        return 'return null;';
+    }
+    $plain = ['void' => 'return;', 'array' => 'return [];', 'iterable' => 'return [];', 'string' => "return '';", 'int' => 'return 0;', 'float' => 'return 0.0;', 'bool' => 'return false;', 'false' => 'return false;', 'true' => 'return true;'];
+    foreach (explode('|', $t) as $one) {
+        if (isset($plain[$one])) {
+            return $plain[$one];
+        }
+    }
+    return null; // an object, never, static, self
+}
+
+/** @return array{0: string, 1: list<array{id: int, kind: string, name: string, line: int}>} the marked text and its places */
+function dsp_mark(string $src, int &$id, bool $fenceOnly = false): array
+{
+    $tk = PhpToken::tokenize($src, TOKEN_PARSE);
+    $n = count($tk);
+    $edits = [];
+    $places = [];
+    $class = '';
+    // the functions being read: [name, the place of its }, its declared type | null, the id of its answer]; `new class {…}` in one: [2] is false
+    $open = [];
+    $still = -1; // up to here a number must stay as it is written: a default, a static's first value
+    $step = function (int $i, int $by) use ($tk, $n): int { // the next token that is code
+        do {
+            $i += $by;
+        } while ($i >= 0 && $i < $n && $tk[$i]->is([T_WHITESPACE, T_COMMENT, T_DOC_COMMENT]));
+        return $i;
+    };
+    $close = function (int $i) use ($tk, $n): int { // the token that closes the bracket at $i
+        $a = $tk[$i]->text;
+        $b = ['(' => ')', '{' => '}', '[' => ']'][$a];
+        for ($deep = 0; $i < $n; $i++) {
+            if ($tk[$i]->text === $a || ($a === '{' && $tk[$i]->is([T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES]))) {
+                $deep++;
+            } elseif ($tk[$i]->text === $b && --$deep === 0) {
+                return $i;
+            }
+        }
+        return $n;
+    };
+    $text = fn(int $i): string => $i >= 0 && $i < $n ? $tk[$i]->text : '';
+    for ($i = 0; $i < $n; $i++) {
+        $t = $tk[$i];
+        while ($open && $i > end($open)[1]) {
+            array_pop($open);
+        }
+        $owner = $open ? end($open)[0] : '';
+        $inside = $open && end($open)[2] !== false;
+        if ($t->is([T_STRING, T_NAME_FULLY_QUALIFIED]) && in_array(strtolower(ltrim($t->text, '\\')), DSP_PROGRAMS, true) && $text($step($i, 1)) === '(') {
+            $before = $step($i, -1);
+            if ($before < 0 || !$tk[$before]->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION, T_NEW])) {
+                $edits[] = [$t->pos, "(\\DevSpecProbe::program('" . ltrim($t->text, '\\') . "')?:", false];
+                $edits[] = [$tk[$close($step($i, 1))]->pos + 1, ')', true];
+            }
+        }
+        if ($fenceOnly) {
+            continue;
+        }
+        if ($t->is([T_CLASS, T_TRAIT, T_ENUM, T_INTERFACE])) {
+            $k = $step($i, 1);
+            $before = $step($i, -1);
+            if ($k < $n && $tk[$k]->is(T_STRING) && !($before >= 0 && $tk[$before]->is([T_DOUBLE_COLON, T_NEW]))) {
+                $class = $tk[$k]->text;
+            } elseif ($open && $t->is(T_CLASS) && !$tk[$before]->is(T_DOUBLE_COLON)) {
+                for ($k = $i; $k < $n && $text($k) !== '{'; $k++) {
+                    $k = $text($k) === '(' ? $close($k) : $k;
+                }
+                $open[] = [$owner, $close($k), false, 0];
+            }
+        } elseif ($t->is(T_FUNCTION)) {
+            $before = $step($i, -1);
+            if ($before >= 0 && $tk[$before]->is(T_USE)) {
+                continue; // use function …
+            }
+            $k = $step($i, 1);
+            $byRef = $text($k) === '&';
+            $k = $byRef ? $step($k, 1) : $k;
+            $name = $text($k) !== '(' ? $text($k) : '';
+            $k = $name !== '' ? $step($k, 1) : $k;
+            if ($text($k) !== '(') {
+                continue;
+            }
+            $k = $step($close($k), 1);
+            if ($k < $n && $tk[$k]->is(T_USE)) {
+                $k = $step($close($step($k, 1)), 1);
+            }
+            $type = '';
+            if ($text($k) === ':') {
+                for ($k = $step($k, 1); $k < $n && $text($k) !== '{' && $text($k) !== ';'; $k = $step($k, 1)) {
+                    $type .= $text($k);
+                }
+            }
+            if ($text($k) !== '{') {
+                continue; // abstract, an interface's
+            }
+            $end = $close($k);
+            $still = $k;
+            $lazy = false;
+            for ($q = $k; $q < $end && !$lazy; $q++) {
+                $lazy = $tk[$q]->is([T_YIELD, T_YIELD_FROM]);
+            }
+            $full = $name === '' ? $owner : ($class !== '' && !$open ? $class . '::' : '') . $name;
+            $empty = $byRef ? null : ($lazy || in_array(strtolower($name), ['__construct', '__destruct', '__clone'], true) ? 'return;' : dsp_empty($type));
+            $places[] = ['id' => ++$id, 'kind' => $empty === null ? 'seen' : ($name === '' ? 'inner' : 'fn'), 'name' => $full, 'line' => $t->line];
+            $edits[] = [$tk[$k]->pos + 1, $empty === null ? "\\__dsp($id);" : "if(\\__dsp($id))$empty", false];
+            $open[] = [$full, $end, $name === '' || $empty === null || $empty === 'return;' ? null : strtolower($type), 0];
+        } elseif ($inside && $t->is([T_IF, T_ELSEIF]) && $text($k = $step($i, 1)) === '(') {
+            $places[] = ['id' => ++$id, 'kind' => 'if', 'name' => $owner, 'line' => $t->line];
+            $edits[] = [$tk[$k]->pos + 1, '(bool)(', false];
+            $edits[] = [$tk[$end = $close($k)]->pos, ")!==\\__dsp($id)", true];
+            $cuts = [];
+            for ($q = $step($k, 1); $q < $end; $q = $step($q, 1)) {
+                if (in_array($tk[$q]->text, ['(', '[', '{'], true)) {
+                    $q = $close($q);
+                } elseif ($tk[$q]->is([T_BOOLEAN_AND, T_BOOLEAN_OR])) {
+                    $cuts[] = $q;
+                } elseif ($tk[$q]->is([T_COALESCE, T_LOGICAL_AND, T_LOGICAL_OR, T_LOGICAL_XOR, T_FN, T_FUNCTION]) || in_array($tk[$q]->text, ['?', '='], true)) {
+                    $cuts = []; // it binds the sides in its own way
+                    break;
+                }
+            }
+            foreach ($cuts ? [$k, ...$cuts] : [] as $c => $from) {
+                $a = $step($from, 1);
+                $places[] = ['id' => ++$id, 'kind' => 'value', 'name' => $owner, 'line' => $tk[$a]->line];
+                $edits[] = [$tk[$a]->pos, '((bool)(', false];
+                $edits[] = [$tk[$cuts[$c] ?? $end]->pos, ")!==\\__dsp($id))", true];
+            }
+        } elseif ($inside && $t->is(T_RETURN) && end($open)[2] !== null && $text($k = $step($i, 1)) !== ';' && $k < $n && !$tk[$k]->is(T_CLOSE_TAG)) {
+            for ($q = $k; $q < $n && $tk[$q]->text !== ';' && !$tk[$q]->is(T_CLOSE_TAG); $q++) {
+                if (in_array($tk[$q]->text, ['(', '[', '{'], true)) {
+                    $q = $close($q);
+                }
+            }
+            $f = array_key_last($open);
+            if ($q < $n) {
+                if (!$open[$f][3]) {
+                    $places[] = ['id' => $open[$f][3] = ++$id, 'kind' => 'answer', 'name' => $owner, 'line' => $t->line];
+                }
+                $edits[] = [$tk[$k]->pos, '\\__dsp_out(' . $open[$f][3] . ',(', false];
+                $edits[] = [$tk[$q]->pos, "),'" . str_replace("'", '', addslashes($open[$f][2])) . "')", true];
+            }
+        } elseif ($inside && $t->is(T_FN)) {
+            $still = max($still, $close($step($i, 1)));
+        } elseif ($inside && $t->is(T_STATIC) && $tk[$step($i, 1)]->is(T_VARIABLE)) {
+            for ($still = max($still, $i); $still < $n && $tk[$still]->text !== ';';) {
+                $still++;
+            }
+        } elseif ($inside && $i > $still && $t->is([T_LNUMBER, T_DNUMBER]) && !$tk[$step($i, -1)]->is([T_BREAK, T_CONTINUE])) {
+            $places[] = ['id' => ++$id, 'kind' => 'value', 'name' => $owner, 'line' => $t->line];
+            $edits[] = [$t->pos, '(', false];
+            $edits[] = [$t->pos + strlen($t->text), "+(\\__dsp($id)?1:0))", true];
+        }
+    }
+    if (!$edits) {
+        return [$src, []];
+    }
+    // at one place: first what closes there, the inner one (found later) before the outer; then what opens, in order
+    $order = array_keys($edits);
+    usort($order, fn(int $a, int $b): int => $edits[$a][0] <=> $edits[$b][0] ?: ($edits[$a][2] !== $edits[$b][2] ? $edits[$b][2] <=> $edits[$a][2] : ($edits[$a][2] ? $b <=> $a : $a <=> $b)));
+    $out = '';
+    $at = 0;
+    foreach ($order as $k) {
+        [$pos, $s] = $edits[$k];
+        $out .= substr($src, $at, $pos - $at) . $s;
+        $at = $pos;
+    }
+    return [$out . substr($src, $at), $places];
+}
+
+foreach ($in['files'] as $f) {
+    $file = $in['root'] . '/' . $f;
+    $first = $id;
+    try {
+        [$out, $found] = dsp_mark((string) file_get_contents($file), $id);
+        PhpToken::tokenize($out, TOKEN_PARSE); // still PHP, or the file is left as it was
+    } catch (Throwable $e) {
+        $bad[] = $f;
+        $id = $first;
+        continue;
+    }
+    if ($out !== '') {
+        file_put_contents($file, $out);
+        foreach ($found as $p) {
+            $places[] = $p + ['file' => $f];
+        }
+    }
+}
+foreach ($in['packages'] as $dir) { // the packages that start programs (not PHPUnit's own)
+    $all = new RecursiveIteratorIterator(new RecursiveCallbackFilterIterator(
+        new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS),
+        fn(SplFileInfo $e): bool => !$e->isLink() && ($e->isDir() ? !in_array($e->getFilename(), ['phpunit', 'sebastian', 'node_modules'], true) : $e->getExtension() === 'php')
+    ));
+    foreach ($all as $file) {
+        $src = (string) file_get_contents($file->getPathname());
+        if (!preg_match('~\b(?:' . implode('|', DSP_PROGRAMS) . ')\s*\(~i', $src)) {
+            continue;
+        }
+        try {
+            [$out] = dsp_mark($src, $id, true);
+            PhpToken::tokenize($out, TOKEN_PARSE);
+            file_put_contents($file->getPathname(), $out);
+        } catch (Throwable $e) {
+            continue; // left as it is
+        }
+    }
+}
+echo json_encode(['places' => $places, 'bad' => $bad], JSON_INVALID_UTF8_SUBSTITUTE);
