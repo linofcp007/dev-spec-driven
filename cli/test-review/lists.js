@@ -16,7 +16,7 @@
  *               function  no test that runs it notices when it does nothing
  *   look        text      it runs none of the project's functions: it reads files as text (a source, a configuration, a translation)
  *               constant  … it compares values the code declares
- *               own       … it loads nothing of the project: it tests its own data and doubles
+ *               own       … neither: that a file is there, how much a bundle weighs, its own data. Which of them is not said: it can't be seen
  *               shared    … it runs only what every test runs, of its file or of all (a hook that clears a cache): what it checks is something else
  *               Some guard what no function does (every text translated, an installer's options), some only that words did not change
  *   unknown     outside (refused by the fence) · setup (the code runs before the test) · marked (red in the marked copy: it needs
@@ -157,8 +157,6 @@ function importsValue(text, known, own) {
   }
   return false;
 }
-// A test file that names something of the project: a JavaScript module, a crate (or the file it sits in), a PHP class.
-const RE_LOADS = /\bfrom\s+["'][.@~$]|\brequire\(\s*["']\.|^\s*(?:pub\s+)?use\s+(?!(?:std|core|alloc)\b|PHPUnit\b|function\b)\w+(?:::|\\)/m;
 // A module's name → is it the project's own? A package installed beside it is not; one that can't be found may be.
 function ownPackage(src, folder, from) {
   if (/^[.~#$]|^@\/|^\//.test(from)) return true;
@@ -225,8 +223,7 @@ function listsOf(f) {
     else if (v.verdict === "not-judged") unsure(v.stopped ? "outside" : v.rough ? "rough" : "few", t);
     else if (v.verdict === "no-code") {
       if (f.setup.has(splitKey(t)[0])) { unsure("setup", t); continue; }
-      const loads = [...f.covers.get(t)].length > 0 || RE_LOADS.test(text(fileOf(t)).all);
-      look.push(entry(t, RE_READS.test(text(fileOf(t)).all) ? "text" : f.common.has(t) ? "shared" : loads ? "constant" : "own"));
+      look.push(entry(t, RE_READS.test(text(fileOf(t)).all) ? "text" : f.common.has(t) ? "shared" : asksValues(t) ? "constant" : "own"));
     } else if (v.verdict === "silent") {
       const x = text(fileOf(t)), line = lineOf(x.lines, ownName(splitKey(t)[1])), why = pointOf(x.lines, line), all = x.all;
       if (f.setup.has(splitKey(t)[0])) { unsure("setup", t); continue; }

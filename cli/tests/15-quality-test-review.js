@@ -299,8 +299,8 @@ exports.run = async ({ all, eq, spawnIn, runAsync, tmp, require, __dirname }) =>
       return L.listsOf({ src, folder: ".", green: [t], status: new Map([[t, "passed"]]), again: new Map(), fenced: new Map(), places, fileOf: (k) => k.split("\t")[0], covers: new Map([[t, new Set()]]), setup: new Set(), common: new Set(), unread: [],
         review: { green: new Map(), missed: () => [], verdict: () => ({ verdict: "no-code" }) } }).look[0].why;
     };
-    eq([noCode("a.rs", "use std::fs;\nuse my_crate::Info;\n#[test]\nfn a() {}\n"), noCode("b.rs", "use std::fs;\n#[test]\nfn a() {}\n"), noCode("aTest.php", "<?php\nuse My\\Info;\n"), noCode("bTest.php", "<?php\nuse PHPUnit\\Framework\\TestCase;\n"), noCode("c.test.js", "import a from '../s';\n"), noCode("d.test.js", "import { it } from 'vitest';\n")],
-      ["constant", "own", "constant", "own", "constant", "own"], "1.65 the lists: a test that runs no function is said to use nothing of the project only when its file names nothing of it (a type a crate declares is the project's)");
+    eq([noCode("a.rs", "use my_crate::Info;\n#[test]\nfn a() {\n    assert_eq!(read().motor, 3);\n}\n"), noCode("b.rs", "use my_crate::Info;\n#[test]\nfn a() {\n    assert!(true);\n}\n"), noCode("c.test.js", "import { TABLE } from '../s';\nit('a', () => { expect(TABLE.x).toBe(1); });\n"), noCode("d.test.js", "import fs from 'fs';\nit('a', () => { expect(fs.existsSync('x')).toBe(true); });\n")],
+      ["constant", "own", "constant", "own"], "1.65 the lists: a test that runs no function compares a value the code declares, or it is not said what it checks");
     const lanes = (database) => require(path.join(D, "runners.js")).runnerOf("phpunit", { dir: src, pkg: ".", work: src, src, jobs: 6, jobsGiven: true, args: [], env: {}, real: new Map(), notes: { database }, say() {} }).lanes();
     eq([lanes(true), lanes(false)], [1, 6], "1.65 PHPUnit on a database: one run at a time, whatever --jobs says (two wait for each other's locks)");
     const RP = require(path.join(D, "report.js")), I = require(path.join(__dirname, "..", "mcp", "lib", "i18n.js"));
