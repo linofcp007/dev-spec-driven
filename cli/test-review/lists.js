@@ -157,6 +157,8 @@ function importsValue(text, known, own) {
   }
   return false;
 }
+// A test file that names something of the project: a JavaScript module, a crate (or the file it sits in), a PHP class.
+const RE_LOADS = /\bfrom\s+["'][.@~$]|\brequire\(\s*["']\.|^\s*(?:pub\s+)?use\s+(?!(?:std|core|alloc)\b|PHPUnit\b|function\b)\w+(?:::|\\)/m;
 // A module's name → is it the project's own? A package installed beside it is not; one that can't be found may be.
 function ownPackage(src, folder, from) {
   if (/^[.~#$]|^@\/|^\//.test(from)) return true;
@@ -223,7 +225,7 @@ function listsOf(f) {
     else if (v.verdict === "not-judged") unsure(v.stopped ? "outside" : v.rough ? "rough" : "few", t);
     else if (v.verdict === "no-code") {
       if (f.setup.has(splitKey(t)[0])) { unsure("setup", t); continue; }
-      const loads = [...f.covers.get(t)].length > 0 || /\bfrom\s+["'][.@~$]|\brequire\(\s*["']\./.test(text(fileOf(t)).all);
+      const loads = [...f.covers.get(t)].length > 0 || RE_LOADS.test(text(fileOf(t)).all);
       look.push(entry(t, RE_READS.test(text(fileOf(t)).all) ? "text" : f.common.has(t) ? "shared" : loads ? "constant" : "own"));
     } else if (v.verdict === "silent") {
       const x = text(fileOf(t)), line = lineOf(x.lines, ownName(splitKey(t)[1])), why = pointOf(x.lines, line), all = x.all;

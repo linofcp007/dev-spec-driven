@@ -293,6 +293,14 @@ exports.run = async ({ all, eq, spawnIn, runAsync, tmp, require, __dirname }) =>
         shared: { go: [], look: ["shared", "shared"], unknown: [] }, hooks: { go: [], look: ["shared"], unknown: [] }, lost: { go: [], look: [], unknown: ["unfound"] },
       }, "1.65 the lists: a silent test may go only when nothing leaves a doubt — a setup, a function with no other answer, a file not read, a hook's own code, a place that is not found; two of one name are told apart by their groups");
     }
+    const noCode = (f, s) => {
+      fs.writeFileSync(path.join(src, "t", f), s);
+      const t = "t/" + f + "\ta";
+      return L.listsOf({ src, folder: ".", green: [t], status: new Map([[t, "passed"]]), again: new Map(), fenced: new Map(), places, fileOf: (k) => k.split("\t")[0], covers: new Map([[t, new Set()]]), setup: new Set(), common: new Set(), unread: [],
+        review: { green: new Map(), missed: () => [], verdict: () => ({ verdict: "no-code" }) } }).look[0].why;
+    };
+    eq([noCode("a.rs", "use std::fs;\nuse my_crate::Info;\n#[test]\nfn a() {}\n"), noCode("b.rs", "use std::fs;\n#[test]\nfn a() {}\n"), noCode("aTest.php", "<?php\nuse My\\Info;\n"), noCode("bTest.php", "<?php\nuse PHPUnit\\Framework\\TestCase;\n"), noCode("c.test.js", "import a from '../s';\n"), noCode("d.test.js", "import { it } from 'vitest';\n")],
+      ["constant", "own", "constant", "own", "constant", "own"], "1.65 the lists: a test that runs no function is said to use nothing of the project only when its file names nothing of it (a type a crate declares is the project's)");
     const lanes = (database) => require(path.join(D, "runners.js")).runnerOf("phpunit", { dir: src, pkg: ".", work: src, src, jobs: 6, jobsGiven: true, args: [], env: {}, real: new Map(), notes: { database }, say() {} }).lanes();
     eq([lanes(true), lanes(false)], [1, 6], "1.65 PHPUnit on a database: one run at a time, whatever --jobs says (two wait for each other's locks)");
     const RP = require(path.join(D, "report.js")), I = require(path.join(__dirname, "..", "mcp", "lib", "i18n.js"));
