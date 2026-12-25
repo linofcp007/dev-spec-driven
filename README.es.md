@@ -180,7 +180,7 @@ acompañarlo, rehecho por el mismo comando después de cada cambio. Los botones 
 
 **¿Qué tests no sirven para nada?** Pregúntalo así (o `/spec-review tests`). En una copia de tu proyecto, cada test se ejecuta con una
 cosa rota solo para él. La respuesta son cuatro listas: lo que puede irse, lo que se puede juntar, lo que hay que reforzar y el código
-que nadie echaría en falta. "Nunca detectó nada" no es razón para borrar un test; quedarse en verde con el código roto, sí. Nada se borra
+que ningún test echaría en falta. "Nunca detectó nada" no es razón para borrar un test; quedarse en verde con el código roto, sí. Nada se borra
 sin tu sí, y un test cuyo nombre o historia hable de dinero, datos, seguridad o un error antiguo nunca se propone para borrar. Jest, Vitest, PHPUnit y
 `cargo test`; cualquier proyecto git, con o sin `.specs/`. `/eval <feature> useless` hace la misma pregunta a los evals de una
 funcionalidad con IA.

@@ -8,6 +8,7 @@ const code = (s) => "`" + String(s).replace(/`/g, "'") + "`";
 const inline = (s) => String(s).replace(/[\\`*_[\]<>|]/g, "\\$&");
 const nameOf = (e) => (e.name || "—").replace(/^(?:\w+\\)+\w+::/, ""); // PHP: the class is its file's
 const placeOf = (e) => e.file + (e.line ? ":" + e.line : "");
+const titleOf = (e, T) => (e.kind === "inner" ? T.inner(e.name, e.lines.length) : nameOf(e));
 const LISTS = ["remove", "merge", "strengthen", "functions", "look"];
 
 // Entries → the files they are in, the fullest first, and how many each.
@@ -17,6 +18,19 @@ function filesOf(l) {
   const all = [...n].sort((a, b) => b[1] - a[1]);
   return all.slice(0, SHOWN).map(([f, k]) => `${code(f)} (${k})`).join(", ") + (all.length > SHOWN ? ", …" : "");
 }
+
+// The functions no test misses, those with a name first; the ones without, one entry for each function they are inside.
+function gathered(l) {
+  const named = [], inner = new Map();
+  for (const e of l) {
+    const k = e.file + "\n" + e.name, g = inner.get(k);
+    if (e.kind !== "inner") named.push(e);
+    else if (!g) inner.set(k, { ...e, lines: [e.line] });
+    else { g.lines.push(e.line); g.tests = Math.max(g.tests, e.tests); }
+  }
+  return [...named, ...inner.values()];
+}
+const entriesOf = (r, list) => (list === "functions" ? gathered(r[list]) : r[list]);
 
 // One entry → what it says after its name: the reason, what it repeats or leaves alone, what it protects.
 function saysOf(e, list, T) {
@@ -35,9 +49,9 @@ function reportMd(r, T, project) {
   for (const list of LISTS) {
     out.push(`## ${T.lists[list]} (${r[list].length})`, "", r[list].length ? T.about[list] : T.none, "");
     let file = "";
-    for (const e of [...r[list]].sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : (a.line || 0) - (b.line || 0)))) {
-      if (e.file !== file) { file = e.file; out.push(`### ${code(file)}`, ""); }
-      out.push(`- ${e.line ? e.line + " · " : ""}${inline(nameOf(e))} — ${inline(saysOf(e, list, T))}`);
+    for (const e of [...entriesOf(r, list)].sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : (a.line || 0) - (b.line || 0)))) {
+      if (e.file !== file) { file = e.file; out.push("", `### ${code(file)}`, ""); }
+      out.push(`- ${e.line ? [...new Set(e.lines || [e.line])].join(", ") + " · " : ""}${inline(titleOf(e, T))} — ${inline(saysOf(e, list, T))}`);
     }
     if (r[list].length) out.push("");
     if (list === "merge" && r.near.length) out.push(T.near(r.near.length), "");
@@ -58,8 +72,9 @@ function printed(r, T, project) {
   for (const list of LISTS) {
     if (!r[list].length) continue;
     out.push("", `${T.lists[list]} (${r[list].length}) — ${T.about[list]}`);
-    for (const e of r[list].slice(0, SHOWN)) out.push(`  ${placeOf(e)}\n    ${nameOf(e)} — ${saysOf(e, list, T)}`);
-    if (r[list].length > SHOWN) out.push("  " + T.more(r[list].length - SHOWN));
+    const l = entriesOf(r, list);
+    for (const e of l.slice(0, SHOWN)) out.push(`  ${placeOf(e)}\n    ${titleOf(e, T)} — ${saysOf(e, list, T)}`);
+    if (l.length > SHOWN) out.push("  " + T.more(l.length - SHOWN));
   }
   if (LISTS.every((l) => !r[l].length)) out.push("", T.clean);
   const u = Object.keys(r.unknown);

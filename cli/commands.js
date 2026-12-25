@@ -2592,7 +2592,7 @@ const COMMANDS = [
     options: ["suite", "only", "minutes", "workers", "with", "args", "trust-crates", "out", "keep", "clear", "lang"], max: 0, bounds: { minutes: [1, 600], workers: [1, 64] },
     help: `  test-review                     Which tests give a signal when the code breaks: in a COPY of the project, each test runs with one
                                   thing broken for it alone (a function that does nothing, a condition turned round). It lists what
-                                  may go · may be merged · to strengthen · to read, and the code nobody would miss. It deletes
+                                  may go · may be merged · to strengthen · to read, and the code no test would miss. It deletes
                                   nothing; while the code is broken, no test writes outside the copy, starts a program or leaves this
                                   machine (Rust: but for the crates it uses — --trust-crates accepts that; a database stays reachable).
                                   Jest and Vitest (with the project's own typescript), PHPUnit 10+, cargo test; any git project. It runs the

@@ -3329,7 +3329,7 @@ const msg = {
       counted: (t) => `${t.all} testes · ${t.judged} experimentados com o código estragado${t.red ? ` · ${t.red} já não estavam verdes` : ""}`,
       partial: (n) => `O tempo acabou antes de se perguntar tudo (${n} tentativas). Cada teste foi primeiro experimentado com tudo estragado ao mesmo tempo, por isso os que não dão por nada são os primeiros a aparecer; o mesmo comando continua daqui.`,
       unread: (n, l) => `${n} ficheiro(s) de código não puderam ser lidos e ficaram inteiros, por isso nenhum teste foi dado como inútil pelo que verifica aí: ${l.join(", ")}`,
-      lists: { remove: "Podem sair", merge: "Podem juntar-se", strengthen: "A reforçar", functions: "Código de que ninguém daria pela falta", look: "A ler", unknown: "Sem avaliação" },
+      lists: { remove: "Podem sair", merge: "Podem juntar-se", strengthen: "A reforçar", functions: "Código de que nenhum teste daria pela falta", look: "A ler", unknown: "Sem avaliação" },
       about: {
         remove: "Não dão por nada, e o que correm é verificado por outro teste.",
         merge: "Outro teste deu por tudo o que este deu, e os dois estão escritos da mesma maneira, só mudam os valores: um teste com uma tabela.",
@@ -3344,6 +3344,7 @@ const msg = {
       protectsLine: (l) => `diz que protege: ${l.join(", ")}`,
       sameAs: (n, f) => `repete "${n}"${f ? ` (${f})` : ""}`,
       onlyOne: (l) => `o único teste de: ${l.join(", ")}`,
+      inner: (n, k) => (k > 1 ? `${k} funções pequenas sem nome` : "uma função pequena sem nome") + (n ? ` dentro de ${n}` : ""),
       ranBy: (n) => `${n} teste(s) correm-na`,
       near: (n) => `Mais ${n} par(es) seguem o mesmo caminho no código, mas verificam algo próprio: ficam como estão.`,
       more: (n) => `… e mais ${n} no relatório`,

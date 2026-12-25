@@ -3570,7 +3570,7 @@ const msg = {
       counted: (t) => `${t.all} tests · ${t.judged} tried with the code broken${t.red ? ` · ${t.red} not green to begin with` : ""}`,
       partial: (n) => `Time ran out before everything was asked (${n} tries). Every test was first tried with everything broken at once, so the ones that notice nothing are what it finds first; the same command goes on from here.`,
       unread: (n, l) => `${n} code file(s) could not be read and stayed whole, so no test was called useless on what it checks there: ${l.join(", ")}`,
-      lists: { remove: "May go", merge: "May be merged", strengthen: "To strengthen", functions: "Code nobody would miss", look: "To read", unknown: "Not judged" },
+      lists: { remove: "May go", merge: "May be merged", strengthen: "To strengthen", functions: "Code no test would miss", look: "To read", unknown: "Not judged" },
       about: {
         remove: "They notice nothing, and what they run another test does check.",
         merge: "Another test noticed everything this one did, and the two are written the same but for their values: one test with a table.",
@@ -3585,6 +3585,7 @@ const msg = {
       protectsLine: (l) => `it says it protects: ${l.join(", ")}`,
       sameAs: (n, f) => `repeats "${n}"${f ? ` (${f})` : ""}`,
       onlyOne: (l) => `the only test of: ${l.join(", ")}`,
+      inner: (n, k) => (k > 1 ? `${k} small functions without a name` : "a small function without a name") + (n ? ` inside ${n}` : ""),
       ranBy: (n) => `${n} test(s) run it`,
       near: (n) => `${n} other pair(s) go the same way through the code but check something of their own: they stay as they are.`,
       more: (n) => `… and ${n} more in the report`,

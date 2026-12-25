@@ -39,7 +39,7 @@ crowd of them.
 | May go | nothing it runs, broken, made it red, and another test does notice | delete it, once you have read it and it says nothing else |
 | May be merged | another test went the same way through the code, noticed the same, and reads the same but for its values | one test with a table of cases; keep both cases and the clearer name |
 | To strengthen | green with the code broken, and nobody else notices; or it checks nothing and only sees a crash; or it only asks that something is *not* there; or it asks inside a loop that may be empty; or its name says it protects something | the check that is missing, in one line — never a deletion |
-| Code nobody would miss | tests run it, all stay green when it does nothing | one check on what it answers |
+| Code no test would miss | tests run it, all stay green when it does nothing | one check on what it answers |
 | To read | no function of the project runs in it, or only what every test of its file runs | see below |
 
 **To read** holds both kinds. *Keep* the ones that guard what no function does: every text translated, a file the installer
