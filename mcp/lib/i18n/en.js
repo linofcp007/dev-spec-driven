@@ -3569,7 +3569,7 @@ const msg = {
       lists: { remove: "May go", merge: "May be merged", strengthen: "To strengthen", functions: "Code nobody would miss", look: "To read", unknown: "Not judged" },
       about: {
         remove: "They notice nothing, and what they run another test does check.",
-        merge: "Another test noticed everything this one did.",
+        merge: "Another test noticed everything this one did, and the two are written the same but for their values: one test with a table.",
         strengthen: "They stay green with the code broken, and no other test notices either — or their name says they protect something important. Better made to work than deleted.",
         functions: "Tests run these functions, and all stay green when they do nothing.",
         look: "They run no code of the project, so breaking it says nothing about them. Some guard what no function does (every text translated, an installer's options); others only see that the words did not change.",
@@ -3582,6 +3582,7 @@ const msg = {
       sameAs: (n, f) => `repeats "${n}"${f ? ` (${f})` : ""}`,
       onlyOne: (l) => `the only test of: ${l.join(", ")}`,
       ranBy: (n) => `${n} test(s) run it`,
+      near: (n) => `${n} other pair(s) go the same way through the code but check something of their own: they stay as they are.`,
       more: (n) => `… and ${n} more in the report`,
       none: "none",
       clean: "Nothing to remove, merge or strengthen was found.",

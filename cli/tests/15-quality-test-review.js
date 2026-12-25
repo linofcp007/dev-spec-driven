@@ -176,26 +176,43 @@ exports.run = async ({ all, eq, spawnIn, tmp, require, __dirname }) => {
     eq(Object.entries(bodies).map(([k, l]) => l.map((b) => L.pointOf(b.split("\n"), b ? 1 : 0))), Object.entries(bodies).map(([k, l]) => l.map(() => k)), "1.65 a silent test that only asks for an absence, or asks inside a loop, is told from one that asks nothing");
   }
 
+  { // one test twice, with other values: a table; two that only go the same way: two tests
+    const two = (a, b) => L.alike(a.split("\n"), 1, b.split("\n"), 1);
+    const same = [
+      ["it('a', () => {\n  expect(f('x', 1)).toBe(true);\n});", "it(`b`, () => {\n  // the other one\n  expect(f(null, -2.5)).toBe(false,);\n});\n// a helper\nfunction h() {}"],
+      ["public function test_a(): void\n{\n    $this->assertSame('x', f(['k' => 1]));\n}\n}", "public function test_b(): void\n{\n    /* why */\n    $this->assertSame(\"y // no comment\", f(['z' => null]));\n}\n\nprivate function more() { return 3; }"],
+      ["fn a() {\n    assert_eq!(f(1), 2);\n}", "fn b() { assert_eq!(f(30), 40); }"],
+    ];
+    const other = [
+      ["it('a', () => {\n  expect(f(1)).toBe(2);\n});", "it('b', () => {\n  expect(f(1)).toBe(2);\n  expect(f(2)).toBe(2);\n});"],
+      ["function test_a(): void {\n  $this->assertSame(1, f('a'));\n}", "function test_b(): void {\n  $this->assertSame(1, g('a'));\n}"],
+      ["function test_a(): void {\n  $this->assertTrue(f('a'));\n}", "function test_b(): void {\n  $this->assertFalse(f('b'));\n}"],
+    ];
+    all("1.65 two tests are one with a table only when they read the same but for their names, comments and values", {
+      same: same.every(([a, b]) => two(a, b) && two(b, a)), other: other.every(([a, b]) => !two(a, b)), unknown: !L.alike([""], 0, [""], 0),
+    });
+  }
+
   { // the lists: who may go, what is said to protect something, two rows of one table
     const src = path.join(at, "lists");
     fs.mkdirSync(path.join(src, "t"), { recursive: true });
-    fs.writeFileSync(path.join(src, "t/a.test.js"), ["it('plain', …)", "it('refuses a wrong password', …)", "it('one', …)", "it('two', …)", "it.each([1, 2])('row %i', …)", "it('reads', () => readFileSync('x'))", "it('other', …)", "it('no banner', () => { expect(f()).toBeNull(); })", "it('next', …)"].join("\n"));
+    fs.writeFileSync(path.join(src, "t/a.test.js"), ["it('plain', …)", "it('refuses a wrong password', …)", "it('one', …)", "it('two', …)", "it.each([1, 2])('row %i', …)", "it('reads', () => readFileSync('x'))", "it('other', …)", "it('apart', () => { f(); expect(g()).toBe(1); })", "it('no banner', () => { expect(f()).toBeNull(); })", "it('next', …)"].join("\n"));
     const places = new Map([[1, { id: 1, kind: "fn", file: "s.js", line: 3, name: "f" }], [2, { id: 2, kind: "file", file: "s.js", line: 1, name: "" }]]);
-    const V = { plain: "silent", "refuses a wrong password": "silent", one: "repeated", two: "notices", "row 1": "repeated", "row 2": "repeated", reads: "no-code", fenced: "keeps", other: "keeps", "no banner": "silent", "P::test_x#one": "repeated", "P::test_x#two": "repeated" };
+    const V = { plain: "silent", "refuses a wrong password": "silent", one: "repeated", two: "notices", "row 1": "repeated", "row 2": "repeated", reads: "no-code", fenced: "keeps", other: "keeps", "no banner": "silent", apart: "repeated", "P::test_x#one": "repeated", "P::test_x#two": "repeated" };
     const key = (n) => "t/a.test.js\t" + n, tests = Object.keys(V).map(key);
     const review = { green: new Map(tests.map((t) => [t, new Set([1])])), missed: () => [], verdict: (t) => ({ verdict: V[t.split("\t")[1]], tried: 24, runs: 30, noticed: 3, missed: [], by: key({ one: "two", "row 1": "row 2", "row 2": "row 1", "P::test_x#one": "P::test_x#two", "P::test_x#two": "P::test_x#one" }[t.split("\t")[1]] || "two") }) };
     const l = L.listsOf({ src, folder: ".", green: tests, status: new Map(tests.map((t) => [t, "passed"])), again: new Map(), fenced: new Map([[key("fenced"), "start git"]]), covers: new Map(tests.map((t) => [t, new Set([2])])), places, setup: {}, review, fileOf: (t) => t.split("\t")[0] });
     const names = (x) => x.map((e) => e.name + ":" + e.line);
     all("1.65 the lists: silent may go, unless its name says it protects something (then: to strengthen); no code of the project: to read; the fenced: not judged (" + js([names(l.remove), names(l.merge), names(l.strengthen), names(l.look)]) + ")", {
       remove: js(names(l.remove)) === js(["plain:1"]), protects: js(l.strengthen.map((e) => [e.name, e.protects || null])) === js([["no banner", null], ["refuses a wrong password", ["security"]]]) && l.strengthen[0].why === "absent", look: js(l.look.map((e) => [e.name, e.why])) === js([["reads", "text"]]), outside: js(l.unknown.outside.map((e) => e.what)) === js(["start git"]),
-      merge: js(names(l.merge)) === js(["one:3"]),
+      merge: js(names(l.merge)) === js(["one:3"]), near: js(names(l.near)) === js(["apart:8"]),
     });
     const RP = require(path.join(D, "report.js")), I = require(path.join(__dirname, "..", "mcp", "lib", "i18n.js"));
     const r = { suite: { folder: ".", runner: "jest" }, tests: { all: 9, green: 9, judged: 8, red: 0 }, done: false, probes: 40, functions: [{ file: "s.js", line: 3, name: "f", tests: 2 }], ...l };
     for (const lang of ["en", "pt", "es"]) {
       const T = I.msg(lang).testReview, md = RP.reportMd(r, T, "shop"), said = RP.printed(r, T, "shop");
       all("1.65 the report, " + lang + ": every list with its heading, each entry its reason, and that nothing was deleted", {
-        heads: RP.LISTS.every((k) => md.includes(`## ${T.lists[k]} (`)), nothing: md.includes(T.nothing) && said.endsWith(T.nothing), why: md.includes(T.why.silent) && md.includes(T.why.text), protects: said.includes(T.protectsLine([T.protects.security])), partial: md.includes(T.partial(40)), whole: !/undefined|\[object/.test(md + said),
+        heads: RP.LISTS.every((k) => md.includes(`## ${T.lists[k]} (`)), nothing: md.includes(T.nothing) && said.endsWith(T.nothing), why: md.includes(T.why.silent) && md.includes(T.why.text), protects: said.includes(T.protectsLine([T.protects.security])), partial: md.includes(T.partial(40)), near: md.includes(T.near(1)), whole: !/undefined|\[object/.test(md + said),
       });
     }
   }

@@ -4,7 +4,10 @@
  * From verdicts to the lists of the test review: what may go, what may be merged, what must be strengthened, what only a reader can
  * judge — and what was not judged, with its reason. Every entry of `remove` and `merge` is a CANDIDATE: a person says yes, one by one.
  *   remove      silent    it runs the code and stays green however that breaks, and another test does notice
- *   merge       repeated  another test noticed everything this one did, numbers and comparisons too (never two rows of one table)
+ *   merge       repeated  another test noticed everything this one did, numbers and comparisons too, and the two are written the same but
+ *                         for their values (never two rows of one table)
+ *   near        repeated  … and they are written differently: each asks something of its own (the day the clocks change, markup taken out).
+ *                         Counted, never proposed
  *   strengthen  silent    green with everything it runs broken, and no other test notices either — or its name says it protects
  *                         something (money, security, data, a past bug)
  *               absent    … or it only asks that something is not there: code that gives nothing passes too
@@ -38,7 +41,8 @@ const RE_TEST_STARTS = /^\s*(?:(?:it|test|describe|context|specify)\b[\w.]*\s*[(
 const RE_LOOP = /\bforeach\s*\(|\bfor\s*\(|\bfor\s+\w+\s+in\b|\.(?:forEach|every|each)\s*\(/;
 const RE_ABSENT = /\bassert(?:\w*Not[A-Z]\w*|Null|Empty|False)\s*\(|\bassert(?:Same|Equals)\s*\(\s*(?:\[\s*\]|''|""|null|false|0)\s*,|\bassertCount\s*\(\s*0\b|\.not\s*\.|\bto(?:BeNull|BeUndefined|BeFalsy)\s*\(|\btoHaveLength\s*\(\s*0\b|\bto(?:Be|Equal|StrictEqual)\s*\(\s*(?:\[\s*\]|\{\s*\}|""|''|null|undefined|false|0)\s*\)|\bassert!\s*\(\s*!|\.is_(?:none|empty)\(\)/;
 const RE_ASKS = /\bassert\w*!?\s*\(|\bexpect\s*\(/;
-const TEST_LINES = 80; // of a test, read to say why it is silent
+const TEST_LINES = 80; // of a test, read to say why it is silent, or whether it is another one with other values
+const RE_VALUES = /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|(?<![\w$])(?:-?\d[\d._]*n?|null|undefined|true|false)(?![\w$])/g;
 const ownName = (name) => name.replace(/(::\w+)(?:#| with data set ).*$/, "$1"); // PHPUnit: without the row of its table
 const plainWords = (s) => s.replace(/([a-z\d])([A-Z])/g, "$1 $2").replace(/[_\-./\\:#]+/g, " ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
@@ -52,11 +56,24 @@ function lineOf(lines, name) {
   });
   return best;
 }
+// A test's lines, from where it is written to its last bracket (or to the next test, where the brackets do not close).
+function bodyOf(lines, line) {
+  if (!line) return [];
+  let end = line, depth = 0, block = !/\b(?:function|fn)\s+\w/.test(lines[line - 1] || "");
+  while (end < lines.length && end < line + TEST_LINES && !RE_TEST_STARTS.test(lines[end])) end++;
+  for (let i = line - 1; i < end; i++) {
+    for (const c of lines[i].replace(RE_VALUES, "")) if ("([{".includes(c)) { depth++; if (c === "{") block = true; } else if (")]}".includes(c)) depth--;
+    if (block && depth <= 0) return lines.slice(line - 1, i + 1);
+  }
+  return lines.slice(line - 1, end);
+}
+// A test without its name, its comments and its values: two that read the same here are one table with two rows.
+const shapeOf = (lines, line) => bodyOf(lines, line).join("\n").replace(RE_VALUES, (v) => (/^\/[/*]/.test(v) ? "" : "0"))
+  .replace(/\b(function|fn)\s+\w+/, "$1").replace(/^\s*(?:it|test)\b[\w.]*/, "it").replace(/\s+/g, "").replace(/,(?=[)\]}])/g, "");
+const alike = (a, i, b, j) => i > 0 && j > 0 && shapeOf(a, i) === shapeOf(b, j);
 // Why a test that notices nothing may still have a point → "loop" | "absent" | "silent": none was found.
 function pointOf(lines, line) {
-  let end = line;
-  while (end < lines.length && end < line + TEST_LINES && !RE_TEST_STARTS.test(lines[end])) end++;
-  const body = lines.slice(line - 1, end), asks = body.filter((l) => RE_ASKS.test(l)), loop = body.findIndex((l) => RE_LOOP.test(l));
+  const body = bodyOf(lines, line), asks = body.filter((l) => RE_ASKS.test(l)), loop = body.findIndex((l) => RE_LOOP.test(l));
   if (!line || !asks.length) return "silent";
   if (loop >= 0 && !body.slice(0, loop).some((l) => RE_ASKS.test(l))) return "loop";
   return asks.every((l) => RE_ABSENT.test(l)) ? "absent" : "silent";
@@ -97,7 +114,7 @@ function listsOf(f) {
     return out;
   };
 
-  const remove = [], merge = [], strengthen = [], look = [], unknown = {};
+  const remove = [], merge = [], near = [], strengthen = [], look = [], unknown = {};
   const count = { keeps: 0, notices: 0, repeated: 0, silent: 0, "no-code": 0, "not-judged": 0 };
   const unsure = (why, t, what) => { (unknown[why] = unknown[why] || []).push({ file: fileOf(t), name: splitKey(t)[1], ...(what ? { what } : {}) }); };
   for (const t of f.green) {
@@ -121,17 +138,20 @@ function listsOf(f) {
       else remove.push(e);
     } else if (v.verdict === "repeated") {
       const e = entry(t, "repeated", { noticed: v.noticed, by: { file: fileOf(v.by), name: splitKey(v.by)[1] }, key: t, twin: v.by });
-      if (e.by.file !== e.file || (ownName(e.by.name) !== ownName(e.name) && lineOf(text(e.file).lines, e.by.name) !== (e.line || 0))) merge.push(e); // else: two rows of one table
+      const its = text(e.by.file).lines, there = lineOf(its, e.by.name);
+      if (e.by.file === e.file && (ownName(e.by.name) === ownName(e.name) || there === (e.line || 0))) continue; // two rows of one table
+      (alike(text(e.file).lines, e.line || 0, its, there) ? merge : near).push(e);
     }
   }
   // Two tests that repeat each other are one merge.
-  const pairs = new Set(), merged = [];
-  for (const { key, twin, ...e } of merge) { if (pairs.has(twin + "\n" + key)) continue; pairs.add(key + "\n" + twin); merged.push(e); }
+  const pairs = new Set();
+  const once = (l) => l.filter((e) => !pairs.has(e.twin + "\n" + e.key) && pairs.add(e.key + "\n" + e.twin)).map(({ key, twin, ...e }) => e);
+  const merged = once(merge), apart = once(near);
   for (const e of [...remove, ...merged, ...strengthen, ...look]) { const p = protects(e); if (p.length) e.protects = p; }
   // A test that says it protects something and notices nothing is not useless: it is broken.
   const kept = remove.filter((e) => e.protects);
   const functions = review.missed().map((p) => ({ file: p.file, line: p.line, name: p.name, kind: p.kind, tests: p.tests.length, by: { file: fileOf(p.tests[0]), name: splitKey(p.tests[0])[1] } }));
-  return { verdicts: count, remove: remove.filter((e) => !kept.includes(e)), merge: merged, strengthen: [...strengthen, ...kept], functions, look, unknown };
+  return { verdicts: count, remove: remove.filter((e) => !kept.includes(e)), merge: merged, near: apart, strengthen: [...strengthen, ...kept], functions, look, unknown };
 }
 
-module.exports = { listsOf, lineOf, pointOf, plainWords, RE_WORDS };
+module.exports = { listsOf, lineOf, pointOf, alike, plainWords, RE_WORDS };

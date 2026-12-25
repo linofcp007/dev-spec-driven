@@ -29,6 +29,7 @@ function reportMd(r, T, project) {
       out.push(`- ${e.line ? e.line + " · " : ""}${inline(e.name || "—")} — ${inline(saysOf(e, list, T))}`);
     }
     if (r[list].length) out.push("");
+    if (list === "merge" && r.near.length) out.push(T.near(r.near.length), "");
   }
   const u = Object.keys(r.unknown), all = u.reduce((n, k) => n + r.unknown[k].length, 0);
   out.push(`## ${T.lists.unknown} (${all})`, "", all ? T.about.unknown : T.none, "");

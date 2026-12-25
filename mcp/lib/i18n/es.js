@@ -3316,7 +3316,7 @@ const msg = {
       lists: { remove: "Pueden irse", merge: "Pueden juntarse", strengthen: "Por reforzar", functions: "Código que nadie echaría de menos", look: "Por leer", unknown: "Sin evaluar" },
       about: {
         remove: "No notan nada, y lo que ejecutan lo comprueba otro test.",
-        merge: "Otro test notó todo lo que notó este.",
+        merge: "Otro test notó todo lo que notó este, y los dos están escritos igual, solo cambian los valores: un test con una tabla.",
         strengthen: "Siguen verdes con el código roto y ningún otro test lo nota — o su nombre dice que protegen algo importante. Mejor hacer que funcionen que borrarlos.",
         functions: "Hay tests que ejecutan estas funciones, y todos siguen verdes cuando no hacen nada.",
         look: "No ejecutan código del proyecto, así que romperlo no dice nada de ellos. Unos guardan lo que ninguna función hace (todos los textos traducidos, las opciones de un instalador); otros solo ven que las palabras no cambiaron.",
@@ -3329,6 +3329,7 @@ const msg = {
       sameAs: (n, f) => `repite "${n}"${f ? ` (${f})` : ""}`,
       onlyOne: (l) => `el único test de: ${l.join(", ")}`,
       ranBy: (n) => `${n} test(s) la ejecutan`,
+      near: (n) => `Otros ${n} par(es) siguen el mismo camino en el código, pero comprueban algo propio: se quedan como están.`,
       more: (n) => `… y ${n} más en el informe`,
       none: "ninguno",
       clean: "No se encontró nada que borrar, juntar o reforzar.",

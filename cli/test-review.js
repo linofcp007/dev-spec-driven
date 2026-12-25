@@ -13,7 +13,7 @@
  *
  *   findSuites(src)              → { ok, files, suites: [{ name, folder, runner }] } | { ok: false, code }
  *   reviewTests({ src, suite, files, env, minutes, jobs, args, only, extra, say }) → Promise<result>
- *     { ok: true, suite, tests, places, rounds, probes, done, seconds, remove, merge, strengthen, functions, look, unknown } | { ok: false, code, … }
+ *     { ok: true, suite, tests, places, rounds, probes, done, seconds, remove, merge, near, strengthen, functions, look, unknown } | { ok: false, code, … }
  *   reportFile(src, suite)       → where the report goes: ~/.dev-spec/test-review/, never in the project
  *   dropWork(work) · clearCopies(src) · stopAll()
  */

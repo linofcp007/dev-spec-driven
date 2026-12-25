@@ -35,7 +35,7 @@ crowd of them.
 | List | What it means | What to propose |
 |---|---|---|
 | May go | nothing it runs, broken, made it red, and another test does notice | delete it, once you have read it and it says nothing else |
-| May be merged | another test went the same way through the code and noticed the same | one test with a table of cases; keep the clearer name |
+| May be merged | another test went the same way through the code, noticed the same, and reads the same but for its values | one test with a table of cases; keep both cases and the clearer name |
 | To strengthen | green with the code broken, and nobody else notices; or it only asks that something is *not* there; or it asks inside a loop that may be empty; or its name says it protects something | the check that is missing, in one line — never a deletion |
 | Code nobody would miss | tests run it, all stay green when it does nothing | one check on what it answers |
 | To read | no function of the project runs in it | see below |

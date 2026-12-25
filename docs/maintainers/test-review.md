@@ -34,6 +34,9 @@ test, look. Two facts make it cheap enough for a suite of thousands:
   this one runs, and goes every way it goes — each yes and no of a condition or an answer, each place run more than once
   (`sameWay`; the codes: id × 4 + 0 ran · 1 yes · 2 no · 3 again). Without the last two, 747 of 2,264 tests of one real suite were
   "the same", among them "not served from the cache" and "is served". Never two rows of one table. Never in Rust (no such marks).
+- **merge** = repeated AND `alike`: the two read the same without their names, comments and values. Of 36 repeated pairs of that suite read by
+  hand, the 4 alike were real and the other 32 each asked something of its own that no mark sees (the day the clocks change, markup taken
+  out by a library, spaces around a word): they are `near`, counted in the report and never listed.
 - **A list is a candidate, never a verdict.** What says money, data, security or an old bug — its name, or the commit that wrote its line
   — never goes to `remove`. A silent test that only asks for an absence, or asks inside a loop, goes to `strengthen`: `pointOf`.
 - **A test that runs no function of the project is `look`**, never `remove`: half of them guard what no function does (every text
