@@ -74,10 +74,11 @@ function markJs(ts, file, text, next) {
     const turned = (n, what, own) => around(n, `${GIVE("__dspIf")}(${place(what, n, own)},(`, "),globalThis)");
     const reached = (n, own) => around(n, `(${ASK(place("path", n, own))},(`, "))");
     // what a function answers: an element, an object or a function is no plain value to change
+    const changes = (e) => !(ts.isObjectLiteralExpression(e) || ts.isFunctionLike(e) || ts.isNewExpression(e) || ts.isJsxElement(e) || ts.isJsxSelfClosingElement(e) || ts.isJsxFragment(e));
     const answers = (f, own) => {
       let id = 0;
       const one = (e) => {
-        if (!e || ts.isObjectLiteralExpression(e) || ts.isFunctionLike(e) || ts.isNewExpression(e) || ts.isJsxElement(e) || ts.isJsxSelfClosingElement(e) || ts.isJsxFragment(e)) return;
+        if (!e || !changes(e)) return;
         id = id || place("answer", f, own);
         around(e, `${GIVE("__dspOut")}(${id},(`, "),globalThis)");
       };
@@ -105,6 +106,11 @@ function markJs(ts, file, text, next) {
           edits.push([base + at, `;if(${ASK(id)})return;`, false]);
         } else edits.push([base + start(n.body), `(${ASK(id)}?undefined:(`, false], [base + n.body.end, "))", true]);
         if (name && !derived && !n.asteriskToken) answers(n, own);
+      }
+      const first = ts.isPropertyDeclaration(n) && n.initializer && ts.isClassLike(n.parent) && !(n.modifiers || []).some((k) => k.kind === K.StaticKeyword || k.kind === K.DeclareKeyword) ? bare(n.initializer) : null;
+      if (first) {
+        within = true;
+        if (changes(first) && !/^\$/.test(first.getText(sf))) { own = nameOf(n) || own; around(first, `${GIVE("__dspOut")}(${place("answer", n, own)},(`, "),globalThis)"); } // ($state(…): Svelte wants it bare)
       }
       const c = ts.isIfStatement(n) ? n.expression : ts.isConditionalExpression(n) ? n.condition : null;
       if (c) { turned(c, "if", own); if (within) sides(c, own); }

@@ -15,6 +15,7 @@ if (!function_exists('__dsp')) {
         public static ?array $plan = null; // test → the place broken for it; null: the recording run
         /** @var resource|null */
         public static $out = null;
+        public static bool $notes = false; // the recording run: which test runs which place
         /** @var array<string, array<int, int>> */
         public static array $seen = [];
         /** @var array<string, int> */
@@ -22,6 +23,9 @@ if (!function_exists('__dsp')) {
         public static float $since = 0.0;
         public static int $calls = 0;
         public static bool $fenced = false;
+        public static int $mailed = 0;
+        /** @var list<string> */
+        public static array $far = []; // PHP's own kinds of address that are no file of this machine
         public static string $file = ''; // the test class that is being prepared, by its file
 
         public static function start(string $test): void
@@ -51,6 +55,22 @@ if (!function_exists('__dsp')) {
                 self::$seen[self::$test][$id] = $had | 1 << $kind;
                 self::write($id * 4 + $kind);
             }
+        }
+
+        /** A test is over. error_log() sends mail by itself: its "mail program" (runners.js) only writes that it was called. */
+        public static function end(): void
+        {
+            $f = getenv('DEV_SPEC_PROBE_MAILED');
+            if ($f && self::$test !== '') {
+                clearstatcache(true, $f);
+                $size = (int) @filesize($f);
+                if ($size > self::$mailed) {
+                    self::$mailed = $size;
+                    self::refused('send a mail (error_log)');
+                }
+            }
+            self::$test = '';
+            self::$broken = 0;
         }
 
         /** What this process may not do was asked for: written down, and answered as a failure (the functions below). */
@@ -99,9 +119,9 @@ if (!function_exists('__dsp')) {
                 return;
             }
             self::$fenced = true;
-            foreach (array_intersect(['http', 'https', 'ftp', 'ftps'], stream_get_wrappers()) as $w) {
+            foreach (array_intersect(self::$far, stream_get_wrappers()) as $w) {
                 stream_wrapper_unregister($w);
-                stream_wrapper_register($w, DevSpecNoWay::class, STREAM_IS_URL);
+                stream_wrapper_register($w, DevSpecNoWay::class); // (said to be no URL: allow_url_fopen is off)
             }
             $all = explode("\n", $roots);
             $mine = explode("\n", (string) getenv('DEV_SPEC_PROBE_MINE')); // the user's home and project: no folder that holds one
@@ -145,6 +165,18 @@ if (!function_exists('__dsp')) {
         if (!function_exists('proc_open')) { function proc_open($command, $descriptor_spec, &$pipes, $cwd = null, $env_vars = null, $options = null) { return DevSpecProbe::process($pipes); } }
         if (!function_exists('proc_close')) { function proc_close($process) { return 1; } }
         if (!function_exists('mail')) { function mail($to, $subject, $message, $additional_headers = [], $additional_params = '') { return DevSpecProbe::refused('send a mail'); } }
+        if (extension_loaded('mbstring') && !function_exists('mb_send_mail')) { function mb_send_mail($to, $subject, $message, $additional_headers = [], $additional_params = null) { return DevSpecProbe::refused('send a mail'); } }
+        if (!function_exists('syslog')) { function syslog($priority, $message) { DevSpecProbe::refused('write in the log of the system'); return true; } }
+        if (!function_exists('dl')) { function dl($extension_filename) { return DevSpecProbe::refused('load a library'); } }
+        if (extension_loaded('posix') && !function_exists('posix_kill')) { function posix_kill($process_id, $signal) { return DevSpecProbe::refused('stop a program (posix_kill)'); } }
+        if (!function_exists('stream_socket_sendto')) { function stream_socket_sendto($socket, $data, $flags = 0, $address = '') { return $address === '' ? fwrite($socket, $data) : DevSpecProbe::refused('send to ' . $address); } }
+        if (extension_loaded('ftp') && !function_exists('ftp_connect')) { function ftp_connect($hostname, $port = 21, $timeout = 90) { return DevSpecProbe::refused('connect to ' . $hostname); } }
+        if (extension_loaded('ftp') && !function_exists('ftp_ssl_connect')) { function ftp_ssl_connect($hostname, $port = 21, $timeout = 90) { return DevSpecProbe::refused('connect to ' . $hostname); } }
+        if (extension_loaded('imap') && !function_exists('imap_open')) { function imap_open($mailbox, $user, $password, $flags = 0, $retries = 0, $options = []) { return DevSpecProbe::refused('open a mailbox'); } }
+        if (extension_loaded('imap') && !function_exists('imap_mail')) { function imap_mail($to, $subject, $message, $additional_headers = null, $cc = null, $bcc = null, $return_path = null) { return DevSpecProbe::refused('send a mail'); } }
+        if (extension_loaded('ldap') && !function_exists('ldap_connect')) { function ldap_connect($uri = null, $port = 389) { return DevSpecProbe::refused('connect to ' . $uri); } }
+        if (extension_loaded('ssh2') && !function_exists('ssh2_connect')) { function ssh2_connect($host, $port = 22, $methods = [], $callbacks = []) { return DevSpecProbe::refused('connect to ' . $host); } }
+        if (extension_loaded('sockets') && !function_exists('socket_sendmsg')) { function socket_sendmsg($socket, $message, $flags = 0) { return DevSpecProbe::refused('send a message (socket_sendmsg)'); } }
         if (!function_exists('fsockopen')) { function fsockopen($hostname, $port = -1, &$error_code = null, &$error_message = null, $timeout = null) { $error_message = 'refused'; return DevSpecProbe::refused('connect to ' . $hostname); } }
         if (!function_exists('pfsockopen')) { function pfsockopen($hostname, $port = -1, &$error_code = null, &$error_message = null, $timeout = null) { $error_message = 'refused'; return DevSpecProbe::refused('connect to ' . $hostname); } }
         if (!function_exists('stream_socket_client')) { function stream_socket_client($address, &$error_code = null, &$error_message = null, $timeout = null, $flags = 4, $context = null) { $error_message = 'refused'; return DevSpecProbe::refused('connect to ' . $address); } }
@@ -169,11 +201,14 @@ if (!function_exists('__dsp')) {
     });
 
     (function (): void {
+        DevSpecProbe::$far = array_values(array_diff(stream_get_wrappers(), ['file', 'php', 'data', 'glob', 'phar', 'zip', 'compress.zlib', 'compress.bzip2', 'compress.zstd']));
         $out = getenv('DEV_SPEC_PROBE_OUT');
         $plan = getenv('DEV_SPEC_PROBE_PLAN');
         if ($plan) {
             DevSpecProbe::$plan = json_decode((string) file_get_contents($plan), true);
-        } elseif ($out) {
+        }
+        if ($out) { // (with a plan: what a broken place asked for and was refused)
+            DevSpecProbe::$notes = !$plan;
             DevSpecProbe::$out = fopen($out . '/hits-' . getmypid() . '-' . bin2hex(random_bytes(4)) . '.txt', 'ab');
         }
     })();
@@ -186,7 +221,7 @@ if (!function_exists('__dsp')) {
             }
             return DevSpecProbe::$broken === $id || DevSpecProbe::$broken === DevSpecProbe::ALL;
         }
-        if (DevSpecProbe::$out !== null) {
+        if (DevSpecProbe::$notes) {
             DevSpecProbe::note($id, isset(DevSpecProbe::$seen[DevSpecProbe::$test][$id]) ? 3 : 0);
         }
         return false;
@@ -196,7 +231,7 @@ if (!function_exists('__dsp')) {
     function __dsp_if(int $id, bool $v): bool
     {
         $broken = __dsp($id);
-        if (DevSpecProbe::$out !== null) {
+        if (DevSpecProbe::$notes) {
             DevSpecProbe::note($id, $v ? 1 : 2);
         }
         return $broken ? !$v : $v;
@@ -213,7 +248,7 @@ if (!function_exists('__dsp')) {
     function __dsp_out(int $id, mixed $v, string $type): mixed
     {
         $broken = __dsp($id);
-        if (DevSpecProbe::$out !== null) {
+        if (DevSpecProbe::$notes) {
             DevSpecProbe::note($id, $v ? 1 : 2);
         }
         if (!$broken || is_object($v) || is_resource($v)) {

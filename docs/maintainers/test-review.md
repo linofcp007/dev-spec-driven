@@ -20,8 +20,9 @@ test, look. Two facts make it cheap enough for a suite of thousands:
   `vendor` and the WordPress around a plugin (wp-admin, wp-includes, plugins, themes — never its configuration, uploads or node_modules)
   are copied, what a link points to as well, because PHP's `open_basedir` lets a folder be written or not read. `removeTree` never
   follows a link — any other recursive removal of a work folder empties the user's node_modules.
-- `mark-js.js` (the project's own `typescript` parses) · `mark.php` (the project's own PHP) · `mark-rust.js` (its text) — a line stays a
-  line, and a file that can't be read whole is left as it is and counted (`unread`).
+- `mark-js.js` (the project's own `typescript` parses) · `mark.php` (the project's own PHP) · `mark-rust.js` (its text; `rust-ways.js`: what reaches out of
+  it) — a line stays a line, and a file that can't be read whole is left as it is and counted (`unread`).
+- `results-jest.cjs` (and three lines of the config written for Vitest) — each file's results as it ends: a run stopped at its limit keeps them.
 - `probe.cjs` · `probe.php` + `probe-phpunit.php` · `probe.rs` — what the marks ask, what is written down, the fence.
 - `runners.js` — which suites a project has, each runner's command line, its results. `plan.js` — pure: what is asked next, the verdict.
   `lists.js` — verdicts to lists. `report.js` — the words (i18n `testReview`).
@@ -34,15 +35,25 @@ test, look. Two facts make it cheap enough for a suite of thousands:
   written down, and none of its tests is judged). The environment loses its secrets (by name, or an address or a connection text that
   holds one), home and temp are inside the work folder. The first, unprobed run is the user's own suite as it is: no fence there.
   - PHP: `open_basedir` = the work folder; what connects or starts a program is switched off (`PHP_OFF`; Windows' COM and FFI by their own settings) and defined again to refuse and
-    say so (PHP 8 allows it), whoever calls it and by whatever way; http(s) and ftp(s) are a stream that refuses. PHPUnit's isolation needs
+    say so (PHP 8 allows it), whoever calls it and by whatever way; every address that is no file of this machine is a stream that refuses.
+    `sendmail_path` and `allow_url_fopen` are for `error_log(…, 1, …)` and `stream_wrapper_restore`, which can't be switched off: tests use them. PHPUnit's isolation needs
     `proc_open`: a test it runs in a process of its own is `outside`.
-  - Rust: the marks turn std::fs's functions and `Command`, by whatever name a file gives them (`usesOf`), into the fence's own. A file that
-    opens a connection, hands such a function on or uses a crate known to write is `opens()`: its tests are not judged. A crate that
-    does it by itself is not seen, so a cargo suite needs `--trust-crates`.
-  - NOT fenced, and said: a database (on this machine or named by the project's settings), a native module, a name lookup (DNS). Run it only where
+  - Rust: **a closed rule, never a list of what to look for** (rust-ways.js). A call whose name surely is std's goes through the fence's own
+    function. Whatever else in a function's body MAY reach out — a name another file re-exports, a macro whose body does, a static, a
+    function of another language, tokio's `fs` — makes that function `opens()`: its tests are not judged, and with anything broken it
+    panics (on a thread without a test's name too: who it works for can't be told). `worldOf` reads every file first, until no new name is
+    found. cli/tests/test-review-rust-shapes.js holds 63 ways to write one: a new one goes there first. A crate that writes by itself is not
+    seen, so a cargo suite needs `--trust-crates`.
+  - NOT fenced, and said: a database (on this machine or named by the project's settings), a native module, a name lookup (DNS), PHP's SoapClient
+    from 8.5 on (no `disable_classes`). Run it only where
     those would do no harm.
   - A change to a probe: replay the ways out — 15-quality-test-review.js's `WAYS`, the kit's `reaches out` rows — and a test that leaves work
     behind (an awaited delete, 30 ms late), in Jest and in Vitest.
+- **A refusal is no answer.** In a round too the probe writes down what it refused: that test is `stopped` for that place — green, it would say
+  "noticed nothing" of a deletion the fence hid. Red elsewhere, it keeps its verdict; without one it is `outside`.
+- **A wait has an end** (`waitsOf`, the probes' `setTimeout`): broken code never answers, and a test that gives itself two minutes takes them. With
+  everything broken each gets twice its file's longest test (1.5 s at least), with one place twice the whole file (5 s at least). One server's 6,170
+  tests took the whole time and gave no result before that.
 - **Everything broken at once is asked first**: one run of the suite, and a test still green there is likely to notice nothing. **silent** needs
   that AND min(24, all) places tried one at a time, all green. One place in four was not enough: a test of a refusal misses a function
   that answers nothing (`fn`) and not one that answers yes (`answer`). The tests still green come next, alone (`this.about`): their files run
@@ -52,15 +63,17 @@ test, look. Two facts make it cheap enough for a suite of thousands:
 - **"May go" is what is left when no doubt is.** Out of it goes a silent test whose file sets up what it checks (`setup`), that runs a function
   with no other answer to give (`seen`: an object is handed back as it is), whose suite has a file nobody could read (`unread`), that runs
   only what every test runs, of its file or of all (a hook's own code: `shared`, to read), whose place in the file is not found or is two
-  (`unfound`), that runs at the same time as others (`together`), and one with no check at all (`bare`, to strengthen: it still sees
-  a crash). Seven of these were useful tests in a review of this command, each listed to go.
+  (`unfound`), that runs at the same time as others (`together`), one with no check at all (`bare`, to strengthen: it still sees
+  a crash), and one whose file takes more than functions from the project — a table, a constant, a field (`asksValues`: `constant`, to
+  read). Seven of these were useful tests in a review of this command, each listed to go.
 - **repeated** needs four things: the twin noticed all this one did, was compared on up to 6 numbers and comparisons too, runs every place
   this one runs, and goes every way it goes — each yes and no of a condition or an answer, each place run more than once
   (`sameWay`; the codes: id × 4 + 0 ran · 1 yes · 2 no · 3 again). Without the last two, 747 of 2,264 tests of one real suite were
   "the same", among them "not served from the cache" and "is served". Never two rows of one table. Never in Rust (no such marks).
 - **merge** = repeated AND `alike`: the two read the same without their names, comments and values. Of 36 repeated pairs of that suite read by
   hand, the 4 alike were real and the other 32 each asked something of its own that no mark sees (the day the clocks change, markup taken
-  out by a library, spaces around a word): they are `near`, counted in the report and never listed.
+  out by a library, spaces around a word): they are `near`, counted in the report and never listed. So are two under different hooks
+  (`sameSetUp`: a clock at ten, a clock at three).
 - **A list is a candidate, never a verdict.** What says money, data, security or an old bug — its name, or the commit that wrote its line
   — never goes to `remove`. A silent test that only asks for an absence, or asks inside a loop, goes to `strengthen`: `pointOf`.
 - **A test that runs no function of the project is `look`**, never `remove`: half of them guard what no function does (every text
@@ -81,6 +94,8 @@ The same question for an eval item: does it need the instruction it is there for
 prompt; one that passes again is `idle`. Scores, thresholds, the baseline and the exit code never change with it.
 
 ## History
+- **1.65, a second review** — it deleted files outside the copy through three ways to write it in Rust, sent mail from PHP, and found two more
+  kinds of useful test in "may go". The Rust fence was a list of names: it is a closed rule since.
 - **1.65, its review** — the fence was open between two tests of Vitest and for what a test left behind; the WordPress around a plugin was links, so a
   broken guard could have removed the user's other plugins; Rust's `use std::fs::remove_file` went past the marks; PHP's sockets were
   open. Seven kinds of useful test were in "may go". What each became is in the rules above.

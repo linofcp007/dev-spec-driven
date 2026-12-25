@@ -21,16 +21,21 @@ const { spawn, spawnSync } = require("child_process");
 const { fromPathOnly } = require("../git.js");
 const { slash, isTestFile } = require("./copy.js");
 const { markJs } = require("./mark-js.js");
-const { markRust } = require("./mark-rust.js");
+const { markRust, maskRust } = require("./mark-rust.js");
+const { worldOf } = require("./rust-ways.js");
+const { ALL } = require("./plan.js");
 
 const WIN = process.platform === "win32";
 const FILE_MAX = 600000;   // a bigger source is generated, or data
 const LINE_MAX = 24000;    // Windows cuts a command line at 32,767 characters
 const DEATHS_MAX = 40;     // PHP: a fatal error ends the process; the rest run again without the test that hit it
+const WAIT_ALL_MS = 1500, WAIT_ONE_MS = 5000; // a test with something broken may wait for ever: how long it gets, or twice what it takes
 const SMALL_LANES = 4;   // runs of a few files at the same time
+const LOOKED = "look outside the review's folder"; // probe-phpunit.php writes it
 const testKey = (file, name) => file + "\t" + String(name).replace(/[\r\n]+/g, " ");
 const splitKey = (t) => { const i = t.indexOf("\t"); return [t.slice(0, i), t.slice(i + 1)]; };
 const plain = (p) => { const s = slash(path.resolve(p)); return WIN ? s.toLowerCase() : s; }; // probe.cjs writes the same
+const linesOf = (p) => { try { return fs.readFileSync(p, "utf8").split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; } };
 const readJson = (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } };
 
 // ---- a run ---------------------------------------------------------------------------------------------------------------------
@@ -149,14 +154,26 @@ function jsRunner(ctx, runner) {
   const config = () => {
     const mine = ["vitest.config", "vite.config"].flatMap((n) => [".ts", ".mts", ".js", ".mjs", ".cts", ".cjs"].map((e) => n + e)).find((f) => fs.existsSync(path.join(at, f)));
     const file = path.join(at, "vitest.dev-spec.mjs");
-    if (!fs.existsSync(file)) fs.writeFileSync(file, `import { loadConfigFromFile, mergeConfig } from ${JSON.stringify(vite())};
+    if (!fs.existsSync(file)) fs.writeFileSync(file, `import { appendFileSync } from "node:fs";
+import { loadConfigFromFile, mergeConfig } from ${JSON.stringify(vite())};
 export default async (env) => {
   const own = ${JSON.stringify(mine || "")};
   const r = own ? await loadConfigFromFile(env, own, ${JSON.stringify(slash(at))}) : null;
-  return mergeConfig(r ? r.config : {}, { server: { fs: { strict: false } } });
+  const c = mergeConfig(r ? r.config : {}, { server: { fs: { strict: false } } });
+  return { ...c, test: { ...c.test, reporters: ["json", lines] } };
 };
+// the results of each file as it ends (Vitest 3 on): a run that is ended at its limit keeps them
+const lines = { onTestModuleEnd(m) {
+  const all = [...m.children.allTests()].map((t) => { const up = []; for (let p = t.parent; p && p.type === "suite"; p = p.parent) up.unshift(p.name); return { ancestorTitles: up, title: t.name, status: t.result().state }; });
+  appendFileSync(process.env.DEV_SPEC_PROBE_LINES, JSON.stringify({ name: m.moduleId, assertionResults: all }) + "\\n");
+} };
 `);
     return "vitest.dev-spec.mjs";
+  };
+  // How long each file's tests may wait in this run: { file: ms }, from what the marked suite took with nothing broken.
+  const waitsOf = (plan) => {
+    const took = ctx.notes.took || {}, files = new Set([...plan.keys()].map((t) => splitKey(t)[0])), all = [...plan.values()].every((id) => id === ALL);
+    return Object.fromEntries([...files].map((f) => { const [whole, longest] = took[f] || [0, 0]; return [f, all ? Math.max(WAIT_ALL_MS, 2 * longest) : Math.max(WAIT_ONE_MS, 2 * whole)]; }));
   };
   const typescript = () => above(dir, pkg, "node_modules/typescript") || above(dir, ".", "node_modules/typescript");
   return {
@@ -179,6 +196,8 @@ export default async (env) => {
       const e = { ...own.vars, ...env, ...(own.vars.TZ ? { TZ: own.vars.TZ } : {}) }, res = new Map();
       if (probed) Object.assign(e, { DEV_SPEC_PROBE_OUT: out, DEV_SPEC_PROBE_ROOT: work, NODE_OPTIONS: `--require "${slash(path.join(__dirname, "probe.cjs"))}"` });
       if (plan) {
+        e.DEV_SPEC_PROBE_WAITS = path.join(out, "waits.json");
+        fs.writeFileSync(e.DEV_SPEC_PROBE_WAITS, JSON.stringify(waitsOf(plan)));
         const o = {};
         for (const [t, id] of plan) { const [f, n] = splitKey(t); (o[f] = o[f] || {})[n] = id; }
         e.DEV_SPEC_PROBE_PLAN = path.join(out, "plan.json");
@@ -186,14 +205,15 @@ export default async (env) => {
       }
       const bin = above(dir, pkg, runner === "jest" ? "node_modules/jest/bin/jest.js" : "node_modules/vitest/vitest.mjs");
       for (const [i, some] of chunks(files || []).entries()) {
-        const json = path.join(out, `results-${i}.json`), log = path.join(out, `log-${i}.txt`);
+        const json = path.join(out, `results-${i}.json`), lines = path.join(out, `results-${i}.jsonl`), log = path.join(out, `log-${i}.txt`);
         const a = runner === "jest"
-          ? ["--ci", "--json", "--outputFile=" + json, ...workers, "--cacheDirectory=" + path.join(work, "jest-cache"), ...args, ...(some.length ? ["--runTestsByPath", ...some] : [])]
-          : ["run", "--config=" + config(), "--reporter=json", "--outputFile=" + json, ...workers, ...args, ...some];
-        const r = await exec(process.execPath, [bin, ...a], { cwd: at, env: e, log, limitS }), j = readJson(json);
-        if (!j) { say({ code: "no-result", exit: r.code, late: r.late, log }); continue; }
+          ? ["--ci", "--json", "--outputFile=" + json, ...workers, "--cacheDirectory=" + path.join(work, "jest-cache"), "--reporters=default", "--reporters=" + path.join(__dirname, "results-jest.cjs"), ...args, ...(some.length ? ["--runTestsByPath", ...some] : [])]
+          : ["run", "--config=" + config(), "--outputFile=" + json, ...workers, ...args, ...some];
+        const r = await exec(process.execPath, [bin, ...a], { cwd: at, env: { ...e, DEV_SPEC_PROBE_LINES: lines }, log, limitS }), j = readJson(json) || { testResults: linesOf(lines) };
+        if (!j.testResults.length) { say({ code: "no-result", exit: r.code, late: r.late, log }); continue; }
         for (const f of j.testResults) {
           const n = plain(f.name);
+          if (probed && !plan && f.endTime) (ctx.notes.took = ctx.notes.took || {})[n] = [Math.round(f.endTime - f.startTime), Math.round(Math.max(0, ...f.assertionResults.map((t) => t.duration || 0)))];
           real.set(n, slash(path.relative(at, f.name)));
           for (const t of f.assertionResults) {
             const k = testKey(n, [...(t.ancestorTitles || []), t.title].filter(Boolean).join(" "));
@@ -209,7 +229,9 @@ export default async (env) => {
 // ---- PHPUnit -------------------------------------------------------------------------------------------------------------------------
 // What starts a program or reaches another machine is off in a probed run, and probe.php's own functions of those names refuse it and
 // say so.
-const PHP_OFF = "exec,shell_exec,system,passthru,popen,proc_open,proc_close,pcntl_exec,mail,fsockopen,pfsockopen,stream_socket_client,socket_connect,socket_sendto,curl_exec,curl_multi_exec";
+const PHP_OFF = "exec,shell_exec,system,passthru,popen,proc_open,proc_close,pcntl_exec,mail,mb_send_mail,fsockopen,pfsockopen,stream_socket_client,stream_socket_sendto,"
+  + "socket_connect,socket_sendto,socket_sendmsg,curl_exec,curl_multi_exec,ftp_connect,ftp_ssl_connect,imap_open,imap_mail,ldap_connect,ssh2_connect,syslog,posix_kill,dl,"
+  + "snmpget,snmpgetnext,snmpwalk,snmprealwalk,snmpwalkoid,snmpset,snmp2_get,snmp2_getnext,snmp2_walk,snmp2_real_walk,snmp2_set,snmp3_get,snmp3_getnext,snmp3_walk,snmp3_real_walk,snmp3_set";
 // The program behind `php` (on Windows often a .bat, which no process can be started from) and the ini it reads.
 let php = null;
 function phpProgram(env) {
@@ -230,7 +252,11 @@ function phpRunner(ctx) {
     const ini = ["-d", "memory_limit=2G", "-d", "auto_prepend_file=" + path.join(__dirname, "probe.php")];
     if (probed) {
       Object.assign(e, { DEV_SPEC_PROBE_OUT: out, DEV_SPEC_PROBE_ROOTS: [work, __dirname].map(dirUrl).join("\n"), DEV_SPEC_PROBE_MINE: [os.homedir(), ctx.src].map(dirUrl).join("\n"), WP_TESTS_SKIP_INSTALL: "1" }); // (installed by the clean run: that starts a program)
-      ini.push("-d", "disable_functions=" + PHP_OFF, "-d", "disable_classes=COM,DOTNET", "-d", "ffi.enable=0"); // (Windows' own programs, any library)
+      ini.push("-d", "disable_functions=" + PHP_OFF, "-d", "disable_classes=COM,DOTNET,SoapClient,SNMP", "-d", "ffi.enable=0"); // (Windows' own programs, any library)
+      // error_log() sends mail too, and so would a stream_wrapper_restore("http") connect: these two only the start of PHP can say
+      const mailed = path.join(out, `mailed-${n}.txt`);
+      e.DEV_SPEC_PROBE_MAILED = mailed;
+      ini.push("-d", mailed.includes("'") ? "sendmail_path=exit 1" : `sendmail_path='echo mail >> "${mailed}"'`, "-d", "allow_url_fopen=0");
     }
     if (plan) {
       const o = {};
@@ -310,8 +336,9 @@ function rustRunner(ctx) {
     code: (f) => /(?:^|\/)src\/.*\.rs$/.test(f),
     mark(files, next) {
       const probe = fs.readFileSync(path.join(__dirname, "probe.rs"), "utf8"), places = [];
-      for (const f of files) {
-        const p = path.join(dir, f), root = RE_CRATE_ROOT.test(f), r = markRust(fs.readFileSync(p, "utf8"), next);
+      const texts = files.map((f) => fs.readFileSync(path.join(dir, f), "utf8")), world = worldOf(texts.map(maskRust)); // a name one file gives is used in another
+      for (const [i, f] of files.entries()) {
+        const p = path.join(dir, f), root = RE_CRATE_ROOT.test(f), r = markRust(texts[i], next, world);
         if (r.places.length || root) fs.writeFileSync(p, r.text + (root ? probe : ""));
         for (const x of r.places) places.push({ ...x, file: f });
       }
@@ -346,4 +373,4 @@ function rustRunner(ctx) {
 const RUNNERS = { jest: (c) => jsRunner(c, "jest"), vitest: (c) => jsRunner(c, "vitest"), phpunit: phpRunner, cargo: rustRunner };
 const runnerOf = (runner, ctx) => RUNNERS[runner](ctx);
 
-module.exports = { suitesOf, runnerOf, RUNNERS, reviewEnv, readHits, testKey, splitKey, stopAll, killTree, plain };
+module.exports = { LOOKED, suitesOf, runnerOf, RUNNERS, reviewEnv, readHits, testKey, splitKey, stopAll, killTree, plain };

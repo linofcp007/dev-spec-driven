@@ -18,14 +18,15 @@ const path = require("path");
 
 const OUT = process.env.DEV_SPEC_PROBE_OUT, ROOT = process.env.DEV_SPEC_PROBE_ROOT;
 const ALL = 4294967295; // in a plan: every place at once
-const LIMIT_MS = 20000; // a broken place can make a loop endless: the test ends with an error
+const LIMIT_MS = 20000; // a broken place can make a loop endless: the test ends with an error (sooner where DEV_SPEC_PROBE_WAITS says so)
 
 if (OUT && ROOT && !process.__dsp) {
   const WIN = process.platform === "win32";
   const plain = (p) => { const s = path.resolve(p).split(path.sep).join("/"); return WIN ? s.toLowerCase() : s; };
   const testPath = (p) => plain(/^file:/.test(p) ? require("url").fileURLToPath(p) : p);
-  let plan = null;
+  let plan = null, waits = {}; // waits: a test file → how long one test of it may wait, in ms
   try { plan = JSON.parse(fs.readFileSync(process.env.DEV_SPEC_PROBE_PLAN, "utf8")); } catch { /* the recording run */ }
+  try { waits = JSON.parse(fs.readFileSync(process.env.DEV_SPEC_PROBE_WAITS, "utf8")); } catch { /* none said */ }
 
   // ---- what is written: `=<n>\t<file>\t<name>` names a test, `<n>:<code>,<code>…` what it ran (four times the place's id, +1: a condition
   // or an answer was yes, +2: no, +3: it ran more than once), `!<n>\t<what>` the fence. At the end of every synchronous step: a runner
@@ -84,7 +85,7 @@ if (OUT && ROOT && !process.__dsp) {
 
   // A place can be asked for in a loop over every pixel of a photo: what is known of the running test is kept until another one runs
   // (Vitest: its task object; Jest: its file and name). Outside a test nothing is kept: the same objects serve the next file.
-  let task = null, path1 = "", number = 0, places = null, broken = 0, since = 0, calls = 0, begun = false;
+  let task = null, path1 = "", number = 0, places = null, broken = 0, since = 0, calls = 0, limit = LIMIT_MS, begun = false;
   const same = () => {
     const w = globalThis.__vitest_worker__ || (jestGlobal && jestGlobal.__vitest_worker__);
     let t = null, p = "";
@@ -109,14 +110,14 @@ if (OUT && ROOT && !process.__dsp) {
     if (!known) {
       const [f, name] = now();
       begun = begun || !!name;
-      if (!plan) { number = numberOf(f, name); places = seen[number]; together(task, f); } else { broken = (name && plan[f] && plan[f][name.replace(/[\r\n]+/g, " ")]) || 0; since = Date.now(); calls = 0; }
+      if (!plan) { number = numberOf(f, name); places = seen[number]; together(task, f); } else { broken = (name && plan[f] && plan[f][name.replace(/[\r\n]+/g, " ")]) || 0; since = Date.now(); calls = 0; limit = Math.min(LIMIT_MS, waits[f] || LIMIT_MS); }
     }
     if (!plan) {
       note(id, places.has(id) ? 3 : 0);
       return false;
     }
     if (broken === 0) return false;
-    if ((++calls & 1023) === 0 && Date.now() - since > LIMIT_MS) throw new Error("dev-spec: the test did not end with this place broken");
+    if ((++calls & 1023) === 0 && Date.now() - since > limit) throw new Error("dev-spec: the test did not end with this place broken");
     return broken === id || broken === ALL;
   };
   process.__dspIf = globalThis.__dspIf = (id, v, g) => {
@@ -136,6 +137,16 @@ if (OUT && ROOT && !process.__dsp) {
     if (typeof v === "object") return typeof v.then === "function" ? v.then(other) : v;
     return typeof v === "boolean" ? !v : typeof v === "number" ? (v === v ? v + 1 : 0) : typeof v === "string" ? v + "~" : v;
   };
+
+  // A test that waits for what a broken place never answers waits until its own time is over: a minute or two, where the project says so for
+  // that test. A longer wait than the whole file ever took is cut (Vitest: only a test's own time, its calls between processes wait that way too).
+  if (plan) for (const o of [globalThis, require("timers")]) {
+    const was = o.setTimeout;
+    const own = () => (globalThis.__vitest_worker__ ? /withTimeout/i.test(new Error().stack) : jestGlobal);
+    const mine = Object.assign(function setTimeout(fn, ms, ...a) { const most = ms > 1000 ? waits[now()[0]] : 0; return was.call(this, fn, most && ms > most && own() ? most : ms, ...a); }, was);
+    if (was[require("util").promisify.custom]) Object.defineProperty(mine, require("util").promisify.custom, { value: was[require("util").promisify.custom] });
+    try { o.setTimeout = mine; } catch { /* read-only */ }
+  }
 
   // ---- the fence
   const refuse = (what, code) => {

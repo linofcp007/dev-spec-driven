@@ -10,9 +10,9 @@ exports.run = async (T) => {
   const need = nm ? null : "no Jest / Vitest / TypeScript — npm install --prefix ~/.dev-spec/test-tools jest vitest typescript@5";
   if (need) skip("1.65 test review: the Jest and Vitest runs, the marks of a JS file: " + need); else {
     const deps = (r) => js({ name: "shop", type: r === "vitest" ? "module" : "commonjs", devDependencies: { [r]: "1" } });
-    jobs.push(() => judge("vitest", shop("vitest", { "package.json": deps("vitest"), ...JS('import fs from "node:fs";\nimport { test, expect } from "vitest";\nimport { total, label, nobody } from "../src/shelf.ts";') }, [["node_modules", nm]]), plain));
-    const plainJs = JS('const fs = require("fs");\nconst { total, label, nobody } = require("../src/shelf.js");', true);
-    const bare = Object.fromEntries(Object.entries(plainJs).map(([f, s]) => [f.replace("shelf.ts", "shelf.js"), f.endsWith(".ts") ? s.replace(/: (?:number(?:\[\])?|string|boolean)/g, "") : s]));
+    jobs.push(() => judge("vitest", shop("vitest", { "package.json": deps("vitest"), ...JS('import fs from "node:fs";\nimport { test, expect } from "vitest";\nimport { total, label, nobody, wipe, turn } from "../src/shelf.ts";') }, [["node_modules", nm]]), plain));
+    const plainJs = JS('const fs = require("fs");\nconst { total, label, nobody, wipe, turn } = require("../src/shelf.js");', true);
+    const bare = Object.fromEntries(Object.entries(plainJs).map(([f, s]) => [f.replace("shelf.ts", "shelf.js"), f.endsWith(".ts") ? s.replace(/: (?:number(?:\[\])?|string|boolean|void|\(\) => void)/g, "") : s]));
     jobs.push(() => judge("jest", shop("jest", { "package.json": deps("jest"), ...bare }, [["node_modules", nm]]), plain));
   }
   await Promise.all(jobs.map((f) => f()));
@@ -28,6 +28,8 @@ exports.run = async (T) => {
       same: asIs === js([2, [4], null, null, [7], 9, 3]), each: other.length === 0, lines: r.text.split("\n").slice(0, src.split("\n").length - 1).every((l, i) => l.includes(src.split("\n")[i].slice(0, 8))),
       kinds: ["seen A.constructor", "fn A.size", "answer A.size", "fn f", "answer f", "if f", "value f", "fn g", "path k", "file "].every((k) => r.places.some((p) => kinds(p) === k)), sum: !r.places.some((p) => p.kind === "answer" && p.name === "g"),
     });
+    const field = mark("a.ts", "class A { most = 50; list = [1]; static s = 3; declare d: number; box = {}; }\n"), of = (n) => field.places.filter((p) => p.name === n).map((p) => p.kind);
+    all("1.65 marks, JS: a field's first value is an answer of its class — never a static one, a function or an object", { most: js(of("A.most")) === js(["answer", "value"]), list: js(of("A.list")) === js(["answer"]), not: !field.places.some((p) => p.kind === "answer" && !/most|list/.test(p.name)) });
     const sv = `<script lang="ts">\n  let { n }: { n: number } = $props();\n  function go() { n = 4; }\n</script>\n<!-- {#if never} -->\n{#if n > 2 && open}<b class:on={n} title={n} disabled={!n} onclick={go}>x</b>{:else if n}y{/if}\n<style> a { color: red } </style>\n`;
     const m = mark("a.svelte", sv);
     all("1.65 marks, Svelte: the script's functions, and what the markup shows, turns on or off — never a comment or a style", {

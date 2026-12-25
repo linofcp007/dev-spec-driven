@@ -133,7 +133,7 @@ cli/commands.js                THE command table (`COMMANDS`): options, argument
 cli/run.js · cli/git.js        done --run / finish --run (`execCommand`, `runVerdict`) · every git call (`gitRun`)
 cli/browser.js                 1.64 the user's Playwright, found and never installed; the steps file; the address rule
 cli/fence.js                   1.64 the proxy each walked page of `buttons` goes through: nothing a press would send leaves it
-cli/test-review.js             1.65 `test-review` — test-review/ (copy · mark-js, mark.php, mark-rust · probe.cjs, .php, .rs · runners · plan ·
+cli/test-review.js             1.65 `test-review` — test-review/ (copy · mark-js, mark.php, mark-rust · rust-ways · probe.cjs, .php, .rs · runners, results-jest · plan ·
                                lists · report: test-review.md)
 cli/buttons.js · cli/demo.js   1.64 `buttons <url>` · `demo <steps.json>` (templates-imports-exports.md → The browser commands)
 cli/comment.js                 1.64 `comment`: the loopback server of engine/comment-page.js's page

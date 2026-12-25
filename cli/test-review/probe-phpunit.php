@@ -54,11 +54,20 @@ final class DevSpecProbeExtension implements Extension
             new class implements Test\MarkedIncompleteSubscriber {
                 public function notify(Test\MarkedIncomplete $event): void { DevSpecProbeExtension::put($event->test(), 'skipped'); }
             },
+            new class implements Test\PhpWarningTriggeredSubscriber { // what PHP itself refuses, said also where the code hides it with an @
+                public function notify(Test\PhpWarningTriggered $event): void
+                {
+                    if (str_contains($event->message(), 'open_basedir restriction')) {
+                        DevSpecProbe::refused("look outside the review's folder");
+                    } elseif (preg_match('/allow_url_fopen=0|disabled for security reasons/', $event->message())) {
+                        DevSpecProbe::refused('connect (' . $event->message() . ')');
+                    }
+                }
+            },
             new class implements Test\FinishedSubscriber {
                 public function notify(Test\Finished $event): void
                 {
-                    DevSpecProbe::$test = '';
-                    DevSpecProbe::$broken = 0;
+                    DevSpecProbe::end();
                 }
             }
         );

@@ -56,11 +56,24 @@ pub(crate) mod __dsp_fence {
         let near = flat.ancestors().find_map(|a| fs::canonicalize(a).ok());
         match (&o.root, near) { (Some(r), Some(n)) if n.starts_with(r) => Ok(()), _ => Err(refuse(&format!("change {}", p.display()))) }
     }
+    // What this function would change can't be seen. A thread with no test's name may work for one with a place broken.
     pub(crate) fn opens() {
+        thread_local! { static SAID: Cell<bool> = const { Cell::new(false) }; }
         let o = on();
-        if o.out.is_none() || test().is_empty() { return; }
-        note("!", "opens files or connections its own way");
-        if o.plan.is_some() && broken() > 0 { panic!("dev-spec: refused while the tests are reviewed: a way out with a place broken"); }
+        if o.out.is_none() { return; }
+        if !SAID.try_with(|s| s.replace(true)).unwrap_or(false) { note("!", "opens files or connections its own way"); }
+        if o.plan.is_some() && (broken() > 0 || test().is_empty()) { panic!("dev-spec: refused while the tests are reviewed: a way out with a place broken"); }
+    }
+    pub(crate) struct Options { o: fs::OpenOptions, changes: bool }
+    pub(crate) fn options() -> Options { Options { o: fs::OpenOptions::new(), changes: false } }
+    impl Options {
+        pub(crate) fn read(&mut self, b: bool) -> &mut Self { self.o.read(b); self }
+        pub(crate) fn write(&mut self, b: bool) -> &mut Self { self.changes |= b; self.o.write(b); self }
+        pub(crate) fn append(&mut self, b: bool) -> &mut Self { self.changes |= b; self.o.append(b); self }
+        pub(crate) fn truncate(&mut self, b: bool) -> &mut Self { self.changes |= b; self.o.truncate(b); self }
+        pub(crate) fn create(&mut self, b: bool) -> &mut Self { self.changes |= b; self.o.create(b); self }
+        pub(crate) fn create_new(&mut self, b: bool) -> &mut Self { self.changes |= b; self.o.create_new(b); self }
+        pub(crate) fn open<P: AsRef<Path>>(&self, p: P) -> io::Result<fs::File> { if self.changes { inside(p.as_ref())?; } self.o.open(p) }
     }
     pub(crate) fn write<P: AsRef<Path>, C: AsRef<[u8]>>(p: P, c: C) -> io::Result<()> { inside(p.as_ref())?; fs::write(p, c) }
     pub(crate) fn remove_file<P: AsRef<Path>>(p: P) -> io::Result<()> { inside(p.as_ref())?; fs::remove_file(p) }

@@ -24,7 +24,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { Review } = require("./test-review/plan.js");
 const { makeCopy, keeper, removeTree, projectFiles, isTestFile } = require("./test-review/copy.js");
-const { suitesOf, runnerOf, reviewEnv, readHits, splitKey, stopAll, plain } = require("./test-review/runners.js");
+const { suitesOf, runnerOf, reviewEnv, readHits, splitKey, stopAll, plain, LOOKED } = require("./test-review/runners.js");
 const { listsOf } = require("./test-review/lists.js");
 
 const COMMON = 0.9, COMMON_FILES = 5; // leaveOutCommon
@@ -160,7 +160,7 @@ async function reviewTests(o) {
     if (!r.res.size) return { ok: false, code: "marks-broke-it", log: path.join(r.out, "log-0.txt"), work };
     if (R.rename) clean = R.rename(clean, r.res, was);
     const index = new Map([...r.res.keys()].map((t, i) => [t, i])), named = new Map([...r.res.keys()].map((t) => [splitKey(t)[1], t]));
-    const covers = [], ways = [], fenced = [], setup = {}, shut = new Map(); // shut: a file → what was refused between its tests
+    const covers = [], ways = [], fenced = [], setup = {}, looks = [], shut = new Map(); // shut: a file → what was refused between its tests
     const keyOf = (k) => { const [f, n] = splitKey(k); return f === "?" && n ? named.get(n) || k : k; }; // PHPUnit's probe knows the name alone
     readHits(r.out, {
       place(k, p) {
@@ -170,13 +170,13 @@ async function reviewTests(o) {
         if (!n && places.get(p) && places.get(p).kind !== "file") { const its = f === "?" ? f : plain(f); (setup[its] = setup[its] || new Set()).add(p); } // a setup, a module's own first lines
       },
       way(k, c) { const i = index.get(keyOf(k)); if (i !== undefined) (ways[i] = ways[i] || []).push(c); },
-      fence(k, what) { const i = index.get(keyOf(k)), [f, n] = splitKey(k); if (i !== undefined && !fenced[i]) fenced[i] = what; else if (!n) shut.set(f, what); },
+      fence(k, what) { const i = index.get(keyOf(k)); if (i === undefined) shut.set(splitKey(k)[0], what); else if (what === LOOKED) looks.push(i); else fenced[i] = fenced[i] || what; }, // (a thread with a name of its own is no test either)
     });
     if (shut.size) [...r.res.keys()].forEach((t, i) => { const what = shut.get(splitKey(t)[0]); if (what && !fenced[i]) fenced[i] = what; });
     const red = [...r.res].filter(([t, v]) => v !== "passed" && clean.get(t) === "passed").map(([t]) => t);
     let again = new Map();
     if (red.length) again = (await run("again", { probed: true, files: [...new Set(red.map((t) => splitKey(t)[0]))] })).res; // red twice, or by chance
-    s.record = { tests: [...r.res.keys()], results: [...r.res.values()], covers, ways, fenced, setup: Object.fromEntries(Object.entries(setup).map(([f, ids]) => [f, [...ids]])), again: red.map((t) => [t, again.get(t) || "none"]), seconds: r.seconds };
+    s.record = { tests: [...r.res.keys()], results: [...r.res.values()], covers, ways, fenced, looks, setup: Object.fromEntries(Object.entries(setup).map(([f, ids]) => [f, [...ids]])), again: red.map((t) => [t, again.get(t) || "none"]), seconds: r.seconds };
     s.clean = [...clean];
     s.tried = [];
     save();
@@ -192,6 +192,14 @@ async function reviewTests(o) {
   const review = new Review(judged, covers, places, { want, ways });
   for (const [t, id, red] of s.tried) if (review.red.has(t)) review.answer(t, id, red === 1);
   say({ code: "recorded", judged: judged.length, reached, seconds: Math.round(rec.seconds) });
+  // The tests of a run that the fence stopped: green or not, what they would have done is not known. PHP's folder limit is met by code that
+  // only asks whether a file is there: it counts where the test did not meet it with nothing broken.
+  const named = new Map(rec.tests.map((t) => [splitKey(t)[1], t])), looked = new Set((rec.looks || []).map((i) => rec.tests[i]));
+  const stoppedIn = (out, plan) => {
+    const them = new Set(), files = new Set();
+    readHits(out, { place() {}, way() {}, fence(k, what) { const [f, n] = splitKey(k), t = f === "?" ? named.get(n) : k; if (!t || !status.has(t)) files.add(f); else if (what !== LOOKED || !looked.has(t)) them.add(t); } });
+    return new Set([...plan.keys()].filter((t) => them.has(t) || files.has(splitKey(t)[0])));
+  };
   const limitS = Math.max(ROUND_MIN_S, rec.seconds * 3), all = new Set(judged.map((t) => splitKey(t)[0])).size;
   const t0 = Date.now(), minutes = () => (Date.now() - t0) / 60000;
   let rounds = 0, last = 0, done = false;
@@ -209,9 +217,9 @@ async function reviewTests(o) {
     let asked = 0, noticed = 0;
     await Promise.all(plans.map(async (plan, k) => {
       const some = [...new Set([...plan.keys()].map((t) => splitKey(t)[0]))];
-      const { res } = await run("round-" + k, { probed: true, plan, limitS, files: some.length > all / 2 ? only : some });
-      const got = new Map([...plan.keys()].filter((t) => res.has(t)).map((t) => [t, res.get(t) !== "passed"]));
-      review.record(plan, got);
+      const { res, out } = await run("round-" + k, { probed: true, plan, limitS, files: some.length > all / 2 ? only : some, known: rec.tests });
+      const stopped = stoppedIn(out, plan), got = new Map([...plan.keys()].filter((t) => res.has(t) && !stopped.has(t)).map((t) => [t, res.get(t) !== "passed"]));
+      review.record(plan, got, stopped);
       for (const [t, red] of got) { asked++; if (red) noticed++; s.tried.push([t, plan.get(t), red ? 1 : 0]); }
     }));
     rounds += plans.length;

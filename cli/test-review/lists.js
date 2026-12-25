@@ -31,6 +31,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { isBuiltin } = require("module");
 const { gitRun } = require("../git.js");
 const { splitKey } = require("./runners.js");
 
@@ -51,6 +52,7 @@ const RE_ABSENT = new RegExp(["\\bassert(?:\\w*Not[A-Z]\\w*|Null|Empty|False)\\s
   "\\bto(?:BeNull|BeUndefined|BeFalsy)\\s*\\(", "\\bto(?:HaveLength|HaveBeenCalledTimes)\\s*\\(\\s*0\\b", "\\bto(?:Be|Equal|StrictEqual)\\s*\\(\\s*" + NOTHING + "\\s*,?\\s*\\)",
   "\\bassert(?:_eq!|\\.\\w+)\\s*\\([\\s\\S]*,\\s*" + NOTHING + "\\s*,?\\s*\\)", "\\bassert(?:!|\\.ok)?\\s*\\(\\s*!", "\\.is_(?:none|empty)\\(\\)"].join("|"));
 const RE_ASKS = /\bassert\w*(?:\.\w+)*!?\s*\(|\bexpect(?:\.\w+)*\s*\(/g;
+const RE_PROGRAM = /\bCARGO_BIN_EXE_|\bcargo_bin\b|\bCommand\s*::\s*new\b/; // a test beside the crate (tests/), not in it: no mark says what the program it starts did
 const RE_TOGETHER = /^\s*(?:it|test)\.(?:\w+\.)*concurrent\b/;
 const RE_HOOKS = /\b(?:before|after)(?:Each|All)\s*\(|\bfunction\s+(?:setUp|tearDown)|#\[(?:Before|After)\b/;
 const TEST_LINES = 80; // of a test, read to say why it is silent, or whether it is another one with other values
@@ -112,6 +114,12 @@ function bodyOf(lines, line) {
 // A test without its name, its comments and its values: two that read the same here are one table with two rows.
 const shapeOf = (lines, line) => bodyOf(lines, line).join("\n").replace(RE_VALUES, (v) => (/^\/[/*]/.test(v) ? "" : v[0] === "`" ? "0" + (v.match(/\$\{[^}]*\}/g) || []).join("") : "0"))
   .replace(/\b(function|fn)\s+\w+/, "$1").replace(/^\s*(?:it|test)\b[\w.]*/, "it").replace(/\s+/g, "").replace(/,(?=[)\]}])/g, "");
+// Written the same under two set-ups — a clock set in each group's hook — is two tests. JavaScript's groups; a PHP class has one set-up.
+const RE_GROUP = /^\s*(?:describe|context|suite|(?:before|after)(?:Each|All))\b/, RE_OWN_HOOK = /^\s+(?:before|after)(?:Each|All)\s*\(/;
+function sameSetUp(a, i, b, j) {
+  if (a !== b) return ![...a, ...b].some((l) => RE_GROUP.test(l) && /Each|All/.test(l));
+  return !a.some((l) => RE_OWN_HOOK.test(l)) || !a.slice(Math.min(i, j), Math.max(i, j)).some((l) => RE_GROUP.test(l));
+}
 const alike = (a, i, b, j) => i > 0 && j > 0 && shapeOf(a, i) === shapeOf(b, j);
 // Why a test that notices nothing may still have a point → "bare" (it asks nothing) | "loop" | "absent" | "silent": none was found.
 function pointOf(lines, line) {
@@ -134,6 +142,33 @@ function subjects(src, file) {
   return out.map((s) => said.get(s) || "");
 }
 
+// PHP: a constant (not one of PHP's own), a static or another object's property; Rust: a CONSTANT, a field.
+const RE_VALUE_READ = /::\$?[A-Z][A-Z0-9_]*\b(?!\s*[(:])|::\$\w+|(?<!\$this)->\s*\w+\b(?!\s*\()|(?<![\w$'])(?!(?:PHP|JSON|SORT|ENT|LOCK|FILE|PREG|STR|ARRAY|COUNT|DATE|E|LC|M)_|(?:DIRECTORY|PATH)_SEPARATOR\b)[A-Z][A-Z0-9_]{2,}\b(?!\s*[!(:])|(?<=[\w)\]?])\.\s*[a-z_]\w*\b(?!\s*(?:\(|::|!))/;
+const RE_IMPORTS = /\bimport\s+(type\s+)?([^;"'()]*?)\s+from\s*["']([^"']+)["']|\b(?:const|let|var)\s+([^=;]+?)\s*=\s*\(?(?:await\s+import|require|(?:await\s+)?(?:jest|vi)\.(?:requireActual|importActual)(?:<[^>]*>)?)\s*\(\s*["']([^"']+)["']/g;
+// Is what a JavaScript test file imports from the project all functions and classes the marks know, and never a member that is no call?
+function importsValue(text, known, own) {
+  for (const m of text.matchAll(RE_IMPORTS)) {
+    const from = m[3] || m[5], names = (m[2] || m[4] || "").trim();
+    if (m[1] || /\.(?:css|scss|svg|png)$/.test(from) || !own(from)) continue;
+    if (/\.(?:svelte|vue)$/.test(from) && /^\w+$/.test(names)) continue; // a component: its script and its conditions are marked
+    const braces = /\{([\s\S]*)\}/.exec(names), out = names.replace(/\{[\s\S]*\}/, "").split(",").map((s) => s.trim()).filter(Boolean);
+    const l = [...out.map((s) => [s, s]), ...(braces ? braces[1].split(",") : []).map((s) => s.trim()).filter((s) => s && !/^type\s/.test(s)).map((s) => { const [a, b] = s.split(/\s+as\s+|\s*:\s*/); return [a, b || a]; })];
+    for (const [name, as] of l) if (!known.has(name) || new RegExp("(?<![\\w$.])" + as.replace(/\W/g, "\\$&") + "\\s*\\.\\s*\\w+\\b(?!\\s*[(`<])").test(text)) return true;
+  }
+  return false;
+}
+// A module's name → is it the project's own? A package installed beside it is not; one that can't be found may be.
+function ownPackage(src, folder, from) {
+  if (/^[.~#$]|^@\/|^\//.test(from)) return true;
+  const name = from.replace(/^node:/, "").split("/").slice(0, from[0] === "@" ? 2 : 1).join("/");
+  if (isBuiltin(name)) return false;
+  for (let d = path.join(src, folder); ; d = path.dirname(d)) {
+    try { return !fs.realpathSync(path.join(d, "node_modules", name)).split(path.sep).includes("node_modules"); } catch { /* a folder up */ }
+    if (d === src || d === path.dirname(d)) return true;
+  }
+}
+const memo = (fn) => { const m = new Map(); return (k) => { if (!m.has(k)) m.set(k, fn(k)); return m.get(k); }; };
+
 function listsOf(f) {
   const { review, places, fileOf } = f;
   const texts = new Map(); // a test file → its lines, and who wrote them
@@ -148,6 +183,11 @@ function listsOf(f) {
     const all = byFile.get(splitKey(t)[0]).filter((u) => f.covers.get(u).size);
     return all.length > 1 ? [...f.covers.get(t)].every((id) => f.places.get(id).kind === "file" || all.every((u) => f.covers.get(u).has(id))) : RE_HOOKS.test(text(fileOf(t)).all);
   };
+  // Does a test ask about something that is in no function — a table, a constant, a field's first value? No function broken says a thing of it.
+  const known = new Set();
+  for (const p of places.values()) if (p.kind !== "file" && p.name) for (const s of p.name.split(/[.:]+/)) known.add(s);
+  const others = memo((name) => ownPackage(f.src, f.folder, name)), values = memo((file) => importsValue(text(file).all, known, others));
+  const asksValues = (t) => (/\.(?:php|rs)$/.test(fileOf(t)) ? RE_VALUE_READ.test(bodyOf(text(fileOf(t)).lines, lineOf(text(fileOf(t)).lines, ownName(splitKey(t)[1]))).join("\n").replace(RE_VALUES, "0")) : values(fileOf(t)));
   const ownLine = (t) => { const x = text(fileOf(t)); return x.lines[lineOf(x.lines, ownName(splitKey(t)[1])) - 1] || ""; };
   const at = (id) => { const p = places.get(id); return { file: p.file, line: p.line, name: p.name, kind: p.kind }; };
   const entry = (t, why, more) => {
@@ -179,7 +219,8 @@ function listsOf(f) {
     if (RE_TOGETHER.test(ownLine(t))) { unsure("together", t); continue; } // (Jest: nothing says whose code ran)
     const v = review.verdict(t);
     count[v.verdict]++;
-    if (v.verdict === "not-judged") unsure(v.rough ? "rough" : "few", t);
+    if (/\.rs$/.test(fileOf(t)) && !/(?:^|\/)src\//.test(fileOf(t)) && !/^(?:keeps|notices)$/.test(v.verdict) && RE_PROGRAM.test(text(fileOf(t)).all)) unsure("outside", t, "starts a program of its own");
+    else if (v.verdict === "not-judged") unsure(v.stopped ? "outside" : v.rough ? "rough" : "few", t);
     else if (v.verdict === "no-code") {
       if (f.setup.has(splitKey(t)[0])) { unsure("setup", t); continue; }
       const loads = [...f.covers.get(t)].length > 0 || /\bfrom\s+["'][.@~$]|\brequire\(\s*["']\./.test(text(fileOf(t)).all);
@@ -192,12 +233,13 @@ function listsOf(f) {
       if (why === "silent" && (v.seen || f.unread.length)) { unsure(v.seen ? "few" : "unread", t); continue; }
       const e = entry(t, why, { tried: v.tried, runs: v.runs, broke: [...review.green.get(t)].map(at) });
       if (v.missed.length || e.why !== "silent") strengthen.push({ ...e, ...(v.missed.length ? { missed: v.missed.map(at) } : {}) });
+      else if (asksValues(t)) look.push(entry(t, "constant"));
       else remove.push(e);
     } else if (v.verdict === "repeated") {
       const e = entry(t, "repeated", { noticed: v.noticed, by: { file: fileOf(v.by), name: splitKey(v.by)[1] }, key: t, twin: v.by });
       const its = text(e.by.file).lines, there = lineOf(its, e.by.name);
       if (e.by.file === e.file && (ownName(e.by.name) === ownName(e.name) || there === (e.line || 0))) continue; // two rows of one table
-      (alike(text(e.file).lines, e.line || 0, its, there) ? merge : near).push(e);
+      (alike(text(e.file).lines, e.line || 0, its, there) && sameSetUp(text(e.file).lines, e.line, its, there) ? merge : near).push(e);
     }
   }
   // Two tests that repeat each other are one merge.
@@ -211,4 +253,4 @@ function listsOf(f) {
   return { verdicts: count, remove: remove.filter((e) => !kept.includes(e)), merge: merged, near: apart, strengthen: [...strengthen, ...kept], functions, look, unknown };
 }
 
-module.exports = { listsOf, lineOf, pointOf, alike, plainWords, RE_WORDS };
+module.exports = { listsOf, lineOf, pointOf, alike, sameSetUp, importsValue, RE_VALUE_READ, plainWords, RE_WORDS };

@@ -44,6 +44,7 @@ class Review {
     this.green = new Map();
     this.all = new Map(); // with everything broken: true (it noticed) | false
     this.lost = new Map();
+    this.stopped = new Set(); // the fence stopped it with something broken
     this.compares = [...places.values()].some((p) => p.kind === "value"); // no such marks (Rust): two tests are never called the same
     const can = this.can = new Map(), values = this.values = new Map(); // what of a test's reach can be broken
     for (const t of tests) {
@@ -130,12 +131,14 @@ class Review {
     return plan;
   }
 
-  // results: Map(test → true when it went red). A test that gave no result is asked the same thing once more, then not again.
-  record(plan, results) {
+  // results: Map(test → true when it went red). A test that gave no result is asked the same thing once more, then not again; one the
+  // fence stopped (`stopped`: Set) never again: what it would have done with that place broken can't be seen.
+  record(plan, results, stopped) {
     for (const [t, id] of plan) {
       if (results.has(t)) { this.answer(t, id, results.get(t)); continue; }
-      const k = t + "\t" + id;
-      if (this.lost.has(k)) {
+      const k = t + "\t" + id, held = !!stopped && stopped.has(t);
+      if (held) this.stopped.add(t);
+      if (held || this.lost.has(k)) {
         if (id === ALL) this.all.set(t, true); // it did not end: that is no silence
         else for (const m of [this.order, this.values]) m.set(t, m.get(t).filter((x) => x !== id));
       }
@@ -154,6 +157,7 @@ class Review {
     const can = this.can.get(t), red = [...this.red.get(t)], green = [...this.green.get(t)].filter((id) => this.places.get(id).kind !== "value"), tried = red.length + green.length;
     const r = (verdict, more) => ({ verdict, runs: can.length, tried, noticed: red.length, ...more });
     if (![...(this.covers.get(t) || [])].some((id) => this.places.get(id).kind !== "file")) return r("no-code");
+    if (!red.length && this.stopped.has(t)) return r("not-judged", { stopped: true });
     if (!red.length) {
       if (this.all.get(t)) return r(tried >= can.length ? "notices" : "not-judged", { rough: true }); // red with everything broken: it says something
       if (!this.all.has(t) || tried < Math.min(this.want * DEEPER, can.length)) return r("not-judged");

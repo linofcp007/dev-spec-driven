@@ -61,7 +61,7 @@ exports.run = async ({ all, eq, spawnIn, runAsync, tmp, require, __dirname }) =>
         for (let j = rnd(16); j > 0; j--) { const id = 1 + rnd(nP); runs.add(id); if ([...B, "value"].includes(places.get(id).kind) && rnd(5) < p) v.add(id); }
         tests.push(t); covers.set(t, runs); ways.set(t, new Set([...runs].filter(() => rnd(9) === 0).map((id) => id * 4 + 1 + rnd(3)))); sees.set(t, v); whole.set(t, [...v].some((id) => B.includes(places.get(id).kind)) || rnd(3) === 0);
       }
-      const r = new Review(tests, covers, places, { want: 4, ways });
+      const r = new Review(tests, covers, places, { want: 4, ways }), stopped = new Set();
       for (let n = 0; ; n++) {
         const taken = new Map(), plans = [];
         for (let lane = rnd(3); lane >= 0; lane--) {
@@ -78,7 +78,11 @@ exports.run = async ({ all, eq, spawnIn, runAsync, tmp, require, __dirname }) =>
         if (!plans.length) break;
         if (n > 400) { wrong("does not end"); break; }
         most = Math.max(most, n);
-        for (const p of plans) r.record(p, new Map([...p].filter(() => rnd(40)).map(([t, id]) => [t, id === ALL ? whole.get(t) : sees.get(t).has(id)]))); // one in forty is lost
+        for (const p of plans) { // one in forty is lost, one in sixty stopped by the fence
+          const held = new Set([...p.keys()].filter(() => !rnd(60)));
+          for (const t of held) stopped.add(t);
+          r.record(p, new Map([...p].filter(([t]) => rnd(40) && !held.has(t)).map(([t, id]) => [t, id === ALL ? whole.get(t) : sees.get(t).has(id)])), held);
+        }
       }
       const missers = (id) => tests.every((u) => !covers.get(u).has(id) || !sees.get(u).has(id));
       for (const t of tests) {
@@ -86,6 +90,7 @@ exports.run = async ({ all, eq, spawnIn, runAsync, tmp, require, __dirname }) =>
         seen[v.verdict] = (seen[v.verdict] || 0) + 1;
         if ((v.verdict === "no-code") !== [...covers.get(t)].every((id) => places.get(id).kind === "file")) wrong("no-code " + t);
         if (v.verdict === "silent" && (whole.get(t) || green.length < Math.min(24, can.length) || green.some((id) => s.has(id)) || !v.missed.every(missers))) wrong("silent " + t);
+        if (v.verdict === "silent" && stopped.has(t)) wrong("silent, and the fence stopped it " + t);
         if (v.verdict === "keeps" && ![...s].some((id) => tests.every((u) => u === t || !covers.get(u).has(id) || !sees.get(u).has(id)))) wrong("keeps " + t);
         if (v.verdict === "repeated" && (noValues || [...r.red.get(t)].some((id) => !sees.get(v.by).has(id)) || [...covers.get(t)].some((id) => places.get(id).kind !== "file" && !covers.get(v.by).has(id)) || [...ways.get(t)].some((w) => !ways.get(v.by).has(w)))) wrong("repeated " + t);
       }
@@ -208,8 +213,23 @@ exports.run = async ({ all, eq, spawnIn, runAsync, tmp, require, __dirname }) =>
       answers: r.text.includes("{return false;}") && r.text.includes("{return true;}") && r.text.includes("{return Ok(None);}") && r.text.includes('{return Ok(Some(String::from("~")));}'),
       cond: /if crate::__dsp\(7\)!=\( ?x > 3 && x < 9 ?\) \{/.test(r.text), fence: r.text.includes('crate::__dsp_fence::remove_dir_all("x")'), tests: r.text.endsWith(src.slice(src.indexOf("#[cfg(test)]"))), lines: r.text.split("\n").length === src.split("\n").length,
     });
+    const W = require(path.join(D, "rust-ways.js")), wrong = require("./tests/test-review-rust-shapes.js").filter(([, files, want]) => {
+      const text = RS.markRust(files[files.length - 1], () => ++id, W.worldOf(files.map(RS.maskRust))).text, own = text.slice(text.search(/fn f[(<]/));
+      return want !== (own.includes("__dsp_fence::opens") ? "opens" : own.includes("__dsp_fence::") ? "fence" : "free");
+    }).map(([what]) => what);
+    eq(wrong, [], "1.65 marks, Rust: whatever name std's functions go by — an alias, a re-export, a macro, another crate, a function of another language — the call is fenced or its tests are not judged; an own method, enum or function of that name is free");
     eq(["()", "u8", "Result<bool, E>", "Vec<u8>", "&'a str", "(bool, u8)", "PathBuf", "Result<PathBuf, E>"].map((t) => [RS.emptyOf(t), RS.otherOf(t)]),
       [["()", null], ["0", "1"], ["Ok(false)", "Ok(true)"], ["Vec::new()", "vec![1]"], ['""', '"~"'], ["(false, 0,)", null], [null, null], [null, null]], "1.65 marks, Rust: a return type's empty answer and its other one");
+  }
+
+  { // a test about something that is in no function: a table, a constant, a field — no function broken says a thing of it
+    const known = new Set(["label", "Limits", "ok", "open"]), own = (from) => from[0] === ".", reads = (s) => L.importsValue(s, known, own);
+    eq(["import { TEXTS, label } from './t';", "import { label as l } from './t';\nl('a');", "import * as t from './t';\nt.label('a');", "import * as t from './t';\nexpect(t.TEXTS.a)", "import Limits from './l';\nexpect(Limits.most)", "import { Limits } from './l';\nnew Limits().ok(3);",
+      "import type { Row } from './t';\nimport { render } from 'lib';", "import x from './t.json';", "const { TEXTS } = require('./t');", "const { label } = await import('./t');"].map(reads), [true, false, true, true, true, false, false, true, true, false], "1.65 a silent test whose file takes more than functions from the project is to read, never to go: JS");
+    eq(["$this->assertSame(3, Plan::MAX);", "$this->assertSame(3, Plan::$max);", "$this->assertSame(3, $plan->max);", "$this->assertSame(3, $plan->max());", "$this->assertTrue($this->plan->ok());", "$this->assertSame(json_encode(f(), JSON_THROW_ON_ERROR) . PHP_EOL, g());", "assert_eq!(3, MAX_ROWS);", "assert_eq!(3, plan.max);", "assert_eq!(3, plan.max());", "assert_eq!(3, max::rows());"].map((s) => L.RE_VALUE_READ.test(s)),
+      [true, true, true, false, false, false, true, true, false, false], "1.65 … PHP and Rust: a constant, a static, another object's property");
+    const two = ["describe('shop', () => {", "  describe('in the morning', () => {", "    beforeEach(() => { clock(10); });", "    it('is open', () => { expect(open()).toBe(true); });", "    it('is open again', () => { expect(open()).toBe(true); });", "  });", "  describe('after lunch', () => {", "    beforeEach(() => { clock(15); });", "    it('is open', () => { expect(open()).toBe(true); });", "  });", "});"];
+    eq([L.sameSetUp(two, 4, two, 5), L.sameSetUp(two, 4, two, 9), L.sameSetUp(two.filter((l) => !/before/.test(l)), 3, two.filter((l) => !/before/.test(l)), 7), L.sameSetUp(two, 4, two.slice(), 4), L.sameSetUp(["it('a', () => {});"], 1, ["it('b', () => {});"], 1)], [true, false, true, false, true], "1.65 two tests written the same under two hooks — a clock at ten, a clock at three — are never \"may be merged\"");
   }
 
   { // why a silent test may still have a point
