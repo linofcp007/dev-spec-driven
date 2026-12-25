@@ -266,7 +266,8 @@ exports.run = async ({ all, eq, spawnIn, runAsync, tmp, require, __dirname }) =>
     for (const lang of ["en", "pt", "es"]) {
       const T = I.msg(lang).testReview, md = RP.reportMd(r, T, "shop"), said = RP.printed(r, T, "shop");
       all("1.65 the report, " + lang + ": every list with its heading, each entry its reason, and that nothing was deleted", {
-        heads: RP.LISTS.every((k) => md.includes(`## ${T.lists[k]} (`)), nothing: md.includes(T.nothing) && said.endsWith(T.nothing), why: md.includes(T.why.silent) && md.includes(T.why.text), protects: said.includes(T.protectsLine([T.protects.security])), partial: md.includes(T.partial(40)), near: md.includes(T.near(1)), unread: md.includes("big.js") && said.includes("big.js"), ours: md.startsWith(RP.MARK), whole: !/undefined|\[object/.test(md + said),
+        heads: RP.LISTS.every((k) => md.includes(`## ${T.lists[k]} (`)), nothing: md.includes(T.nothing) && said.endsWith(T.nothing), why: md.includes(T.why.silent) && md.includes(T.why.text), protects: said.includes(T.protectsLine([T.protects.security])), partial: md.includes(T.partial(40)), near: md.includes(T.near(1)), unread: md.includes("big.js") && said.includes("big.js"), ours: md.startsWith(RP.MARK), files: /: `[^`]+` \(\d+\)/.test(md.slice(md.indexOf(T.lists.unknown))),
+        short: RP.reportMd({ ...r, remove: [{ file: "a.php", name: "A\\B\\CTest::testX", why: "silent" }] }, T, "s").includes("- testX — "), whole: !/undefined|\[object/.test(md + said),
       });
     }
   }
