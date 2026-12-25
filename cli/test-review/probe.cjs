@@ -53,6 +53,17 @@ if (OUT && ROOT && !process.__dsp) {
 
   // ---- the test that is running → [its file as the runner names it, its full name | ""], or null: no runner in this process
   let jestGlobal = null; // the global of the test file a Jest worker runs now (it runs one at a time)
+  // A file that starts a program before any code of the project runs has given no mark yet: its world is known when Jest makes it. Until its
+  // `expect` is there, no file is named — never the one before.
+  const vm = require("vm"), newContext = vm.createContext;
+  vm.createContext = function (...a) {
+    const context = newContext.apply(this, a), depth = Error.stackTraceLimit;
+    Error.stackTraceLimit = 60;
+    const jests = /jest-environment/.test(new Error().stack);
+    Error.stackTraceLimit = depth;
+    if (jests) jestGlobal = vm.runInContext("this", context);
+    return context;
+  };
   // Between two tests (a beforeAll, an afterAll) Jest's expect still says the name of the last one: whether one runs, its own state knows.
   let stateOf = null, stateKey;
   const jestName = (s) => {

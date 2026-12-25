@@ -25,13 +25,16 @@ exports.run = async (T) => {
     const t1 = Date.now(), lone = t1 - t0, got = await R.run({ files: null, out, probed: false, limitS: 600, until: t1 + 5000 + 3 * lone }), took = Date.now() - t1;
     all("1.65 test review: the time asked for ends a run in the middle, and what it had answered counts (" + js([lone, took, [...got.values()], said]) + ")", { soon: took < 60000 + 4 * lone, first: js([...got.values()]) === js(["passed"]), quiet: said.length === 0 });
   });
+  const starts = "beforeAll(() => { try { cp.spawnSync(process.execPath, ['-v']); } catch { /* refused */ } });\ntest('its own', () => {});\n";
   for (const runner of need ? [] : ["jest", "vitest"]) jobs.push(async () => { // what runs between two tests is no test's: the last one's name still stands there
     const text = "const g = globalThis;\ntest('one', () => { g.__dsp(1, g); });\ndescribe('d', () => {\n  beforeAll(() => { g.__dsp(2, g); });\n  beforeEach(() => { g.__dsp(3, g); });\n  test('two', () => { g.__dsp(4, g); });\n});\nafterAll(() => { g.__dsp(5, g); });\n";
-    const p = shop("between-" + runner, { "package.json": deps(runner), "a.test.js": (runner === "vitest" ? "import { test, describe, beforeAll, beforeEach, afterAll } from 'vitest';\n" : "") + text }, [["node_modules", nm]]), out = path.join(p, "out"), said = {}, X = require(path.join(D, "runners.js"));
+    const p = shop("between-" + runner, { "package.json": deps(runner), "a.test.js": (runner === "vitest" ? "import { test, describe, beforeAll, beforeEach, afterAll } from 'vitest';\n" : "") + text,
+      "b.test.js": runner === "vitest" ? "import { test, beforeAll } from 'vitest';\nimport cp from 'node:child_process';\n" + starts : "const cp = require('child_process');\n" + starts }, [["node_modules", nm]]), out = path.join(p, "out"), said = {}, X = require(path.join(D, "runners.js"));
     fs.mkdirSync(out);
-    await X.runnerOf(runner, { src: p, dir: p, pkg: ".", work: p, jobs: 2, args: [], env: process.env, real: new Map(), notes: {}, say() {} }).run({ files: null, out, probed: true, limitS: 300 });
-    X.readHits(out, { place(k, id) { said[id] = X.splitKey(k)[1]; }, way() {}, fence() {} });
-    all("1.65 the probe, " + runner + ": what a beforeAll or an afterAll runs is no test's, a beforeEach's is its test's (" + js(said) + ")", { it: js(said) === js({ 1: "one", 2: "", 3: "d two", 4: "d two", 5: "" }) });
+    await X.runnerOf(runner, { src: p, dir: p, pkg: ".", work: p, jobs: 1, args: [], env: process.env, real: new Map(), notes: {}, say() {} }).run({ files: null, out, probed: true, limitS: 300 });
+    const stopped = [];
+    X.readHits(out, { place(k, id) { said[id] = X.splitKey(k)[1]; }, way() {}, fence(k, what) { stopped.push(path.basename(X.splitKey(k)[0]), what.slice(0, 5)); } });
+    all("1.65 the probe, " + runner + ": what a beforeAll or an afterAll runs is no test's, a beforeEach's is its test's; a file that starts a program before any mark is the one stopped, never the one before (" + js([said, stopped]) + ")", { it: js(said) === js({ 1: "one", 2: "", 3: "d two", 4: "d two", 5: "" }), stopped: js(stopped) === js(runner === "jest" ? ["b.test.js", "start"] : []) }); // (Vitest: a process of its own, where nothing was broken yet)
   });
   await Promise.all(jobs.map((f) => f()));
 
