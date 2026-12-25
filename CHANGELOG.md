@@ -12,12 +12,12 @@ Which tests are useless? Ask it in plain words. A test that never failed is not 
   test with one thing broken for it alone: a function that answers nothing or something else, a condition turned round, a number one
   higher. It says which tests may go, which may be merged, which must be strengthened, which only a person can judge, and what code nobody
   would miss. Two tests are "the same" only when they notice the same things, take the same way through the code and read the same but
-  for their values. Any doubt takes a test out of "may go", and says which doubt. A test whose name or history says money, data, security or an old bug is never listed to go. Jest, Vitest, PHPUnit 10 or later, `cargo test`; any git
-  project, with or without `.specs/`. The report goes to `~/.dev-spec/test-review/`, in English, Portuguese or Spanish.
+  for their values. Any doubt takes a test out of "may go", and says which doubt. A test whose name or history says money, data, security
+  or an old bug is never listed to go. Jest, Vitest, PHPUnit 10 or later, `cargo test`; any git project, with or without `.specs/`. The report goes to `~/.dev-spec/test-review/`, in English, Portuguese or Spanish.
 - **It touches nothing of yours.** Your project is only read. While the code is broken, a test can't write outside the copy, start a
   program or reach another machine, and neither can what it leaves running: a broken safeguard must not do for real what it exists to
-  stop. The one that tries is listed as not judged. A WordPress plugin's site is copied, never linked. `--out` never writes over a file
-  that is not one of its reports.
+  stop. The one that tries is listed as not judged. A WordPress plugin's site is copied, never linked. What git ignores stays out: `--with`
+  takes along a file or a folder the tests need, a build for one. `--out` never writes over a file that is not one of its reports.
 - **Evals that prove nothing.** `/eval <feature> useless` (`evals --without-prompt`) runs each item that passes once more with no
   instructions at all, and names the ones that pass again.
 - `/spec-garden` offers the test review; `references/test-review.md` says how to read its lists and what never to delete.
@@ -28,7 +28,7 @@ Which tests are useless? Ask it in plain words. A test that never failed is not 
 - A Vue template is not broken (its script is). Rust gives no "may be merged". A suite that runs the code somewhere else (a build, a
   browser) is refused with the reason.
 - Tests with a database use it for real, one run at a time: give it one made for tests. A native module and a name lookup are not stopped
-  either.
+  either. A PHPUnit test that asks for a process of its own is not judged.
 - Rust: a crate that writes or connects by itself can't be stopped, so a `cargo test` suite needs `--trust-crates`.
 
 ## [1.64.0] — 2026-12-24
