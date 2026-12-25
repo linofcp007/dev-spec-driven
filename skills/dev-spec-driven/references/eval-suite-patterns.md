@@ -164,6 +164,7 @@ only actionable if you can see which items regressed and read the bad outputs.
   median of the eval plan's runs per score, with its spread (see "The new prompt scored 3 points higher" below)
 - Block the merge if: golden's median drops past the baseline's spread, adversarial drops at all, regression set
   fails any item
+- An item that passes with and without the prompt tests nothing of the prompt: `--without-prompt` names them
 - Cache a measured result (its median and spread) when the inputs haven't changed (prompt + model + retrieved context
   identical) to save cost — never the responses inside one measurement: a cached response repeats the first run and
   hides the spread

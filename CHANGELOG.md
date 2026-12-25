@@ -3,6 +3,39 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.65.0] — 2026-12-25
+
+Which tests are useless? Ask it in plain words. A test that never failed is not the answer — the question is whether it would.
+
+### Added
+- **The test review.** `dev-spec test-review` (`/spec-review tests`, or just "which tests are useless?") copies the project and runs each
+  test with one thing broken for it alone: a function that answers nothing or something else, a condition turned round, a number one
+  higher. It says which tests may go, which may be merged, which must be strengthened, which only a person can judge, and what code no
+  test would miss. Two tests are "the same" only when they notice the same things, take the same way through the code and read the same but
+  for their values. Any doubt takes a test out of "may go", and says which doubt. The ones that may be useless are tried first, so a big
+  suite has its answer before the time is over. A test whose name or history says money, data, security
+  or an old bug is never listed to go. Jest, Vitest, PHPUnit 10 or later, `cargo test` with Rust 1.79 or later; any git project, with or without `.specs/`. The report goes to `~/.dev-spec/test-review/`, in English, Portuguese or Spanish.
+- **It touches nothing of yours.** Your project is only read. While the code is broken, a test can't write outside the copy, start a
+  program or reach another machine, and neither can what it leaves running: a broken safeguard must not do for real what it exists to
+  stop. The one that tries is listed as not judged. A WordPress plugin's site is copied, never linked. What git ignores stays out: `--with`
+  takes along a file or a folder the tests need, a build for one. `--out` never writes over a file that is not one of its reports.
+- **Evals that prove nothing.** `/eval <feature> useless` (`evals --without-prompt`) runs each item that passes once more with no
+  instructions at all, and names the ones that pass again.
+- `/spec-garden` offers the test review; `references/test-review.md` says how to read its lists and what never to delete.
+
+### Known limits
+- "May go" speaks of what it breaks: functions, answers, conditions, numbers. It does not break texts, SQL, styles or the order of
+  things, so each candidate is read before it is proposed.
+- A Vue template is not broken (its script is). Rust gives no "may be merged". A suite that runs the code somewhere else (a build, a
+  browser) is refused with the reason.
+- Tests with a database use it for real, one run at a time: give it one made for tests. A native module, a name lookup and, from PHP 8.5 on,
+  its SOAP client are not stopped either. A PHPUnit test that asks for a process of its own is not judged.
+- Rust: a crate that writes or connects by itself can't be stopped, so a `cargo test` suite needs `--trust-crates`. Where the code
+  reaches out in a way its text can't show for sure, the tests that run it are not judged.
+
+### Tests
+- `node mcp/test.js` 4570 assertions (was 4569), `node cli/test-cli.js` 851 (was 806).
+
 ## [1.64.0] — 2026-12-24
 
 For the people around the code: the one who tries the screen, the one who reads the plan, and the client. Four new commands, no

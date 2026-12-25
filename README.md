@@ -168,6 +168,12 @@ report · since the beginning), and `/spec-report demo` records a captioned vide
 command after every change. The buttons and the video need Playwright once on your machine (the command prints the line to run; it
 uses your Chrome or Edge).
 
+**Which tests are useless?** Ask it just like that (or `/spec-review tests`). In a copy of your project, each test runs with one
+thing broken for it alone. The answer is four lists: what may go, what may be merged, what must be strengthened, and code nobody
+would miss. "It never caught anything" is no reason to delete a test; staying green when the code breaks is. Nothing is deleted
+without your yes, and a test whose name or history says money, data, security or an old bug is never on the way out. Jest, Vitest, PHPUnit and
+`cargo test`; any git project, with or without `.specs/`. `/eval <feature> useless` asks the same of an AI feature's evals.
+
 **The autopilot.** `/executeTask <feature> --autopilot` (Claude Code 2.1.163 or later) lets the session run past "should
 I continue?" up to the next `**Checkpoint:**`: when a turn ends with that section's tasks still open, a Stop hook sends
 Claude back. Every gate still runs; approvals, permission prompts and every stop you must decide stay yours. Any message
@@ -207,8 +213,8 @@ are yours to type, so their descriptions stay out of its context. As a plugin th
 | | `/spec-doctor [--deep]` | Ready to advance? `--deep` adds fresh reviewers: the spec critic and, at size m / l or no size, a cold read |
 | | `/spec-change [impact \| decide \| track ±x]` | After an approval: what an edit touches, a decision-log entry, a track on or off |
 | execute | `/executeTask [--subagents] [--autopilot [all\|run] [away]] \| commit` | The next task (or task N) with evidence; `--autopilot` runs on to the next checkpoint (`all`: every task; `run`: the roadmap's runnable features); `commit` drafts a commit citing the spec |
-| | `/eval [run \| baseline \| migrate]` | (+ai) The local eval harness with your own API key; a model migration gated on it |
-| review | `/spec-review [branch \| converge \| simplify \| prune \| e2e \| buttons \| comment \| feedback \| prompt]` | Review against the spec — the branch, a converge, simplification, pruning or e2e pass, review comments, a prompt change; `buttons <url>` presses every button of a running screen, `comment` lets you write on the plan in the browser |
+| | `/eval [run \| useless \| baseline \| migrate]` | (+ai) The local eval harness with your own API key; the evals that prove nothing; a model migration gated on it |
+| review | `/spec-review [branch \| converge \| simplify \| prune \| e2e \| buttons \| tests \| comment \| feedback \| prompt]` | Review against the spec — the branch, a converge, simplification, pruning or e2e pass, review comments, a prompt change; `buttons <url>` presses every button of a running screen, `tests` says which tests would go red if the code broke, `comment` lets you write on the plan in the browser |
 | close | `/spec-finish` | Verify it is really done, draft the merge summary, then merge locally or keep the branch |
 | | `/feature [archive \| restore \| rename \| remove \| flow]` | A feature's lifecycle; `flow design-first` for work that starts from an architecture |
 | adopt | `/spec-adopt [scan \| reverse \| coverage \| import \| code-language]` | An existing codebase: inventory it, reverse-engineer specs, measure coverage, import Kiro / spec-kit / OpenSpec / plans / BMAD, check its comments and names against the recorded code language |
@@ -282,7 +288,7 @@ PowerShell, bash, zsh and fish is in [INSTALL.md](./INSTALL.md).
 ```text
 plan      classify · signals · init · steering · templates · tracks · create · bugfix · spike · import · clarify · ears
 progress  list · status · next-action · next · brief · done · undone · append-tasks · approve · impact · decide · add-track · feature
-check     doctor · trace · finish · drift · buttons · comment · stop-check · log · evals · upgrade
+check     doctor · trace · finish · drift · buttons · test-review · comment · stop-check · log · evals · upgrade
 report    roadmap · depend · backlog · milestone · catalog · export · changelog · release · demo · metrics · scan · dupes · design-system · coverage · run
 setup     mcp-config · rules · prompts · statusline · merge-state · completion · bundle · version
 ```

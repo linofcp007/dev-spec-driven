@@ -344,6 +344,27 @@ exports.run = async ({
       rlFalse.status === 0 && /DRY-RUN/.test(rlFalse.stdout) && !rlFalse.called && rlOn.status === 2 && /--require-live/.test(rlOn.stderr),
       "run-evals switches: --set-baseline=false / =0 write no baseline, --dry-run=false with a key runs live, =yes writes it; --dry-run=maybe is a usage error (exit 2, localized) before any call; --require-live=false without a key dry-runs, =on refuses (got " +
       JSON.stringify([sbFalse, sbZero, sbYes, drBad, sbBad, rlFalse, rlOn].map((r) => [r.status, r.called, r.baseline])) + ")");
+    { // 1.65: which items pass with no instructions too — a stub that says 4 to "Sum 2+2" whatever it is told, and "Yes, sir" only when told so
+      const pr = path.join(evp, ".specs", "an-lise-avan-ada", "prompts");
+      const stub = path.join(tmp, "stub-fetch-evals-bare.js");
+      fs.writeFileSync(stub, "globalThis.fetch = async (u, o) => { const b = JSON.parse(o.body); require('fs').appendFileSync(process.env.FETCH_MARK, 'system' in b ? 's' : '-'); return { ok: true, json: async () => ({ content: [{ type: 'text', text: '4' + (b.system ? ' sir' : '') }], usage: { input_tokens: 1, output_tokens: 1 } }) }; };\n");
+      const golden = fs.readFileSync(path.join(evDir, "golden.json"), "utf8");
+      const go = (args) => { fs.rmSync(okMark, { force: true }); const r = spawnSync(process.execPath, ["-r", stub, EVALS, "Análise Avançada", "--project", evp, ...args], { encoding: "utf8", env: { ...process.env, ANTHROPIC_API_KEY: "dummy", FETCH_MARK: okMark, SPEC_PROJECT_DIR: "", CLAUDE_PROJECT_DIR: "" } }); return { ...r, calls: fs.existsSync(okMark) ? fs.readFileSync(okMark, "utf8") : "" }; };
+      const kept = fs.existsSync(pr) ? fs.readdirSync(pr).map((f) => [f, fs.readFileSync(path.join(pr, f), "utf8")]) : [];
+      fs.rmSync(pr, { recursive: true, force: true });
+      const none = go(["--without-prompt"]);
+      fs.mkdirSync(pr, { recursive: true });
+      fs.writeFileSync(path.join(pr, "v1.md"), "## System\nSay sir.\n");
+      fs.writeFileSync(path.join(evDir, "golden.json"), JSON.stringify({ items: [{ id: "sum", input: "Sum 2+2", expect: { type: "contains", value: "4" } }, { id: "polite", input: "Sum 2+2", expect: { type: "contains", value: "sir" } }] }));
+      const both = go(["--without-prompt"]), plain = go([]);
+      all("1.65 run-evals --without-prompt: each item that passes runs again with no instructions, the ones that pass again are named, the score and the exit code stay; without a prompt nothing runs", {
+        none: none.status === 2 && none.calls === "" && /--without-prompt/.test(none.stderr), calls: both.calls === "s-s-" && plain.calls === "ss", named: / 1 dos 2 que passam também passam sem instruções nenhumas[^\n]*: sum\. /.test(both.stdout) && !/instruções nenhumas/.test(plain.stdout),
+        same: both.status === 0 && /2\/2/.test(both.stdout) && plain.status === 0,
+      });
+      fs.rmSync(pr, { recursive: true, force: true });
+      if (kept.length) { fs.mkdirSync(pr, { recursive: true }); for (const [f, t] of kept) fs.writeFileSync(path.join(pr, f), t); }
+      fs.writeFileSync(path.join(evDir, "golden.json"), golden);
+    }
     // 1.22 review: the report is text only — --json is a usage error (exit 2, localized) before anything runs, with or without a
     // feature; it was accepted silently (the text report on stdout, exit 0). --json=false is the switch off, =maybe a bad switch.
     const evJson = [runEv(["Análise Avançada", "--dry-run", "--json", "--project", evp]), runEv(["--json", "--project", evp])];

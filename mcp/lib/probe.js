@@ -1311,6 +1311,7 @@ CLI_SWITCHES.add("accept"); // feature protect <f> <file> --accept --reason "…
 CLI_SWITCHES.add("all"); // doctor --all (= spec_doctor {all: true} — 1.43 the garden: the whole project by priority, read-only)
 CLI_SWITCHES.add("allow-writes").add("remote").add("show"); // buttons / demo (1.64)
 CLI_SWITCHES.add("no-open"); // comment --no-open (1.64: the address is printed, no browser is opened)
+CLI_SWITCHES.add("keep").add("trust-crates"); // test-review --keep (1.65: its copy stays; --clear removes it) · --trust-crates (a Rust suite is reviewed)
 CLI_SWITCHES.add("history"); // run report --history (1.61: every autopilot run recorded here, newest first, and the recent pace)
 
 // Did-you-mean — the one edit distance behind every suggestion: a track (tracks.js suggestTrack), a tool argument (the MCP server's

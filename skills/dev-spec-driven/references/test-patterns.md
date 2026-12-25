@@ -537,6 +537,9 @@ once the superseding feature ships, so the pass names it and tells the user it n
 `no-kill` test that is its AC's only test is **strengthened** ("When a test is wrong"), never removed. Without a shell (an MCP
 client that runs no command) no probe runs, so the pass proposes no pruning.
 
+Outside one feature's plan — a whole project, an old suite — the question is the same and a program asks it:
+`dev-spec test-review` (`test-review.md`).
+
 **Never pruned:** a criterion's last planned test — every AC, EC, NFR or SC the test covers keeps another test-plan entry,
 or the test stays (trace asks every AC for one, the test-plan approval refuses a plan without it) · a bugfix's regression
 test while the code it guards lives · an eval or load row (outside code — the eval regression set grows, never shrinks) · a

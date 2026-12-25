@@ -22,7 +22,7 @@ Args: $ARGUMENTS — the protocol in detail: `${CLAUDE_PLUGIN_ROOT}/skills/dev-s
    name the rest). dev-guardian's findings join the tiers: critical / high → trust (at most 5, the count of the rest — all of
    them, each with its fingerprint: `guardian://findings/by-severity/critical` and `guardian://findings/by-severity/high`, or
    the result's `guardian.dashboard` line, its CLI's `dashboard --project .`) · medium → hygiene · low / info → advice; none
-   read (no scan yet, its tools absent, an error): say "dev-guardian: no findings read — <why>", never a clean line. Two more
+   read (no scan yet, its tools absent, an error): say "dev-guardian: no findings read — <why>", never a clean line. Three more
    advice items, each run only on the user's own yes, never a batch's.
    Offer a local SAST pass, `scan_sast {project_path, local_only: true}`: on a project with a .NET solution / project file it
    restores and builds the project (its MSBuild code, its NuGet feeds), on Go it loads the modules (`go list`: module
@@ -31,10 +31,12 @@ Args: $ARGUMENTS — the protocol in detail: `${CLAUDE_PLUGIN_ROOT}/skills/dev-s
    Offer dev-guardian's full checkup, `audit_executive` + `bug_hunt`: the Semgrep registry (with metrics), Trivy's database,
    npm / PyPI / NuGet, and it runs the project's own code (pip-audit's virtualenv, a .NET restore / build, its ESLint);
    minutes. Semgrep skipped under `local_only` (no project rules) is a gap to report — the registry run is the full checkup,
-   never a retry (no `init_project`, never `local_only` dropped). Advice is never a blocker.
+   never a retry (no `init_project`, never `local_only` dropped).
+   Offer the test review (`/spec-review tests`): which tests would say something if the code broke — it runs the project's
+   tests many times in a copy, minutes to an hour, and deletes nothing. Advice is never a blocker.
 3. **Ask which to fix** — item numbers, a tier, "the do-first", or a batch. Each goes through its own command and gate. A batch
    yes covers edits and runs; an approval (`spec_approve`), a removal, a pruning and a protected test's accept each still need
-   the user's yes for THAT one. A batch yes never starts dev-guardian's SAST pass or its full (networked) checkup, its gate
+   the user's yes for THAT one. A batch yes never starts dev-guardian's SAST pass or its full (networked) checkup, the test review, its gate
    (`init --guardian`), the pruning pass (the user names the features) or `/spec-adopt code-language`'s review / rewrite of
    the existing code (identifier renames: an explicit yes of their own). Show an edit to steering or an artifact before
    writing it. The `prune` item names the features the pruning pass can run on, one line each — which tests could go is that

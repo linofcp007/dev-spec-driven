@@ -29,6 +29,7 @@ shipped e2e hook on what it logged (its README).
 | `trigger-upgrade-pt` | it fires on "I updated the plugin — update this project's specs and review what isn't implemented" (PT) |
 | `trigger-finish-pt` / `-es` | it fires on "the feature is done and verified — close it" (PT / ES; 1.29.1 — closing a feature runs `spec_finish` and the project's checks, dev-guardian's gate included) |
 | `trigger-resume-en` · `trigger-execute-es` | it fires on "where are we with csv-export, what's left?" and "continue with the next task" (ES) — 1.30: `spec_next_action`, then Phase 6, where the evidence rules apply most |
+| `trigger-useless-tests-pt` | it fires on "which tests are useless, the ones that would stay green with the code broken?" (PT; the test review, 1.65) |
 | `trigger-change-pt` | it fires on "add a requirement to checkout — its design is already approved" (PT; `spec_impact`, then the re-approvals) |
 | `trigger-roadmap-en` · `trigger-adopt-es` · `trigger-spike-pt` | it fires on a roadmap milestone and its forecast, on "spec the payments module of a repo without specs before touching it" (ES) and on a timeboxed investigation that must end in a decision (PT) |
 | `no-trigger-unrelated` | nothing from the plugin fires on a general-knowledge question |
@@ -121,7 +122,7 @@ MCP tool a grader names exists — fix a fixture there, not after a paid run.
 
 | Tag | Cases |
 |---|---|
-| `triggering` | the thirteen cases that must fire the workflow |
+| `triggering` | the fourteen cases that must fire the workflow |
 | `negative` · `near-miss` | the cases that must stay silent (`near-miss`: only the seven near-misses) |
 | `behavior` | the seven behavioural cases (need `--scaffold` and the real MCP server — below) |
 | `review-seat` | the seven review-seat cases (need `--scaffold`; no MCP server — below) |

@@ -57,6 +57,8 @@ the whole library.
   worst case at every breakpoint)
 - `references/button-walk.md` — every button and link of a running screen pressed once (`dev-spec buttons`): the steps file, reading
   the suspects, where the cause usually is, what it can't see
+- `references/test-review.md` — which tests would go red if the code broke (`dev-spec test-review`): running it, reading its lists (may go ·
+  may be merged · to strengthen · to read), what never to delete, evals that prove nothing
 - `references/critic-review.md` — the deep review before a gate: who reviews by size (the critic, a cold read, two
   critics at l), keeping reviewers fresh, the triage (fix · contest · ask), the one re-audit
 - `references/review-feedback.md` — handling review comments against the spec · `references/red-flags.md` — the
