@@ -2598,12 +2598,12 @@ const COMMANDS = [
                                   Jest and Vitest (with the project's own typescript), PHPUnit 10+, cargo test; any git project. It runs the
                                   project's tests many times: --minutes N (20) bounds it, and the same command goes on from there.
                                   --suite <name>: one of several; --only <test file>; --workers N; --args "<the runner's own>";
-                                  --with <file>: one of the project git ignores and the tests need; --out <report.md>; --keep: the copy stays;
+                                  --with <file or folder>: what git ignores and the tests need; --out <report.md>; --keep: the copy stays;
                                   --clear: removes this project's kept copies`,
     run(c) {
       // dev-spec test-review — cli/test-review.js reviewTests; its words: i18n testReview. Progress on stderr. Exit 0 whenever it judged.
       const { flags, usage, out, log, err } = c;
-      if (c.pos.length) usage("dev-spec test-review [--suite <name>] [--only <test file>] [--minutes N] [--workers N] [--args \"…\"] [--with <file>] [--trust-crates] [--out <report.md>] [--keep | --clear]");
+      if (c.pos.length) usage("dev-spec test-review [--suite <name>] [--only <test file>] [--minutes N] [--workers N] [--args \"…\"] [--with <file or folder>] [--trust-crates] [--out <report.md>] [--keep | --clear]");
       const TR = require(path.join(__dirname, "test-review.js"));
       const lang = flags.lang || c.projectLang(), T = I18N().msg(lang).testReview;
       const refuse = (code, args, more) => c.die(T.err[code](...args), { code, ...more });

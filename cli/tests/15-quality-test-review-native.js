@@ -26,9 +26,9 @@ exports.run = async (T) => {
     try { j = JSON.parse(p.stdout); } catch { /* the row says it */ }
     const text = fs.readFileSync(path.join(dir, "a.php"), "utf8"), kinds = j.places.map((x) => x.kind + " " + x.name), count = (k) => kinds.filter((x) => x === k).length;
     const lint = works(`php -l "${path.join(dir, "a.php")}"`);
-    all("1.65 marks, PHP: functions, answers, conditions, numbers; a program asks the fence, a method of that name doesn't; what it can't read is left and said (" + js(kinds) + ")", {
+    all("1.65 marks, PHP: functions, answers, conditions, numbers; what it can't read is left and said (" + js(kinds) + ")", {
       valid: /No syntax errors/.test(lint), bad: js(j.bad) === js(["bad.php"]) && fs.readFileSync(path.join(dir, "bad.php"), "utf8") === files["bad.php"], lines: text.split("\n").length === files["a.php"].split("\n").length,
-      fence: text.includes("DevSpecProbe::program('proc_open')") && text.includes("$this->proc_open($c)"), own: count("fn rows") === 1 && count("answer css") === 1 && text.includes("#[At(5)]") && /function rows\(\): array \{if\(\\__dsp\(\d+\)\)return \[\];/.test(text), seen: j.places.some((x) => x.kind === "seen" && /make/.test(x.name)), kinds: ["fn", "answer", "if", "value", "path"].every((k) => kinds.some((x) => x.startsWith(k + " "))),
+      own: count("fn rows") === 1 && count("answer css") === 1 && text.includes("#[At(5)]") && /function rows\(\): array \{if\(\\__dsp\(\d+\)\)return \[\];/.test(text), seen: j.places.some((x) => x.kind === "seen" && /make/.test(x.name)), kinds: ["fn", "answer", "if", "value", "path"].every((k) => kinds.some((x) => x.startsWith(k + " "))),
       ways: count("path e") === 6 && count("if e") === 1 && text.includes("__dsp_if") && text.includes("int $n = 5") && text.includes("static $s = 7;"),
     });
   }

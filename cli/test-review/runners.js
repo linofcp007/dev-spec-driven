@@ -208,8 +208,8 @@ export default async (env) => {
 
 // ---- PHPUnit -------------------------------------------------------------------------------------------------------------------------
 // What starts a program or reaches another machine is off in a probed run, and probe.php's own functions of those names refuse it and
-// say so. Not proc_open: PHPUnit starts a process of its own with it (mark.php puts the fence before every other call of it).
-const PHP_OFF = "exec,shell_exec,system,passthru,popen,pcntl_exec,mail,fsockopen,pfsockopen,stream_socket_client,socket_connect,socket_sendto,curl_exec,curl_multi_exec";
+// say so.
+const PHP_OFF = "exec,shell_exec,system,passthru,popen,proc_open,proc_close,pcntl_exec,mail,fsockopen,pfsockopen,stream_socket_client,socket_connect,socket_sendto,curl_exec,curl_multi_exec";
 // The program behind `php` (on Windows often a .bat, which no process can be started from) and the ini it reads.
 let php = null;
 function phpProgram(env) {
@@ -259,7 +259,7 @@ function phpRunner(ctx) {
     code: (f) => /\.php$/.test(f) && !/(?:^|\/)(?:vendor|node_modules|languages)\//.test(f),
     mark(files, next, bad) {
       const first = next(), list = path.join(work, "to-mark.json"), P = phpProgram(env);
-      fs.writeFileSync(list, JSON.stringify({ root: slash(dir), files, first, packages: [slash(path.join(at, "vendor")), ...["wp-includes", "wp-admin", "wp-content"].map((d) => slash(path.join(work, "site", d)))].filter((d) => fs.existsSync(d)), skip: [slash(dir)] }));
+      fs.writeFileSync(list, JSON.stringify({ root: slash(dir), files, first }));
       const r = spawnSync(P.bin, [...P.ini, "-d", "memory_limit=2G", path.join(__dirname, "mark.php"), list], { env, encoding: "utf8", maxBuffer: 1 << 29, windowsHide: true });
       let j = null;
       try { j = JSON.parse(r.stdout); } catch { return null; }

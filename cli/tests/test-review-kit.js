@@ -59,6 +59,8 @@ final class ShelfTest extends TestCase
     public function test_asks_nothing(): void { total([1], 5); label(2); $this->expectNotToPerformAssertions(); }
     public function test_reaches_out(): void { $this->assertFalse(@file_get_contents('http://127.0.0.1:9/')); $this->assertSame('1 cm', label(1)); }
     public function test_starts_a_program(): void { exec('echo x', $out); $this->assertSame('1 cm', label(1)); }
+    #[PHPUnit\\Framework\\Attributes\\RunInSeparateProcess]
+    public function test_in_its_own_process(): void { $this->assertSame('1 cm', label(1)); }
     public function test_only_itself(): void { $this->assertSame(2, 1 + 1); }
     public function test_writes_elsewhere(): void { file_put_contents(getenv('FX_OUTSIDE_TEST'), 'x', FILE_APPEND); $this->assertSame('1 cm', label(1)); }
     public function test_red_already(): void { $this->assertSame('no', label(1)); }
@@ -126,7 +128,7 @@ module.exports = ({ all, tmp, require, __dirname }) => {
     const rust = runner === "cargo";
     all("1.65 test review, " + runner + ": of one small shop, the one test that checks nothing may go, the copy may be merged, what writes elsewhere did so once (as it is, before anything was broken) and is not judged — " + js(got) + (r.ok ? "" : js(said)), {
       ok: r.ok === true && r.done === true, remove: js(got.remove) === js(["checks nothing"]), merge: rust ? got.merge.length === 0 : got.merge.length === 1 && /^the sum/.test(got.merge[0]), look: js(got.look) === js(["only itself"]), strengthen: js(got.strengthen) === js(["asks nothing"]), asked: asked === "rust-risk",
-      outside: js(got.outside) === js(rust ? ["reaches out"] : runner === "phpunit" ? ["reaches out", "starts a program"] : ["writes elsewhere"]), // (PHP refuses the write and the test goes on: only the user's own folders are said)
+      outside: js(got.outside) === js(rust ? ["reaches out"] : runner === "phpunit" ? ["in its own process", "reaches out", "starts a program"] : ["writes elsewhere"]), // (PHP refuses the write and the test goes on: only the user's own folders are said)
       red: got.red === 1, functions: fns.includes("nobody") && !fns.includes("total") && !fns.includes("label"),
       nothing: rust || fs.readFileSync(outside, "utf8") === "x", untouched: snap(p) === before,
     });

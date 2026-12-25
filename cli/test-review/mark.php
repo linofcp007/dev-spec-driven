@@ -6,11 +6,8 @@
  * declared return type at once when that says yes; one with no safe empty answer is only seen running. What it returns can be
  * changed (\__dsp_out: "answer"), the condition of an `if` or a `? :` inside a function turned round (\__dsp_if), and each side of its
  * `&&` and `||` and each number told apart ("value"). A `case`, a `catch`, an arm of a `match` and the other side of `??` are only
- * reached ("path": \__dsp_at). A line stays a line. proc_open asks DevSpecProbe::program first (the fence: probe.php), in the
- * packages too: it is the one way to start a program that can't be off, for PHPUnit's own needs it to run a test in a process of its own.
+ * reached ("path": \__dsp_at). A line stays a line.
  */
-
-const DSP_PROGRAMS = ['proc_open'];
 
 $in = json_decode((string) file_get_contents($argv[1]), true);
 $id = $in['first'];
@@ -34,7 +31,7 @@ function dsp_empty(string $type): ?string
 }
 
 /** @return array{0: string, 1: list<array{id: int, kind: string, name: string, line: int}>} the marked text and its places */
-function dsp_mark(string $src, int &$id, bool $fenceOnly = false): array
+function dsp_mark(string $src, int &$id): array
 {
     $tk = PhpToken::tokenize($src, TOKEN_PARSE);
     $n = count($tk);
@@ -112,16 +109,6 @@ function dsp_mark(string $src, int &$id, bool $fenceOnly = false): array
         }
         $owner = $open ? end($open)[0] : '';
         $inside = $open && end($open)[2] !== false;
-        if ($t->is([T_STRING, T_NAME_FULLY_QUALIFIED]) && in_array(strtolower(ltrim($t->text, '\\')), DSP_PROGRAMS, true) && $text($step($i, 1)) === '(') {
-            $before = $step($i, -1);
-            if ($before < 0 || !$tk[$before]->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION, T_NEW])) {
-                $edits[] = [$t->pos, "(\\DevSpecProbe::program('" . ltrim($t->text, '\\') . "')?:", false];
-                $edits[] = [$tk[$close($step($i, 1))]->pos + 1, ')', true];
-            }
-        }
-        if ($fenceOnly) {
-            continue;
-        }
         if ($t->is([T_CLASS, T_TRAIT, T_ENUM, T_INTERFACE])) {
             $k = $step($i, 1);
             $before = $step($i, -1);
@@ -291,26 +278,6 @@ foreach ($in['files'] as $f) {
         file_put_contents($file, $out);
         foreach ($found as $p) {
             $places[] = $p + ['file' => $f];
-        }
-    }
-}
-$skip = array_map(fn(string $s): string => str_replace('\\', '/', $s), $in['skip'] ?? []); // marked above
-foreach ($in['packages'] as $dir) { // the packages that start programs (not PHPUnit's own)
-    $all = new RecursiveIteratorIterator(new RecursiveCallbackFilterIterator(
-        new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS),
-        fn(SplFileInfo $e): bool => !$e->isLink() && !in_array(str_replace('\\', '/', $e->getPathname()), $skip, true) && ($e->isDir() ? !in_array($e->getFilename(), ['phpunit', 'sebastian', 'node_modules'], true) : $e->getExtension() === 'php')
-    ));
-    foreach ($all as $file) {
-        $src = (string) file_get_contents($file->getPathname());
-        if (!preg_match('~\b(?:' . implode('|', DSP_PROGRAMS) . ')\s*\(~i', $src)) {
-            continue;
-        }
-        try {
-            [$out] = dsp_mark($src, $id, true);
-            PhpToken::tokenize($out, TOKEN_PARSE);
-            file_put_contents($file->getPathname(), $out);
-        } catch (Throwable $e) {
-            continue; // left as it is
         }
     }
 }

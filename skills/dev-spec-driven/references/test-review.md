@@ -7,7 +7,7 @@ of the project. It works on any git project, with or without `.specs/`. Read thi
 ## Run it
 
 ```text
-node "<clone>/cli/dev-spec.js" test-review [--suite <name>] [--minutes N] [--only <test file>] [--args "…"] [--with <file>] [--trust-crates] [--lang pt]
+node "<clone>/cli/dev-spec.js" test-review [--suite <name>] [--minutes N] [--only <test file>] [--args "…"] [--with <file or folder>] [--trust-crates] [--lang pt]
 ```
 
 It reads Jest, Vitest, PHPUnit 10 or later and `cargo test`. Each test runs with ONE thing broken for it alone: a function
@@ -16,8 +16,8 @@ that answers nothing, or something else, a condition turned round, a number one 
 - **Say first how long.** The suite runs three times and then in rounds, 20 minutes of them unless `--minutes` says. Out of
   time is no loss: the same command goes on from there. Start with one suite, or a folder of tests (`--only`).
 - **Several suites:** it lists their names. Take the fast unit tests first.
-- **What git ignores is not in the copy** (a `.env`, a local configuration). A suite that needs such a file: `--with <file>`,
-  after the user says that file may be used. It names a file inside the project.
+- **What git ignores is not in the copy** (a `.env`, a local configuration, what a build made): tests that need it are listed as
+  red. `--with <file or folder>` takes it along; a configuration only after the user says that it may be used.
 - **A WordPress plugin** is copied with the site around it, without its configuration and uploads: hundreds of megabytes, minutes.
 - **A database.** Tests that use one use it for real, also with the code broken. Only a database made for tests, never the
   one of a site someone uses: ask which it is before `--with` names its settings. Those suites run one at a time.

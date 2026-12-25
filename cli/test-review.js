@@ -69,9 +69,17 @@ function findSuites(src) {
   return suites.length ? { ok: true, files, suites } : { ok: false, code: "no-suite" };
 }
 
+// What --with names: a file inside the project, or every file of a folder (what a build left there). null: neither.
+function withFiles(src, name) {
+  const f = path.relative(src, path.resolve(src, name)).split(path.sep).join("/"), at = path.join(src, f);
+  if (!f || /^\.\.(?:\/|$)/.test(f) || path.isAbsolute(f) || !fs.existsSync(at)) return null;
+  if (!fs.statSync(at).isDirectory()) return [f];
+  return fs.readdirSync(at, { withFileTypes: true }).flatMap((e) => (e.isFile() ? [f + "/" + e.name] : e.isDirectory() && !/^(?:node_modules|\.git)$/.test(e.name) ? withFiles(src, f + "/" + e.name) : []));
+}
+
 async function reviewTests(o) {
-  const { src, suite, say } = o, only = o.only && o.only.length ? o.only : null, extra = (o.extra || []).map((f) => path.relative(src, path.resolve(src, f)).split(path.sep).join("/")), files = [...o.files, ...extra];
-  for (const [i, f] of extra.entries()) if (!f || f.startsWith("../") || path.isAbsolute(f) || !fs.existsSync(path.join(src, f)) || !fs.statSync(path.join(src, f)).isFile()) return { ok: false, code: "bad-with", file: o.extra[i] };
+  const { src, suite, say } = o, only = o.only && o.only.length ? o.only : null, withs = (o.extra || []).map((f) => withFiles(src, f)), extra = [...new Set(withs.flat())], files = [...new Set([...o.files, ...extra])];
+  if (withs.includes(null)) return { ok: false, code: "bad-with", file: o.extra[withs.indexOf(null)] };
   if (suite.runner === "cargo" && !o.trustCrates) return { ok: false, code: "rust-risk" }; // what a crate does by itself no text of the project says
   const folder = o.work || path.join(workRoot(src), fileName(suite)), want = o.want || WANT, limit = o.minutes || MINUTES;
   const jobs = o.jobs || Math.max(1, Math.min(JOBS_MAX, Math.floor(os.cpus().length / 2)));
@@ -219,4 +227,4 @@ function clearCopies(src) {
   return removed;
 }
 
-module.exports = { findSuites, reviewTests, reportFile, dropWork, clearCopies, stopAll, MINUTES };
+module.exports = { findSuites, reviewTests, reportFile, dropWork, clearCopies, stopAll, MINUTES, withFiles };

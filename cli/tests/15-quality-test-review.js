@@ -171,14 +171,15 @@ exports.run = async ({ all, eq, spawnIn, runAsync, tmp, require, __dirname }) =>
     const bare = path.join(tmp, "no-git"); // (a repository above it would answer for it: the tests' own folder has none)
     fs.mkdirSync(bare, { recursive: true });
     put("node_modules/jest/package.json", "{}"); put("node_modules/vitest/package.json", "{}");
-    const none = run("--json"), withs = [];
+    const none = run("--json"), withs = [], W = require(path.join(D, "../test-review.js")).withFiles;
+    put("dist/a.js", "1"); put("dist/b/c.json", "1"); put("dist/node_modules/x/i.js", "1"); put("..keep", "1");
     put("package.json", js({ devDependencies: { jest: "1", vitest: "1" } }));
     for (const f of ["../../secret.txt", "no-such.php"]) { const r = await runAsync(["test-review", "--suite", "jest", "--with", f, "--json", "--project", p]); try { withs.push(JSON.parse(r.stdout).code); } catch { withs.push(r.out); } }
     all("1.65 dev-spec test-review: what it can't start is refused with its reason, in the asked language", {
       noSuite: none.status === 1 && code(none) === "no-suite", which: code(run("--json")) === "which-suite" && js(JSON.parse(run("--json").stdout).suites) === js(["vitest", "jest"]),
       bad: code(run("--suite", "x", "--json")) === "bad-suite", md: code(run("--out", "x.html", "--json")) === "not-md", usage: run("extra").status === 2 || run("extra").status === 1,
       pt: /Este projeto tem 2 conjuntos de testes/.test(run("--lang", "pt").stderr), clear: JSON.parse(run("--clear", "--json").stdout).ok === true,
-      with: js(withs) === js(["bad-with", "bad-with"]), mine: code(run("--suite", "jest", "--out", "src/../.specs/a/tasks.md", "--json")) === "not-ours",
+      with: js(withs) === js(["bad-with", "bad-with"]), folder: js(W(p, "dist").sort()) === js(["dist/a.js", "dist/b/c.json"]) && js(W(p, "..keep")) === js(["..keep"]) && W(p, ".") === null && W(p, "..") === null, mine: code(run("--suite", "jest", "--out", "src/../.specs/a/tasks.md", "--json")) === "not-ours",
     });
   }
 

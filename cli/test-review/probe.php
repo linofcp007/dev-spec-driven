@@ -23,7 +23,6 @@ if (!function_exists('__dsp')) {
         public static int $calls = 0;
         public static bool $fenced = false;
         public static string $file = ''; // the test class that is being prepared, by its file
-        public static bool $child = false; // the process PHPUnit starts for one test (its events come later, in the parent)
 
         public static function start(string $test): void
         {
@@ -32,18 +31,6 @@ if (!function_exists('__dsp')) {
             self::$since = microtime(true);
             self::$calls = 0;
             self::fence();
-        }
-
-        /** The test a child process is there for: the first test object that called something marked. */
-        public static function find(): void
-        {
-            foreach (debug_backtrace(DEBUG_BACKTRACE_PROVIDE_OBJECT) as $f) {
-                if (($f['object'] ?? null) instanceof PHPUnit\Framework\TestCase) {
-                    self::$child = false;
-                    self::start(strtr($f['object']->valueObjectForEvents()->id(), "\r\n", '  '));
-                    return;
-                }
-            }
         }
 
         private static function write(int|string $what): void
@@ -66,31 +53,42 @@ if (!function_exists('__dsp')) {
             }
         }
 
-        /** Asked before a program starts (mark.php): written down in the recording run, refused while something is broken. */
-        public static function program(string $name): bool
-        {
-            if (self::$child) {
-                self::find();
-            }
-            if (self::$broken !== 0) {
-                throw new Error('dev-spec: refused while the tests are reviewed: ' . $name);
-            }
-            if (self::$out !== null && self::$test !== '') {
-                self::write('start a program (' . $name . ')');
-            }
-            return false;
-        }
-
         /** What this process may not do was asked for: written down, and answered as a failure (the functions below). */
         public static function refused(string $what): bool
         {
-            if (self::$child) {
-                self::find();
-            }
             if (self::$out !== null && self::$test !== '') {
                 self::write(strtr($what, "\r\n", '  '));
             }
             return false;
+        }
+
+        /**
+         * proc_open: refused. PHPUnit runs a test in a process of its own with it, and without an answer would end all of them: it gets
+         * a process that said nothing, so that one test fails, and is not judged.
+         *
+         * @return resource|false
+         */
+        public static function process(mixed &$pipes): mixed
+        {
+            $trace = debug_backtrace(DEBUG_BACKTRACE_PROVIDE_OBJECT);
+            $own = str_starts_with($trace[2]['class'] ?? '', 'PHPUnit\\Util\\PHP\\');
+            $was = self::$test;
+            foreach ($own && $was === '' ? $trace : [] as $f) { // (PHPUnit says that such a test started only when its process has ended)
+                if (($f['object'] ?? null) instanceof PHPUnit\Framework\TestCase) {
+                    self::$test = strtr($f['object']->valueObjectForEvents()->id(), "\r\n", '  ');
+                    break;
+                }
+            }
+            self::refused('start a program (proc_open)');
+            self::$test = $was;
+            $pipes = [];
+            if (!$own) {
+                return false;
+            }
+            for ($i = 0; $i < 3; $i++) {
+                $pipes[$i] = fopen('php://memory', 'w+');
+            }
+            return fopen('php://memory', 'r');
         }
 
         /** From the first test on, nothing is read or written outside these folders, or at an address; programs are off since the process began. */
@@ -144,6 +142,8 @@ if (!function_exists('__dsp')) {
         if (!function_exists('passthru')) { function passthru($command, &$result_code = null) { $result_code = 1; return DevSpecProbe::refused('start a program (passthru)'); } }
         if (!function_exists('shell_exec')) { function shell_exec($command) { return DevSpecProbe::refused('start a program (shell_exec)'); } }
         if (!function_exists('popen')) { function popen($command, $mode) { return DevSpecProbe::refused('start a program (popen)'); } }
+        if (!function_exists('proc_open')) { function proc_open($command, $descriptor_spec, &$pipes, $cwd = null, $env_vars = null, $options = null) { return DevSpecProbe::process($pipes); } }
+        if (!function_exists('proc_close')) { function proc_close($process) { return 1; } }
         if (!function_exists('mail')) { function mail($to, $subject, $message, $additional_headers = [], $additional_params = '') { return DevSpecProbe::refused('send a mail'); } }
         if (!function_exists('fsockopen')) { function fsockopen($hostname, $port = -1, &$error_code = null, &$error_message = null, $timeout = null) { $error_message = 'refused'; return DevSpecProbe::refused('connect to ' . $hostname); } }
         if (!function_exists('pfsockopen')) { function pfsockopen($hostname, $port = -1, &$error_code = null, &$error_message = null, $timeout = null) { $error_message = 'refused'; return DevSpecProbe::refused('connect to ' . $hostname); } }
@@ -169,7 +169,6 @@ if (!function_exists('__dsp')) {
     });
 
     (function (): void {
-        DevSpecProbe::$child = !str_ends_with((string) ($_SERVER['argv'][0] ?? ''), 'phpunit');
         $out = getenv('DEV_SPEC_PROBE_OUT');
         $plan = getenv('DEV_SPEC_PROBE_PLAN');
         if ($plan) {
@@ -181,9 +180,6 @@ if (!function_exists('__dsp')) {
 
     function __dsp(int $id): bool
     {
-        if (DevSpecProbe::$child) {
-            DevSpecProbe::find();
-        }
         if (DevSpecProbe::$broken !== 0) {
             if ((++DevSpecProbe::$calls & 1023) === 0 && microtime(true) - DevSpecProbe::$since > DevSpecProbe::LIMIT_S) {
                 throw new Error('dev-spec: the test did not end with this place broken');

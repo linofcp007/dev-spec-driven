@@ -15,8 +15,8 @@ test, look. Two facts make it cheap enough for a suite of thousands:
 ## The parts
 - cli/test-review.js — the order of things (copy → as they are → marks → which test runs what → rounds → lists), the work folder and its
   `review.json`: what a stopped review goes on from. `FORMAT` changes when that file does.
-- `copy.js` — the project is only READ. What git tracks or would add is copied; an ignored file only by `--with`, which names a file of the
-  project. JavaScript's packages are links, one per package (Node's fence knows a write from a read); **for PHPUnit nothing is a link**:
+- `copy.js` — the project is only READ. What git tracks or would add is copied; an ignored file only by `--with`, which names a file
+  or a folder of the project. JavaScript's packages are links, one per package (Node's fence knows a write from a read); **for PHPUnit nothing is a link**:
   `vendor` and the WordPress around a plugin (wp-admin, wp-includes, plugins, themes — never its configuration, uploads or node_modules)
   are copied, what a link points to as well, because PHP's `open_basedir` lets a folder be written or not read. `removeTree` never
   follows a link — any other recursive removal of a work folder empties the user's node_modules.
@@ -34,13 +34,13 @@ test, look. Two facts make it cheap enough for a suite of thousands:
   written down, and none of its tests is judged). The environment loses its secrets (by name, or an address or a connection text that
   holds one), home and temp are inside the work folder. The first, unprobed run is the user's own suite as it is: no fence there.
   - PHP: `open_basedir` = the work folder; what connects or starts a program is switched off (`PHP_OFF`) and defined again to refuse and
-    say so (PHP 8 allows it); http(s) and ftp(s) are a stream that refuses. `proc_open` alone stays, PHPUnit's isolation needs it: the marks
-    ask before each call of it, in the project and its packages.
+    say so (PHP 8 allows it), whoever calls it and by whatever way; http(s) and ftp(s) are a stream that refuses. PHPUnit's isolation needs
+    `proc_open`: a test it runs in a process of its own is `outside`.
   - Rust: the marks turn std::fs's functions and `Command`, by whatever name a file gives them (`usesOf`), into the fence's own. A file that
     opens a connection, hands such a function on or uses a crate known to write is `opens()`: its tests are not judged. A crate that
     does it by itself is not seen, so a cargo suite needs `--trust-crates`.
-  - NOT fenced, and said: a database (on this machine or named by the project's settings), a native module, a name lookup (DNS), a PHP program
-    started through a variable that holds `proc_open`'s name. Run it only where those would do no harm.
+  - NOT fenced, and said: a database (on this machine or named by the project's settings), a native module, a name lookup (DNS). Run it only where
+    those would do no harm.
   - A change to a probe: replay the ways out — 15-quality-test-review.js's `WAYS`, the kit's `reaches out` rows — and a test that leaves work
     behind (an awaited delete, 30 ms late), in Jest and in Vitest.
 - **Everything broken at once is asked first**: one run of the suite, and a test still green there is likely to notice nothing. **silent** needs
