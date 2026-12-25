@@ -3309,6 +3309,7 @@ const msg = {
         "not-md": (f) => `${f}: el informe es un fichero .md.`,
         "not-ours": (f) => `${f} ya existe y no es un informe de este comando: se queda como está. Da otro nombre.`,
         "bad-with": (f) => `--with ${f}: no es un fichero ni una carpeta dentro de este proyecto.`,
+        "old-rust": (f) => `Este Rust es demasiado antiguo para la revisión: necesita la versión 1.79 o posterior. Lo que dijo: ${f}`,
         "rust-risk": () => "Este conjunto de tests es de Rust. Mientras el código está roto, la revisión impide que el código del proyecto escriba en otro sitio, arranque programas o se conecte a otra máquina — pero no un paquete (crate) que lo haga por su cuenta. Si nada de lo que alcanzan estos tests puede borrar o enviar algo real, confírmalo con --trust-crates.",
       },
       title: (p, s) => `Revisión de los tests — ${p} · ${s}`,

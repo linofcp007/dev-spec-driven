@@ -325,6 +325,7 @@ function rustRunner(ctx) {
     return crates.get(d);
   };
   return {
+    old: (log) => /\berror\[E0658\]|\bunstable library feature\b/.test(log), // probe.rs asks for Rust 1.79 (std::path::absolute): an older one names it so
     lanes: () => 1,
     // cargo names a program and the root it is built from; the test's modules say which file it is in.
     fileOf(t, files) {

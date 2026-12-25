@@ -157,7 +157,8 @@ async function reviewTests(o) {
   if (!s.record) {
     say({ code: "marked", files: s.code - s.unread.length, places: places.size, unread: s.unread });
     const was = new Map(real), r = await run("record", { probed: true });
-    if (!r.res.size) return { ok: false, code: "marks-broke-it", log: path.join(r.out, "log-0.txt"), work };
+    const log = path.join(r.out, "log-0.txt");
+    if (!r.res.size) return { ok: false, code: R.old && R.old(fs.readFileSync(log, "utf8")) ? "old-rust" : "marks-broke-it", log, work };
     if (R.rename) clean = R.rename(clean, r.res, was);
     const index = new Map([...r.res.keys()].map((t, i) => [t, i])), named = new Map([...r.res.keys()].map((t) => [splitKey(t)[1], t]));
     const covers = [], ways = [], fenced = [], setup = {}, looks = [], shut = new Map(); // shut: a file → what was refused between its tests

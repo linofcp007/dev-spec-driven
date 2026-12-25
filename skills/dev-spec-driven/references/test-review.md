@@ -10,7 +10,7 @@ of the project. It works on any git project, with or without `.specs/`. Read thi
 node "<clone>/cli/dev-spec.js" test-review [--suite <name>] [--minutes N] [--only <test file>] [--args "…"] [--with <file or folder>] [--trust-crates] [--lang pt]
 ```
 
-It reads Jest, Vitest, PHPUnit 10 or later and `cargo test`. Each test runs with ONE thing broken for it alone: a function
+It reads Jest, Vitest, PHPUnit 10 or later and `cargo test` (Rust 1.79 or later). Each test runs with ONE thing broken for it alone: a function
 that answers nothing, or something else, a condition turned round, a number one higher. Then it says what every test noticed.
 
 - **Say first how long.** The suite runs three times and then in rounds, 20 minutes of them unless `--minutes` says. Out of

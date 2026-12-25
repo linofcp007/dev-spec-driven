@@ -2623,7 +2623,7 @@ const COMMANDS = [
       process.on("SIGTERM", stop);
       const words = (s) => (s === undefined ? [] : (s.match(/"[^"]*"|'[^']*'|\S+/g) || []).map((w) => w.replace(/^(["'])(.*)\1$/, "$2")));
       return TR.reviewTests({ src, suite, files: found.files, extra: c.every("with"), only: c.every("only"), args: words(flags.args), minutes, jobs, trustCrates: c.on("trust-crates"), env: c.env, say }).then((r) => {
-        if (!r.ok) refuse(r.code, { busy: [r.work], "no-tests": [r.log], "all-red": [r.tests, r.log], "marks-broke-it": [r.log], "not-reached": [r.tests, r.reached], "bad-with": [r.file] }[r.code] || [], r.log ? { log: r.log } : {});
+        if (!r.ok) refuse(r.code, { busy: [r.work], "no-tests": [r.log], "all-red": [r.tests, r.log], "marks-broke-it": [r.log], "old-rust": [r.log], "not-reached": [r.tests, r.reached], "bad-with": [r.file] }[r.code] || [], r.log ? { log: r.log } : {});
         const project = path.basename(src);
         const file = flags.out !== undefined ? path.resolve(c.cwd, flags.out) : TR.reportFile(src, suite);
         fs.mkdirSync(path.dirname(file), { recursive: true });

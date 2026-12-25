@@ -14,7 +14,7 @@ Which tests are useless? Ask it in plain words. A test that never failed is not 
   test would miss. Two tests are "the same" only when they notice the same things, take the same way through the code and read the same but
   for their values. Any doubt takes a test out of "may go", and says which doubt. The ones that may be useless are tried first, so a big
   suite has its answer before the time is over. A test whose name or history says money, data, security
-  or an old bug is never listed to go. Jest, Vitest, PHPUnit 10 or later, `cargo test`; any git project, with or without `.specs/`. The report goes to `~/.dev-spec/test-review/`, in English, Portuguese or Spanish.
+  or an old bug is never listed to go. Jest, Vitest, PHPUnit 10 or later, `cargo test` with Rust 1.79 or later; any git project, with or without `.specs/`. The report goes to `~/.dev-spec/test-review/`, in English, Portuguese or Spanish.
 - **It touches nothing of yours.** Your project is only read. While the code is broken, a test can't write outside the copy, start a
   program or reach another machine, and neither can what it leaves running: a broken safeguard must not do for real what it exists to
   stop. The one that tries is listed as not judged. A WordPress plugin's site is copied, never linked. What git ignores stays out: `--with`
@@ -34,7 +34,7 @@ Which tests are useless? Ask it in plain words. A test that never failed is not 
   reaches out in a way its text can't show for sure, the tests that run it are not judged.
 
 ### Tests
-- `node mcp/test.js` 4570 assertions (was 4569), `node cli/test-cli.js` 850 (was 806).
+- `node mcp/test.js` 4570 assertions (was 4569), `node cli/test-cli.js` 851 (was 806).
 
 ## [1.64.0] — 2026-12-24
 

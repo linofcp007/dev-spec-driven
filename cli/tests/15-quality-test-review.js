@@ -303,6 +303,8 @@ exports.run = async ({ all, eq, spawnIn, runAsync, tmp, require, __dirname }) =>
       ["constant", "own", "constant", "own"], "1.65 the lists: a test that runs no function compares a value the code declares, or it is not said what it checks");
     const lanes = (database) => require(path.join(D, "runners.js")).runnerOf("phpunit", { dir: src, pkg: ".", work: src, src, jobs: 6, jobsGiven: true, args: [], env: {}, real: new Map(), notes: { database }, say() {} }).lanes();
     eq([lanes(true), lanes(false)], [1, 6], "1.65 PHPUnit on a database: one run at a time, whatever --jobs says (two wait for each other's locks)");
+    const cargo = require(path.join(D, "runners.js")).runnerOf("cargo", { dir: src, pkg: ".", work: src, src, jobs: 1, args: [], env: {}, real: new Map(), notes: {}, say() {} });
+    eq([cargo.old("error[E0658]: use of unstable library feature 'absolute_path'"), cargo.old("error[E0425]: cannot find value `x` in this scope")], [true, false], "1.65 cargo: a Rust older than the probe's is told from marks that broke the crate");
     const RP = require(path.join(D, "report.js")), I = require(path.join(__dirname, "..", "mcp", "lib", "i18n.js"));
     const r = { suite: { folder: ".", runner: "jest" }, tests: { all: 9, green: 9, judged: 8, red: 0 }, done: false, probes: 40, functions: [{ file: "s.js", line: 3, name: "f", tests: 2 }], unread: ["big.js"], ...l };
     for (const lang of ["en", "pt", "es"]) {

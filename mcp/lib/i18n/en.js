@@ -3562,6 +3562,7 @@ const msg = {
         "not-md": (f) => `${f}: the report is a .md file.`,
         "not-ours": (f) => `${f} is there already and is no report of this command: it stays as it is. Give another name.`,
         "bad-with": (f) => `--with ${f}: not a file or folder inside this project.`,
+        "old-rust": (f) => `This Rust is too old for the review: it takes 1.79 or later. What it said: ${f}`,
         "rust-risk": () => "This is a Rust suite. While the code is broken, the review stops the project's own code from writing elsewhere, starting a program or connecting — but not a crate it uses that does so by itself. If nothing these tests reach could delete or send something real, say so with --trust-crates.",
       },
       title: (p, s) => `Test review — ${p} · ${s}`,
