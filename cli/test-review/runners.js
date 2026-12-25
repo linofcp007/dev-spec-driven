@@ -28,6 +28,7 @@ const { ALL } = require("./plan.js");
 const WIN = process.platform === "win32";
 const FILE_MAX = 600000;   // a bigger source is generated, or data
 const LINE_MAX = 24000;    // Windows cuts a command line at 32,767 characters
+const STUCK_MAX = 8;      // Rust: a program with a test that never ends runs again without it
 const DEATHS_MAX = 40;     // PHP: a fatal error ends the process; the rest run again without the test that hit it
 const WAIT_ALL_MS = 1500, WAIT_ONE_MS = 5000; // a test with something broken may wait for ever: how long it gets, or twice what it takes
 const SMALL_LANES = 4;   // runs of a few files at the same time
@@ -347,19 +348,31 @@ function rustRunner(ctx) {
     async run({ plan, out, probed, limitS }) {
       const e = { ...env, CARGO_TARGET_DIR: path.join(work, "target"), CARGO_TERM_COLOR: "never", RUST_BACKTRACE: "0", CARGO_PROFILE_DEV_DEBUG: "0", CARGO_PROFILE_TEST_DEBUG: "0" };
       if (probed) Object.assign(e, { DEV_SPEC_PROBE_OUT: slash(out), DEV_SPEC_PROBE_ROOT: work });
-      if (plan) {
-        e.DEV_SPEC_PROBE_PLAN = path.join(out, "plan.txt");
-        fs.writeFileSync(e.DEV_SPEC_PROBE_PLAN, [...plan].map(([t, id]) => t + "\t" + id).join("\n") + "\n");
+      const res = new Map(), took = ctx.notes.took = ctx.notes.took || {}, dead = new Set();
+      let which = ["--lib", "--bins", "--tests"];
+      for (let n = 0; n < STUCK_MAX; n++) {
+        if (plan) {
+          e.DEV_SPEC_PROBE_PLAN = path.join(out, "plan.txt");
+          e.DEV_SPEC_PROBE_WAITS = path.join(out, "waits.txt");
+          fs.writeFileSync(e.DEV_SPEC_PROBE_PLAN, [...plan].filter(([t]) => !dead.has(t)).map(([t, id]) => t + "\t" + id).join("\n") + "\n");
+          fs.writeFileSync(e.DEV_SPEC_PROBE_WAITS, Object.entries(took).map(([bin, ms]) => bin + "\t" + Math.max(2 * WAIT_ONE_MS, 2 * ms)).join("\n") + "\n");
+        }
+        const log = path.join(out, `log-${n}.txt`), r = await exec("cargo", ["test", "--offline", "--no-fail-fast", ...which, "--jobs", String(jobs), ...args], { cwd: at, env: e, log, limitS });
+        let bin = "";
+        for (const l of fs.readFileSync(log, "utf8").split(/\r?\n/)) {
+          const b = /^\s*Running (.+?) \((.+?)\)$/.exec(l), t = /^test (\S+)(?: - should panic)? \.\.\. (ok|FAILED|ignored)/.exec(l), s = /^test result: .* finished in ([\d.]+)s/.exec(l);
+          if (b) { bin = path.basename(b[2]).replace(/\.exe$/, ""); real.set(bin, b[1].replace(/^unittests /, "").split("\\").join("/")); }
+          if (t) res.set(testKey(bin, t[1]), { ok: "passed", ignored: "skipped" }[t[2]] || "failed");
+          if (s && probed && !plan) took[bin] = Math.round(Number(s[1]) * 1000);
+        }
+        if (!res.size) say({ code: "no-result", exit: r.code, late: r.late, log });
+        // the tests that never ended took the rest of their program with them: it runs again without them
+        const stuck = fs.readdirSync(out).filter((f) => /^hits-.*\.tsv$/.test(f)).flatMap((f) => fs.readFileSync(path.join(out, f), "utf8").split("\n")).filter((l) => l[0] === "?").map((l) => l.slice(1).split("\t").slice(0, 2).join("\t")).filter((t) => !dead.has(t));
+        for (const t of stuck) dead.add(t);
+        which = [...new Set(stuck.map((t) => real.get(splitKey(t)[0]) || ""))].flatMap((f) => (/^src\/lib\.rs$/.test(f) ? ["--lib"] : /^src\//.test(f) ? ["--bins"] : ["--test", path.posix.basename(f, ".rs")]));
+        if (!stuck.length || r.late) break;
       }
-      const log = path.join(out, "log-0.txt"), res = new Map();
-      const r = await exec("cargo", ["test", "--offline", "--no-fail-fast", "--lib", "--bins", "--tests", "--jobs", String(jobs), ...args], { cwd: at, env: e, log, limitS });
-      let bin = "";
-      for (const l of fs.readFileSync(log, "utf8").split(/\r?\n/)) {
-        const b = /^\s*Running (.+?) \((.+?)\)$/.exec(l), t = /^test (\S+)(?: - should panic)? \.\.\. (ok|FAILED|ignored)/.exec(l);
-        if (b) { bin = path.basename(b[2]).replace(/\.exe$/, ""); real.set(bin, b[1].replace(/^unittests /, "").split("\\").join("/")); }
-        if (t) res.set(testKey(bin, t[1]), { ok: "passed", ignored: "skipped" }[t[2]] || "failed");
-      }
-      if (!res.size) say({ code: "no-result", exit: r.code, late: r.late, log });
+      for (const t of dead) res.set(t, "failed");
       return res;
     },
     // A marked crate is another program (its name ends in a hash of its text) → the clean run's results under the marked names.

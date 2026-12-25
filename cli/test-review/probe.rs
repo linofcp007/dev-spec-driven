@@ -18,8 +18,8 @@ pub(crate) fn __dsp(id: u32) -> bool {
 #[doc(hidden)]
 #[allow(dead_code, unused, clippy::all)]
 pub(crate) mod __dsp_fence {
-    use std::{cell::Cell, fs, io, io::Write, path::{Component, Path, PathBuf}, process, sync::OnceLock, thread};
-    pub(crate) struct On { pub out: Option<String>, pub root: Option<PathBuf>, pub plan: Option<Vec<(String, String, i64)>>, pub exe: String }
+    use std::{cell::{Cell, RefCell}, fs, io, io::Write, path::{Component, Path, PathBuf}, process, sync::{Mutex, Once, OnceLock}, thread, time::{Duration, Instant}};
+    pub(crate) struct On { pub out: Option<String>, pub root: Option<PathBuf>, pub plan: Option<Vec<(String, String, i64)>>, pub exe: String, pub wait: u64 }
     pub(crate) fn on() -> &'static On {
         static ON: OnceLock<On> = OnceLock::new();
         ON.get_or_init(|| {
@@ -29,21 +29,38 @@ pub(crate) mod __dsp_fence {
                 Some((s.next()?.to_string(), s.next()?.to_string(), s.next()?.parse().ok()?))
             }).collect());
             let exe = std::env::current_exe().ok().and_then(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned())).unwrap_or_default();
-            On { out: var("DEV_SPEC_PROBE_OUT"), root: var("DEV_SPEC_PROBE_ROOT").and_then(|r| fs::canonicalize(r).ok()), plan, exe }
+            let wait = var("DEV_SPEC_PROBE_WAITS").and_then(|p| fs::read_to_string(p).ok()).and_then(|t| t.lines().find_map(|l| l.strip_prefix(&format!("{exe}\t")).and_then(|s| s.parse().ok()))).unwrap_or(20000);
+            On { out: var("DEV_SPEC_PROBE_OUT"), root: var("DEV_SPEC_PROBE_ROOT").and_then(|r| fs::canonicalize(r).ok()), plan, exe, wait }
         })
     }
     fn test() -> String { thread::current().name().filter(|n| *n != "main").unwrap_or("").to_string() }
     pub(crate) fn broken() -> i64 {
         thread_local! { static ACTIVE: Cell<i64> = const { Cell::new(-2) }; }
         ACTIVE.try_with(|a| {
-            if a.get() == -2 { let (o, n) = (on(), test()); a.set(o.plan.as_ref().and_then(|p| p.iter().find(|(f, t, _)| *f == o.exe && *t == n)).map_or(-1, |(_, _, i)| *i)); }
+            if a.get() == -2 { let (o, n) = (on(), test()); a.set(o.plan.as_ref().and_then(|p| p.iter().find(|(f, t, _)| *f == o.exe && *t == n)).map_or(-1, |(_, _, i)| *i)); if a.get() > 0 { watch(n); } }
             a.get()
         }).unwrap_or(-1)
     }
-    pub(crate) fn note(kind: &str, what: &str) {
+    pub(crate) fn note(kind: &str, what: &str) { note_of(kind, &test(), what); }
+    fn note_of(kind: &str, test: &str, what: &str) {
         let Some(dir) = &on().out else { return };
         let name = format!("{dir}/hits-{}-{:?}.tsv", process::id(), thread::current().id()).replace(['(', ')'], "");
-        if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(name) { let _ = writeln!(f, "{kind}{}\t{}\t{}", on().exe, test(), what.replace(['\n', '\r', '\t'], " ")); }
+        if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(name) { let _ = writeln!(f, "{kind}{}\t{}\t{}", on().exe, test, what.replace(['\n', '\r', '\t'], " ")); }
+    }
+    // A test with a place broken may wait for ever, and hold every test after it: it is written down and the program ends (runners.js runs the others again).
+    fn watch(name: String) {
+        static LIST: Mutex<Vec<(String, Instant)>> = Mutex::new(Vec::new());
+        static EYE: Once = Once::new();
+        struct Over(String);
+        impl Drop for Over { fn drop(&mut self) { if let Ok(mut l) = LIST.lock() { l.retain(|(n, _)| *n != self.0); } } }
+        thread_local! { static MINE: RefCell<Option<Over>> = const { RefCell::new(None) }; }
+        if let Ok(mut l) = LIST.lock() { l.push((name.clone(), Instant::now())); }
+        let _ = MINE.try_with(|m| m.replace(Some(Over(name))));
+        EYE.call_once(|| { thread::spawn(|| loop {
+            thread::sleep(Duration::from_millis(200));
+            let late: Vec<String> = LIST.lock().map(|l| l.iter().filter(|(_, t)| t.elapsed().as_millis() as u64 > on().wait).map(|(n, _)| n.clone()).collect()).unwrap_or_default();
+            if !late.is_empty() { for n in &late { note_of("?", n, "did not end"); } process::exit(101); }
+        }); });
     }
     fn refuse(what: &str) -> io::Error { note("!", what); io::Error::new(io::ErrorKind::PermissionDenied, format!("dev-spec: refused while the tests are reviewed: {what}")) }
     // The nearest folder that exists, its links followed, is inside the review's own.

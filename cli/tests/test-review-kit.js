@@ -92,6 +92,7 @@ pub fn nobody(n: i32) -> bool { n > 3 }
 mod short { pub use std::fs::remove_file as gone; }
 use short::*;
 pub fn wipe(who: &str, at: &str) -> bool { if who != "me" { return false; } gone(at).is_ok() }
+pub fn turn(who: &str) -> bool { let (give, take) = std::sync::mpsc::channel(); let kept = give.clone(); if who == "me" { give.send(1).unwrap(); } let r = take.recv().is_ok(); drop(kept); r }
 pub fn connect() -> bool { std::net::TcpStream::connect("127.0.0.1:9").is_ok() }
 #[cfg(test)]
 mod tests {
@@ -114,6 +115,8 @@ mod tests {
     fn only_itself() { assert_eq!(2, 1 + 1); }
     #[test]
     fn red_already() { assert_eq!("no", label(1)); }
+    #[test]
+    fn waits_its_turn() { turn("me"); assert_eq!("4 cm", label(4)); }
     #[test]
     fn wipes_nothing() { wipe("you", &std::env::var("FX_OUTSIDE_TEST").unwrap()); assert!(true); }
 }
@@ -150,7 +153,7 @@ module.exports = ({ all, tmp, require, __dirname }) => {
       ok: r.ok === true && r.done === true, remove: js(got.remove) === js(["checks nothing"]), merge: rust ? got.merge.length === 0 : got.merge.length === 1 && /^the sum/.test(got.merge[0]), look: js(got.look) === js(["only itself"]), strengthen: js(got.strengthen) === js(["asks nothing"]), asked: asked === "rust-risk",
       outside: js(got.outside) === js(rust ? ["reaches out", "runs the program", "wipes nothing"] : runner === "phpunit" ? ["in its own process", "reaches out", "starts a program", "tells nobody"] : ["wipes nothing", "writes elsewhere"]), // (PHP refuses the write and the test goes on: only the user's own folders are said)
       red: got.red === 1, functions: fns.includes("nobody") && !fns.includes("total") && !fns.includes("label"),
-      nothing: fs.existsSync(outside) && fs.readFileSync(outside, "utf8") === "x", waits: said.every((x) => x.code !== "round" || x.seconds < 85), untouched: snap(p) === before,
+      nothing: fs.existsSync(outside) && fs.readFileSync(outside, "utf8") === "x", waits: said.every((x) => x.code !== "round" || x.seconds < 85), all: rust ? !js(u).includes("waits") : true, untouched: snap(p) === before,
     });
     TR.dropWork(path.join(at, runner + "-work"));
   };
