@@ -26,8 +26,9 @@ if (OUT && ROOT && !process.__dsp) {
   let plan = null;
   try { plan = JSON.parse(fs.readFileSync(process.env.DEV_SPEC_PROBE_PLAN, "utf8")); } catch { /* the recording run */ }
 
-  // ---- what is written: `=<n>\t<file>\t<name>` names a test, `<n>:<id>,<id>…` the places it ran, `!<n>\t<what>` the fence. At the
-  // end of every synchronous step: a runner kills its workers without an exit event
+  // ---- what is written: `=<n>\t<file>\t<name>` names a test, `<n>:<code>,<code>…` what it ran (four times the place's id, +1: a condition
+  // or an answer was yes, +2: no, +3: it ran more than once), `!<n>\t<what>` the fence. At the end of every synchronous step: a runner
+  // kills its workers without an exit event
   const file = path.join(OUT, "hits-" + process.pid + "-" + Date.now().toString(36) + ".txt");
   const append = fs.appendFileSync, numbers = new Map(), seen = [], fresh = new Map();
   let head = "", waiting = false;
@@ -44,7 +45,7 @@ if (OUT && ROOT && !process.__dsp) {
   const numberOf = (f, name) => {
     const k = f + "\t" + name.replace(/[\r\n]+/g, " ");
     let n = numbers.get(k);
-    if (n === undefined) { n = numbers.size; numbers.set(k, n); seen[n] = new Set(); head += "=" + n + "\t" + k + "\n"; }
+    if (n === undefined) { n = numbers.size; numbers.set(k, n); seen[n] = new Map(); head += "=" + n + "\t" + k + "\n"; }
     return n;
   };
 
@@ -71,29 +72,54 @@ if (OUT && ROOT && !process.__dsp) {
     return [f, c[1]];
   };
 
-  let running = "", since = 0, calls = 0;
-  process.__dsp = globalThis.__dsp = (id, g) => {
+  // A place can be asked for in a loop over every pixel of a photo: what is known of the running test is kept until another one runs
+  // (Vitest: its task object; Jest: its file and name). Outside a test nothing is kept: the same objects serve the next file.
+  let task = null, path1 = "", number = 0, places = null, broken = 0, since = 0, calls = 0;
+  const same = () => {
+    const w = globalThis.__vitest_worker__ || (jestGlobal && jestGlobal.__vitest_worker__);
+    let t = null, p = "";
+    if (w) t = w.current || null;
+    else { const e = jestGlobal && jestGlobal.expect, s = e && e.getState && e.getState(); if (s) { t = s.currentTestName || null; p = s.testPath; } }
+    if (t !== null && t === task && p === path1) return true;
+    task = t; path1 = p;
+    return false;
+  };
+  const note = (id, kind) => {
+    const had = places.get(id) || 0, bit = 1 << kind;
+    if (had & bit) return;
+    places.set(id, had | bit);
+    if (!fresh.has(number)) fresh.set(number, []);
+    fresh.get(number).push(id * 4 + kind);
+    later();
+  };
+  const ask = process.__dsp = globalThis.__dsp = (id, g) => {
     if (g && g !== globalThis) jestGlobal = g;
-    const [f, name] = now();
+    let known = false;
+    try { known = same(); } catch { task = null; /* the runner is between two files */ }
+    if (!known) {
+      const [f, name] = now();
+      if (!plan) { number = numberOf(f, name); places = seen[number]; } else { broken = (name && plan[f] && plan[f][name.replace(/[\r\n]+/g, " ")]) || 0; since = Date.now(); calls = 0; }
+    }
     if (!plan) {
-      const n = numberOf(f, name);
-      if (!seen[n].has(id)) {
-        seen[n].add(id);
-        if (!fresh.has(n)) fresh.set(n, []);
-        fresh.get(n).push(id);
-        later();
-      }
+      note(id, places.has(id) ? 3 : 0);
       return false;
     }
-    if (!name) return false;
-    const broken = plan[f] && plan[f][name.replace(/[\r\n]+/g, " ")];
-    if (!broken) return false;
-    if (running !== name) { running = name; since = Date.now(); calls = 0; }
-    else if ((++calls & 1023) === 0 && Date.now() - since > LIMIT_MS) throw new Error("dev-spec: the test did not end with this place broken");
+    if (broken === 0) return false;
+    if ((++calls & 1023) === 0 && Date.now() - since > LIMIT_MS) throw new Error("dev-spec: the test did not end with this place broken");
     return broken === id || broken === ALL;
   };
+  process.__dspIf = globalThis.__dspIf = (id, v, g) => {
+    const broken = ask(id, g);
+    if (!plan) note(id, v ? 1 : 2);
+    return broken ? !v : v;
+  };
+  process.__dspOut = globalThis.__dspOut = (id, v, g) => {
+    const broken = ask(id, g);
+    if (!plan) note(id, Array.isArray(v) ? (v.length ? 1 : 2) : v ? 1 : 2);
+    return broken ? other(v) : v;
+  };
   // What a function answers when its answer is changed: of the same kind, or `true` where there was none.
-  const other = process.__dspOther = globalThis.__dspOther = (v) => {
+  const other = (v) => {
     if (v === undefined || v === null) return true;
     if (Array.isArray(v)) return v.length ? v.slice(0, -1) : [true];
     if (typeof v === "object") return typeof v.then === "function" ? v.then(other) : v;

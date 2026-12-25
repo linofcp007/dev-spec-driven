@@ -3332,7 +3332,7 @@ const msg = {
         look: "Não correm código do projeto, por isso estragá-lo não diz nada sobre eles. Uns guardam o que nenhuma função faz (todos os textos traduzidos, as opções de um instalador); outros só veem que as palavras não mudaram.",
         unknown: "Não há conclusão sobre estes — não é sinal de que não servem.",
       },
-      why: { silent: "fica verde estrague-se o que se estragar", constant: "só compara valores fixos", own: "não usa nada do projeto: testa os seus próprios dados", text: "lê ficheiros como texto" },
+      why: { silent: "fica verde estrague-se o que se estragar", absent: "só verifica que algo não aparece: também passa quando o código não devolve nada", loop: "as verificações estão dentro de um ciclo: com uma lista vazia não verifica nada", constant: "só compara valores fixos", own: "não usa nada do projeto: testa os seus próprios dados", text: "lê ficheiros como texto" },
       unknown: { outside: "arrancam programas, usam a rede ou escrevem noutro sítio", setup: "o código corre antes de o teste começar", marked: "ficam vermelhos na cópia marcada: precisam que outro ficheiro de testes corra antes, ou do texto ou da velocidade exata do código", few: "foi experimentado muito pouco", lost: "não deram resultado na cópia marcada" },
       protects: { money: "dinheiro", security: "segurança", data: "dados", bug: "um erro antigo" },
       protectsLine: (l) => `diz que protege: ${l.join(", ")}`,

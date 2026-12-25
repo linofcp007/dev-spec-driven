@@ -5,8 +5,10 @@
  * judge — and what was not judged, with its reason. Every entry of `remove` and `merge` is a CANDIDATE: a person says yes, one by one.
  *   remove      silent    it runs the code and stays green however that breaks, and another test does notice
  *   merge       repeated  another test noticed everything this one did, numbers and comparisons too (never two rows of one table)
- *   strengthen  test      green with everything it runs broken, and no other test notices either — or its name says it protects
+ *   strengthen  silent    green with everything it runs broken, and no other test notices either — or its name says it protects
  *                         something (money, security, data, a past bug)
+ *               absent    … or it only asks that something is not there: code that gives nothing passes too
+ *               loop      … or it asks inside a loop: over an empty list it asks nothing
  *               function  no test that runs it notices when it does nothing
  *   look        text      it runs none of the project's functions: it reads files as text (a source, a configuration, a translation)
  *               constant  … it compares values the code declares
@@ -32,6 +34,12 @@ const WORDS = { // English, Portuguese, Spanish; without accents, at the start o
 const RE_WORDS = Object.fromEntries(Object.entries(WORDS).map(([k, w]) => [k, new RegExp("(?<![a-z])(?:" + w + ")")]));
 const RE_FIX = /^(?:fix|hotfix)\b|\b(?:bug|regression|hotfix)\b|^(?:corrige|correc|corrig|arregla)/i;
 const RE_READS = /\breadFile(?:Sync)?\s*\(|\bfile_get_contents\s*\(|\bfile\s*\(|\binclude_str!|\bread_to_string\s*\(|\?raw["']|\bglob(?:Sync)?\s*\(/;
+const RE_TEST_STARTS = /^\s*(?:(?:it|test|describe|context|specify)\b[\w.]*\s*[(`]|(?:(?:public|final|async|static)\s+)*(?:function|fn)\s+\w)/;
+const RE_LOOP = /\bforeach\s*\(|\bfor\s*\(|\bfor\s+\w+\s+in\b|\.(?:forEach|every|each)\s*\(/;
+const RE_ABSENT = /\bassert(?:\w*Not[A-Z]\w*|Null|Empty|False)\s*\(|\bassert(?:Same|Equals)\s*\(\s*(?:\[\s*\]|''|""|null|false|0)\s*,|\bassertCount\s*\(\s*0\b|\.not\s*\.|\bto(?:BeNull|BeUndefined|BeFalsy)\s*\(|\btoHaveLength\s*\(\s*0\b|\bto(?:Be|Equal|StrictEqual)\s*\(\s*(?:\[\s*\]|\{\s*\}|""|''|null|undefined|false|0)\s*\)|\bassert!\s*\(\s*!|\.is_(?:none|empty)\(\)/;
+const RE_ASKS = /\bassert\w*!?\s*\(|\bexpect\s*\(/;
+const TEST_LINES = 80; // of a test, read to say why it is silent
+const ownName = (name) => name.replace(/(::\w+)(?:#| with data set ).*$/, "$1"); // PHPUnit: without the row of its table
 const plainWords = (s) => s.replace(/([a-z\d])([A-Z])/g, "$1 $2").replace(/[_\-./\\:#]+/g, " ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 // Where a test is written: the longest text of a line that ends its full name (it("…"), test('…')), or its function.
@@ -43,6 +51,15 @@ function lineOf(lines, name) {
     for (const m of l.matchAll(/(["'`])((?:\\.|(?!\1).){3,}?)\1/g)) if (m[2].length > size && name.endsWith(m[2])) { best = i + 1; size = m[2].length; }
   });
   return best;
+}
+// Why a test that notices nothing may still have a point → "loop" | "absent" | "silent": none was found.
+function pointOf(lines, line) {
+  let end = line;
+  while (end < lines.length && end < line + TEST_LINES && !RE_TEST_STARTS.test(lines[end])) end++;
+  const body = lines.slice(line - 1, end), asks = body.filter((l) => RE_ASKS.test(l)), loop = body.findIndex((l) => RE_LOOP.test(l));
+  if (!line || !asks.length) return "silent";
+  if (loop >= 0 && !body.slice(0, loop).some((l) => RE_ASKS.test(l))) return "loop";
+  return asks.every((l) => RE_ABSENT.test(l)) ? "absent" : "silent";
 }
 // The commit that wrote each line → [subject], or [] (no git, a new file).
 function subjects(src, file) {
@@ -99,12 +116,12 @@ function listsOf(f) {
       const loads = [...f.covers.get(t)].length > 0 || /\bfrom\s+["'][.@~$]|\brequire\(\s*["']\./.test(text(fileOf(t)).all);
       look.push(entry(t, RE_READS.test(text(fileOf(t)).all) ? "text" : loads ? "constant" : "own"));
     } else if (v.verdict === "silent") {
-      const e = entry(t, "silent", { tried: v.tried, runs: v.runs, broke: [...review.green.get(t)].map(at) });
-      if (v.missed.length) strengthen.push({ ...e, missed: v.missed.map(at) });
+      const x = text(fileOf(t)), e = entry(t, pointOf(x.lines, lineOf(x.lines, ownName(splitKey(t)[1]))), { tried: v.tried, runs: v.runs, broke: [...review.green.get(t)].map(at) });
+      if (v.missed.length || e.why !== "silent") strengthen.push({ ...e, ...(v.missed.length ? { missed: v.missed.map(at) } : {}) });
       else remove.push(e);
     } else if (v.verdict === "repeated") {
       const e = entry(t, "repeated", { noticed: v.noticed, by: { file: fileOf(v.by), name: splitKey(v.by)[1] }, key: t, twin: v.by });
-      if (e.by.file !== e.file || lineOf(text(e.file).lines, e.by.name) !== (e.line || 0)) merge.push(e); // else: two rows of one table
+      if (e.by.file !== e.file || (ownName(e.by.name) !== ownName(e.name) && lineOf(text(e.file).lines, e.by.name) !== (e.line || 0))) merge.push(e); // else: two rows of one table
     }
   }
   // Two tests that repeat each other are one merge.
@@ -117,4 +134,4 @@ function listsOf(f) {
   return { verdicts: count, remove: remove.filter((e) => !kept.includes(e)), merge: merged, strengthen: [...strengthen, ...kept], functions, look, unknown };
 }
 
-module.exports = { listsOf, lineOf, plainWords, RE_WORDS };
+module.exports = { listsOf, lineOf, pointOf, plainWords, RE_WORDS };

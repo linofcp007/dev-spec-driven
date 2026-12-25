@@ -71,9 +71,10 @@ function findSuites(src) {
 
 async function reviewTests(o) {
   const { src, suite, say } = o, only = o.only && o.only.length ? o.only : null, extra = o.extra || [], files = [...o.files, ...extra];
-  const work = o.work || path.join(workRoot(src), fileName(suite)), want = o.want || WANT, limit = o.minutes || MINUTES;
+  const folder = o.work || path.join(workRoot(src), fileName(suite)), want = o.want || WANT, limit = o.minutes || MINUTES;
   const jobs = o.jobs || Math.max(1, Math.min(JOBS_MAX, Math.floor(os.cpus().length / 2)));
-  if (!holdWork(work)) return { ok: false, code: "busy", work };
+  if (!holdWork(folder)) return { ok: false, code: "busy", work: folder };
+  const work = fs.realpathSync.native(folder); // as the runners name a test's file: no 8.3 name, no link
   const at = (f) => path.join(work, f);
   const stamp = stampOf(src, files, { suite, args: o.args, only, extra });
   let s = read(at("review.json"));
@@ -131,7 +132,7 @@ async function reviewTests(o) {
     if (!r.res.size) return { ok: false, code: "marks-broke-it", log: path.join(r.out, "log-0.txt"), work };
     if (R.rename) clean = R.rename(clean, r.res, was);
     const index = new Map([...r.res.keys()].map((t, i) => [t, i])), named = new Map([...r.res.keys()].map((t) => [splitKey(t)[1], t]));
-    const covers = [], fenced = [], setup = {};
+    const covers = [], ways = [], fenced = [], setup = {};
     const keyOf = (k) => { const [f, n] = splitKey(k); return f === "?" && n ? named.get(n) || k : k; }; // PHPUnit's probe knows the name alone
     readHits(r.out, {
       place(k, p) {
@@ -140,24 +141,25 @@ async function reviewTests(o) {
         const [f, n] = splitKey(k);
         if (!n && places.get(p) && places.get(p).kind !== "file") setup[f] = (setup[f] || 0) + 1; // a setup, a module's own first lines
       },
+      way(k, c) { const i = index.get(keyOf(k)); if (i !== undefined) (ways[i] = ways[i] || []).push(c); },
       fence(k, what) { const i = index.get(keyOf(k)); if (i !== undefined && !fenced[i]) fenced[i] = what; },
     });
     const red = [...r.res].filter(([t, v]) => v !== "passed" && clean.get(t) === "passed").map(([t]) => t);
     let again = new Map();
     if (red.length) again = (await run("again", { probed: true, files: [...new Set(red.map((t) => splitKey(t)[0]))] })).res; // red twice, or by chance
-    s.record = { tests: [...r.res.keys()], results: [...r.res.values()], covers, fenced, setup, again: red.map((t) => [t, again.get(t) || "none"]), seconds: r.seconds };
+    s.record = { tests: [...r.res.keys()], results: [...r.res.values()], covers, ways, fenced, setup, again: red.map((t) => [t, again.get(t) || "none"]), seconds: r.seconds };
     s.clean = [...clean];
     s.tried = [];
     save();
   }
-  const rec = s.record, status = new Map(rec.tests.map((t, i) => [t, rec.results[i]])), fenced = new Map(), covers = new Map();
-  rec.tests.forEach((t, i) => { if (rec.fenced[i]) fenced.set(t, rec.fenced[i]); covers.set(t, new Set(rec.covers[i] || [])); });
+  const rec = s.record, status = new Map(rec.tests.map((t, i) => [t, rec.results[i]])), fenced = new Map(), covers = new Map(), ways = new Map();
+  rec.tests.forEach((t, i) => { ways.set(t, new Set(rec.ways[i] || [])); if (rec.fenced[i]) fenced.set(t, rec.fenced[i]); covers.set(t, new Set(rec.covers[i] || [])); });
   const green = passed(clean), judged = green.filter((t) => status.get(t) === "passed" && !fenced.has(t));
   const reached = judged.filter((t) => [...covers.get(t)].some((id) => places.get(id).kind !== "file")).length;
   if (judged.length && !Object.keys(rec.setup).length && reached < judged.length * REACHED_MIN) return { ok: false, code: "not-reached", tests: judged.length, reached, work };
 
   // 3. the rounds
-  const review = new Review(judged, covers, places, { want });
+  const review = new Review(judged, covers, places, { want, ways });
   for (const [t, id, red] of s.tried) if (review.red.has(t)) review.answer(t, id, red === 1);
   say({ code: "recorded", judged: judged.length, reached, seconds: Math.round(rec.seconds) });
   const limitS = Math.max(ROUND_MIN_S, rec.seconds * 3), all = new Set(judged.map((t) => splitKey(t)[0])).size;
@@ -165,9 +167,10 @@ async function reviewTests(o) {
   let rounds = 0, last = 0, done = false;
   while (minutes() + last < limit) {
     const plans = [], taken = new Map();
-    for (let k = 0; k < R.lanes; k++) {
+    for (let k = 0, lanes = 1; k < lanes; k++) {
       const p = review.next(k ? taken : null);
       if (!p.size) break;
+      if (!k) lanes = R.lanes(new Set([...p.keys()].map((t) => splitKey(t)[0])).size); // the files this round is about
       for (const [t, id] of p) { if (!taken.has(t)) taken.set(t, new Set()); taken.get(t).add(id); }
       plans.push(p);
     }

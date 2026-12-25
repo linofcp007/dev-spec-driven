@@ -5,15 +5,17 @@
  *   fn · inner  a function asks `__dsp(id)` first and returns at once when the answer is yes ("inner": it has no name)
  *   answer      what a function with a name returns, changed: true for false, one more, one item less
  *   if          the condition of an `if`, a `? :`, a JSX `{x && …}`, a Svelte `{#if x}` or of an attribute that is on or off, turned round
- *   value       a comparison turned round, a number one higher: what tells apart two tests that notice the same functions
- *   seen        never broken: it has no safe empty answer · file: the module was loaded
+ *   value       a comparison turned round, a number (not 0 or 1) one higher: what tells apart two tests that notice the same functions
+ *   seen        never broken: it has no safe empty answer · path: never broken: a `case`, a `catch`, the other side of `??` `||` `&&` was
+ *               reached · file: the module was loaded
+ * What a condition and an answer were (yes, no) is written too: two tests are the same only when they take the same way (plan.js).
  * A line stays a line, so what a test or an error says of a place is still true. The parser is the project's own TypeScript
  * (dev-spec has no dependency); a file it can't read whole is left as it is, and a Vue template too: it sees no global.
  */
 
 // Jest runs the code in a context of its own, whose `process` is a copy: either way to the probe serves
 const ASK = (id) => `(globalThis.__dsp||globalThis.process?.__dsp)?.(${id},globalThis)`;
-const OTHER = "(globalThis.__dspOther||globalThis.process.__dspOther)";
+const GIVE = (name) => `(globalThis.${name}||globalThis.process?.${name}||((i,v)=>v))`;
 const RE_PARTS = /\.(?:svelte|vue)$/;
 const ON_OFF = "disabled|hidden|checked|open|required|read[oO]nly|multiple|inert|selected|aria-(?:disabled|hidden|checked|pressed|expanded|selected|busy|invalid|required|modal)";
 const RE_ON_OFF = new RegExp("^(?:" + ON_OFF + ")$");
@@ -69,22 +71,23 @@ function markJs(ts, file, text, next) {
     };
     const place = (what, n, name) => { const id = next(); places.push({ id, kind: what, name, line: line(start(n)) }); return id; };
     const around = (n, before, after) => { edits.push([base + start(n), before, false], [base + n.end, after, true]); };
-    const turned = (n, what, own) => { const id = place(what, n, own); around(n, "(!!(", `)!==(${ASK(id)}===true))`); };
-    const turnedAsIs = (n, own) => { const id = place("if", n, own); around(n, `((v)=>${ASK(id)}?!v:v)(`, ")"); }; // its value is used: 0 stays 0
+    const turned = (n, what, own) => around(n, `${GIVE("__dspIf")}(${place(what, n, own)},(`, "),globalThis)");
+    const reached = (n, own) => around(n, `(${ASK(place("path", n, own))},(`, "))");
     // what a function answers: an element, an object or a function is no plain value to change
     const answers = (f, own) => {
       let id = 0;
       const one = (e) => {
         if (!e || ts.isObjectLiteralExpression(e) || ts.isFunctionLike(e) || ts.isNewExpression(e) || ts.isJsxElement(e) || ts.isJsxSelfClosingElement(e) || ts.isJsxFragment(e)) return;
         id = id || place("answer", f, own);
-        around(e, `((v)=>${ASK(id)}?${OTHER}(v):v)(`, ")");
+        around(e, `${GIVE("__dspOut")}(${id},(`, "),globalThis)");
       };
       const find = (n) => { if (ts.isReturnStatement(n)) one(n.expression && bare(n.expression)); else if (!ts.isFunctionLike(n) && !ts.isClassLike(n)) ts.forEachChild(n, find); };
       if (ts.isBlock(f.body)) ts.forEachChild(f.body, find); else one(bare(f.body));
     };
     const bare = (n) => { while (ts.isParenthesizedExpression(n)) n = n.expression; return n; };
     // `a && !b` in a condition: each side alone (a comparison is marked where it is found)
-    const sides = (n, own) => { n = bare(n); if (joins(n)) for (const s of [n.left, n.right]) { if (!joins(bare(s)) && !compares(bare(s))) turned(s, "value", own); sides(s, own); } };
+    const sided = new Set();
+    const sides = (n, own) => { n = bare(n); if (joins(n)) sided.add(n); if (joins(n)) for (const s of [n.left, n.right]) { if (!joins(bare(s)) && !compares(bare(s))) turned(s, "value", own); sides(s, own); } };
     const visit = (n, owner, inside) => {
       if (ts.isEnumDeclaration(n) || (ts.isTypeNode(n) && !ts.isExpressionWithTypeArguments(n))) return;
       let own = owner, within = inside;
@@ -106,12 +109,17 @@ function markJs(ts, file, text, next) {
       const c = ts.isIfStatement(n) ? n.expression : ts.isConditionalExpression(n) ? n.condition : null;
       if (c) { turned(c, "if", own); if (within) sides(c, own); }
       const x = ts.isJsxExpression(n) && n.expression;
-      if (x && ts.isJsxAttribute(n.parent) ? RE_ON_OFF.test(n.parent.name.getText(sf)) : x && joins(x)) turnedAsIs(ts.isJsxAttribute(n.parent) ? x : x.left, own);
+      if (x && ts.isJsxAttribute(n.parent) ? RE_ON_OFF.test(n.parent.name.getText(sf)) : x && joins(x)) turned(ts.isJsxAttribute(n.parent) ? x : x.left, "if", own);
       if (within && compares(n)) turned(n, "value", own);
-      if (within && ts.isNumericLiteral(n) && !(n.parent.name === n)) { const id = place("value", n, own); around(n, "(", `+(${ASK(id)}?1:0))`); }
+      if (within && ts.isBinaryExpression(n) && (joins(n) ? !sided.has(n) : n.operatorToken.kind === K.QuestionQuestionToken)) reached(n.right, own);
+      if (within && (ts.isCaseOrDefaultClause(n) ? n.statements.length : ts.isCatchClause(n))) edits.push([base + (n.block ? start(n.block) + 1 : start(n.statements[0])), `;${ASK(place("path", n, own))};`, false]);
+      if (within && ts.isNumericLiteral(n) && n.parent.name !== n && !/^[01]$/.test(n.text)) { // 0 and 1 count and point, and stand in every loop
+        const id = place("value", n, own);
+        around(n, "(", `+(${ASK(id)}?1:0))`);
+      }
       ts.forEachChild(n, (k) => visit(k, own, within));
     };
-    if (p.turns) turnedAsIs(sf.statements[0].expression.expression, "");
+    if (p.turns) turned(sf.statements[0].expression.expression, "if", "");
     // a component's script runs for each one that is shown: its first level is inside a test
     ts.forEachChild(sf, (k) => visit(k, "", !!p.part));
     if (p.ts && !p.part && edits.length && !text.startsWith("#!")) edits.push([0, "/* @ts-nocheck */ ", false]);

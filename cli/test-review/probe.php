@@ -15,7 +15,7 @@ if (!function_exists('__dsp')) {
         public static ?array $plan = null; // test → the place broken for it; null: the recording run
         /** @var resource|null */
         public static $out = null;
-        /** @var array<string, array<int, bool>> */
+        /** @var array<string, array<int, int>> */
         public static array $seen = [];
         /** @var array<string, int> */
         public static array $numbers = [];
@@ -55,11 +55,13 @@ if (!function_exists('__dsp')) {
             fwrite(self::$out, is_int($what) ? "$n:$what\n" : "!$n\t$what\n");
         }
 
-        public static function ran(int $id): void
+        /** What the running test did at a place: 0 ran it · 1, 2 the condition or the answer was yes, no · 3 ran it more than once. */
+        public static function note(int $id, int $kind): void
         {
-            if (!isset(self::$seen[self::$test][$id])) {
-                self::$seen[self::$test][$id] = true;
-                self::write($id);
+            $had = self::$seen[self::$test][$id] ?? 0;
+            if (!($had & 1 << $kind)) {
+                self::$seen[self::$test][$id] = $had | 1 << $kind;
+                self::write($id * 4 + $kind);
             }
         }
 
@@ -135,15 +137,36 @@ if (!function_exists('__dsp')) {
             return DevSpecProbe::$broken === $id || DevSpecProbe::$broken === DevSpecProbe::ALL;
         }
         if (DevSpecProbe::$out !== null) {
-            DevSpecProbe::ran($id);
+            DevSpecProbe::note($id, isset(DevSpecProbe::$seen[DevSpecProbe::$test][$id]) ? 3 : 0);
         }
+        return false;
+    }
+
+    /** A condition, turned round when its place is broken. */
+    function __dsp_if(int $id, bool $v): bool
+    {
+        $broken = __dsp($id);
+        if (DevSpecProbe::$out !== null) {
+            DevSpecProbe::note($id, $v ? 1 : 2);
+        }
+        return $broken ? !$v : $v;
+    }
+
+    /** Never broken: a place was reached. */
+    function __dsp_at(int $id): bool
+    {
+        __dsp($id);
         return false;
     }
 
     /** What a function answers, or that answer changed: of the same kind, and where there was none what its declared type allows. */
     function __dsp_out(int $id, mixed $v, string $type): mixed
     {
-        if (!__dsp($id) || is_object($v) || is_resource($v)) {
+        $broken = __dsp($id);
+        if (DevSpecProbe::$out !== null) {
+            DevSpecProbe::note($id, $v ? 1 : 2);
+        }
+        if (!$broken || is_object($v) || is_resource($v)) {
             return $v;
         }
         if (is_array($v)) {

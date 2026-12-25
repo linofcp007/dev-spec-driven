@@ -1,0 +1,38 @@
+"use strict";
+// dev-spec test-review (1.65) with Jest and Vitest, and the marks of a JS, TSX or Svelte file: skipped without them (test-review-kit.js says where they are looked for).
+
+const path = require("path");
+
+exports.run = async (T) => {
+  const { all, skip, require, __dirname } = T, js = JSON.stringify, D = path.join(__dirname, "test-review");
+  const { tool, shop, judge, plain, JS } = require("./tests/test-review-kit.js")(T);
+  const nm = tool("node_modules"), jobs = [];
+  const need = nm ? null : "no Jest / Vitest / TypeScript — npm install --prefix ~/.dev-spec/test-tools jest vitest typescript@5";
+  if (need) skip("1.65 test review: the Jest and Vitest runs, the marks of a JS file: " + need); else {
+    const deps = (r) => js({ name: "shop", type: r === "vitest" ? "module" : "commonjs", devDependencies: { [r]: "1" } });
+    jobs.push(() => judge("vitest", shop("vitest", { "package.json": deps("vitest"), ...JS('import fs from "node:fs";\nimport { test, expect } from "vitest";\nimport { total, label, nobody } from "../src/shelf.ts";') }, [["node_modules", nm]]), plain));
+    const plainJs = JS('const fs = require("fs");\nconst { total, label, nobody } = require("../src/shelf.js");', true);
+    const bare = Object.fromEntries(Object.entries(plainJs).map(([f, s]) => [f.replace("shelf.ts", "shelf.js"), f.endsWith(".ts") ? s.replace(/: (?:number(?:\[\])?|string|boolean)/g, "") : s]));
+    jobs.push(() => judge("jest", shop("jest", { "package.json": deps("jest"), ...bare }, [["node_modules", nm]]), plain));
+  }
+  await Promise.all(jobs.map((f) => f()));
+
+  if (nm) { // JS by its parser: every mark leaves a file that says the same, and a mark asked for changes one thing
+    const ts = require(path.join(nm, "typescript")), { markJs } = require(path.join(D, "mark-js.js"));
+    const mark = (file, text) => { let id = 0; return markJs(ts, file, text, () => ++id); };
+    const src = `"use strict";\nclass Base {}\nclass A extends Base { constructor() { super(); this.n = 2; } get size() { return this.n; } }\nconst f = (a, b) => a > 3 && !b ? [a] : null;\nfunction* g() { yield 7; }\nconst o = { async h(x = 5) { return x; } };\nfunction k(v) { try { switch (v) { case null: return v ?? 9; default: throw v; } } catch (e) { return e || "none"; } }\nmodule.exports = { A, f, g, o, k };\n`;
+    const r = mark("a.js", src), kinds = (p) => p.kind + " " + p.name;
+    const load = (on) => { const m = { exports: {} }; Object.assign(globalThis, { __dsp: (id) => id === on, __dspIf: (id, v) => (id === on ? !v : v), __dspOut: (id, v) => (id !== on ? v : Array.isArray(v) ? v.slice(1) : v + 1) }); try { new Function("module", r.text)(m); const e = m.exports; return js([new e.A().size, e.f(4, false), e.f(4, true), e.f(3, false), [...(e.g() || [])], e.k(null), e.k(3)]); } catch (e) { return e.message; } finally { for (const k of ["__dsp", "__dspIf", "__dspOut"]) delete globalThis[k]; } };
+    const asIs = load(-1), other = r.places.filter((p) => !["seen", "path", "file"].includes(p.kind) && !/^h|^$/.test(p.name)).map((p) => [kinds(p), load(p.id)]).filter(([, v]) => v === asIs);
+    all("1.65 marks, JS: nothing asked, the same answers; each place broken alone changes them (" + js(other) + "); a line stays a line", {
+      same: asIs === js([2, [4], null, null, [7], 9, 3]), each: other.length === 0, lines: r.text.split("\n").slice(0, src.split("\n").length - 1).every((l, i) => l.includes(src.split("\n")[i].slice(0, 8))),
+      kinds: ["seen A.constructor", "fn A.size", "answer A.size", "fn f", "answer f", "if f", "value f", "fn g", "path k", "file "].every((k) => r.places.some((p) => kinds(p) === k)), sum: !r.places.some((p) => p.kind === "answer" && p.name === "g"),
+    });
+    const sv = `<script lang="ts">\n  let { n }: { n: number } = $props();\n  function go() { n = 4; }\n</script>\n<!-- {#if never} -->\n{#if n > 2 && open}<b class:on={n} title={n} disabled={!n} onclick={go}>x</b>{:else if n}y{/if}\n<style> a { color: red } </style>\n`;
+    const m = mark("a.svelte", sv);
+    all("1.65 marks, Svelte: the script's functions, and what the markup shows, turns on or off — never a comment or a style", {
+      kinds: js(m.places.filter((p) => p.line === 6).map((p) => p.kind).sort()) === js(["if", "if", "if", "if", "path", "value", "value"]), script: m.places.some((p) => p.kind === "fn" && p.name === "go" && p.line === 3),
+      kept: m.text.includes("<!-- {#if never} -->") && m.text.includes("title={n}") && m.text.endsWith("<style> a { color: red } </style>\n"), tsx: mark("a.tsx", "const x = <a hidden={p}>{q && <b/>}</a>;").places.filter((p) => p.kind === "if").length === 2, broken: mark("b.js", "function (") === null,
+    });
+  }
+};

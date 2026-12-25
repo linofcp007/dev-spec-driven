@@ -4,8 +4,9 @@
  * Marks PHP files of the test review's copy, read by the project's own PHP (cli/test-review/runners.js starts it): argv[1] is a JSON
  * file {root, files, first} → {places, bad} on stdout. Every function asks \__dsp(id) first and gives the empty answer of its
  * declared return type at once when that says yes; one with no safe empty answer is only seen running. What it returns can be
- * changed (\__dsp_out: "answer"), the condition of an `if` inside a function turned round, and each side of its `&&` and `||` and
- * each number told apart ("value"). A line stays a line. What starts a program asks DevSpecProbe::program first (the fence:
+ * changed (\__dsp_out: "answer"), the condition of an `if` or a `? :` inside a function turned round (\__dsp_if), and each side of its
+ * `&&` and `||` and each number told apart ("value"). A `case`, a `catch`, an arm of a `match` and the other side of `??` are only
+ * reached ("path": \__dsp_at). A line stays a line. What starts a program asks DevSpecProbe::program first (the fence:
  * probe.php), in the packages too — PHPUnit's own needs it to run a test in a process of its own.
  */
 
@@ -40,6 +41,7 @@ function dsp_mark(string $src, int &$id, bool $fenceOnly = false): array
     $edits = [];
     $places = [];
     $class = '';
+    $classEnd = -1;
     // the functions being read: [name, the place of its }, its declared type | null, the id of its answer]; `new class {…}` in one: [2] is false
     $open = [];
     $still = -1; // up to here a number must stay as it is written: a default, a static's first value
@@ -62,6 +64,42 @@ function dsp_mark(string $src, int &$id, bool $fenceOnly = false): array
         return $n;
     };
     $text = fn(int $i): string => $i >= 0 && $i < $n ? $tk[$i]->text : '';
+    // where the expression that ends before $i (a `?`) begins: after what binds less than it does; -1: not found
+    $begin = function (int $i) use ($tk, $step): int {
+        $low = [T_DOUBLE_ARROW, T_RETURN, T_ECHO, T_PRINT, T_YIELD, T_YIELD_FROM, T_THROW, T_CASE, T_LOGICAL_AND, T_LOGICAL_OR, T_LOGICAL_XOR, T_OPEN_TAG, T_OPEN_TAG_WITH_ECHO, T_ELSE, T_ELLIPSIS, T_INCLUDE,
+            T_INCLUDE_ONCE, T_REQUIRE, T_REQUIRE_ONCE, T_PLUS_EQUAL, T_MINUS_EQUAL, T_MUL_EQUAL, T_DIV_EQUAL, T_CONCAT_EQUAL, T_MOD_EQUAL, T_AND_EQUAL, T_OR_EQUAL, T_XOR_EQUAL, T_SL_EQUAL, T_SR_EQUAL, T_POW_EQUAL, T_COALESCE_EQUAL];
+        for ($k = $step($i, -1), $first = $i; $k >= 0; $k = $step($k, -1)) {
+            if ($tk[$k]->is($low) || in_array($tk[$k]->text, ['=', ',', '(', '[', '{', '}', ';', ':', '?'], true)) {
+                return $first;
+            }
+            if (in_array($tk[$k]->text, [')', ']'], true)) {
+                for ($deep = 0; $k >= 0; $k--) {
+                    $c = $tk[$k]->text;
+                    $deep += $c === ')' || $c === ']' ? 1 : ($c === '(' || $c === '[' || $tk[$k]->is(T_ATTRIBUTE) ? -1 : 0);
+                    if ($deep === 0) {
+                        break;
+                    }
+                }
+            } elseif ($tk[$k]->text === '"' || $tk[$k]->is(T_END_HEREDOC)) {
+                for ($quote = $tk[$k--]->text === '"'; $k >= 0 && !($quote ? $tk[$k]->text === '"' : $tk[$k]->is(T_START_HEREDOC)); $k--);
+            }
+            $first = $k;
+        }
+        return -1;
+    };
+    $ends = function (int $k, array $at) use ($tk, $n, $close): int { // the first of these texts from $k on, outside brackets
+        for (; $k < $n && !in_array($tk[$k]->text, $at, true) && !$tk[$k]->is(T_CLOSE_TAG); $k++) {
+            if (in_array($tk[$k]->text, ['(', '[', '{'], true)) {
+                $k = $close($k);
+            }
+        }
+        return $k;
+    };
+    $reached = function (int $a, int $end, string $owner) use (&$places, &$edits, &$id, $tk): void { // the expression from $a to before $end
+        $places[] = ['id' => ++$id, 'kind' => 'path', 'name' => $owner, 'line' => $tk[$a]->line];
+        $edits[] = [$tk[$a]->pos, "(\\__dsp_at($id)?:(", false];
+        $edits[] = [$tk[$end]->pos, '))', true];
+    };
     for ($i = 0; $i < $n; $i++) {
         $t = $tk[$i];
         while ($open && $i > end($open)[1]) {
@@ -84,6 +122,10 @@ function dsp_mark(string $src, int &$id, bool $fenceOnly = false): array
             $before = $step($i, -1);
             if ($k < $n && $tk[$k]->is(T_STRING) && !($before >= 0 && $tk[$before]->is([T_DOUBLE_COLON, T_NEW]))) {
                 $class = $tk[$k]->text;
+                while ($k < $n && $text($k) !== '{') {
+                    $k++;
+                }
+                $classEnd = $close($k);
             } elseif ($open && $t->is(T_CLASS) && !$tk[$before]->is(T_DOUBLE_COLON)) {
                 for ($k = $i; $k < $n && $text($k) !== '{'; $k++) {
                     $k = $text($k) === '(' ? $close($k) : $k;
@@ -122,15 +164,15 @@ function dsp_mark(string $src, int &$id, bool $fenceOnly = false): array
             for ($q = $k; $q < $end && !$lazy; $q++) {
                 $lazy = $tk[$q]->is([T_YIELD, T_YIELD_FROM]);
             }
-            $full = $name === '' ? $owner : ($class !== '' && !$open ? $class . '::' : '') . $name;
+            $full = $name === '' ? $owner : ($i < $classEnd && !$open ? $class . '::' : '') . $name;
             $empty = $byRef ? null : ($lazy || in_array(strtolower($name), ['__construct', '__destruct', '__clone'], true) ? 'return;' : dsp_empty($type));
             $places[] = ['id' => ++$id, 'kind' => $empty === null ? 'seen' : ($name === '' ? 'inner' : 'fn'), 'name' => $full, 'line' => $t->line];
             $edits[] = [$tk[$k]->pos + 1, $empty === null ? "\\__dsp($id);" : "if(\\__dsp($id))$empty", false];
             $open[] = [$full, $end, $name === '' || $empty === null || $empty === 'return;' ? null : strtolower($type), 0];
         } elseif ($inside && $t->is([T_IF, T_ELSEIF]) && $text($k = $step($i, 1)) === '(') {
             $places[] = ['id' => ++$id, 'kind' => 'if', 'name' => $owner, 'line' => $t->line];
-            $edits[] = [$tk[$k]->pos + 1, '(bool)(', false];
-            $edits[] = [$tk[$end = $close($k)]->pos, ")!==\\__dsp($id)", true];
+            $edits[] = [$tk[$k]->pos + 1, "\\__dsp_if($id,(bool)(", false];
+            $edits[] = [$tk[$end = $close($k)]->pos, '))', true];
             $cuts = [];
             for ($q = $step($k, 1); $q < $end; $q = $step($q, 1)) {
                 if (in_array($tk[$q]->text, ['(', '[', '{'], true)) {
@@ -145,8 +187,8 @@ function dsp_mark(string $src, int &$id, bool $fenceOnly = false): array
             foreach ($cuts ? [$k, ...$cuts] : [] as $c => $from) {
                 $a = $step($from, 1);
                 $places[] = ['id' => ++$id, 'kind' => 'value', 'name' => $owner, 'line' => $tk[$a]->line];
-                $edits[] = [$tk[$a]->pos, '((bool)(', false];
-                $edits[] = [$tk[$cuts[$c] ?? $end]->pos, ")!==\\__dsp($id))", true];
+                $edits[] = [$tk[$a]->pos, "\\__dsp_if($id,(bool)(", false];
+                $edits[] = [$tk[$cuts[$c] ?? $end]->pos, '))', true];
             }
         } elseif ($inside && $t->is(T_RETURN) && end($open)[2] !== null && $text($k = $step($i, 1)) !== ';' && $k < $n && !$tk[$k]->is(T_CLOSE_TAG)) {
             for ($q = $k; $q < $n && $tk[$q]->text !== ';' && !$tk[$q]->is(T_CLOSE_TAG); $q++) {
@@ -162,13 +204,39 @@ function dsp_mark(string $src, int &$id, bool $fenceOnly = false): array
                 $edits[] = [$tk[$k]->pos, '\\__dsp_out(' . $open[$f][3] . ',(', false];
                 $edits[] = [$tk[$q]->pos, "),'" . str_replace("'", '', addslashes($open[$f][2])) . "')", true];
             }
+        } elseif ($inside && $i > $still && $t->text === '?' && $text($step($i, 1)) !== ':' && ($before = $step($i, -1)) >= 0
+            && ($tk[$before]->is([T_VARIABLE, T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED, T_LNUMBER, T_DNUMBER, T_CONSTANT_ENCAPSED_STRING]) || in_array($tk[$before]->text, [')', ']', '"'], true))) {
+            if (($a = $begin($i)) >= 0 && $a < $i) {
+                $places[] = ['id' => ++$id, 'kind' => 'if', 'name' => $owner, 'line' => $tk[$a]->line];
+                $edits[] = [$tk[$a]->pos, "\\__dsp_if($id,(bool)(", false];
+                $edits[] = [$t->pos, '))', true];
+            }
+        } elseif ($inside && $i > $still && $t->is(T_COALESCE)) {
+            if (($end = $ends($a = $step($i, 1), [')', ']', '}', ',', ';', ':', '?', '=>', 'and', 'or', 'xor', 'as'])) < $n) {
+                $reached($a, $end, $owner);
+            }
+        } elseif ($inside && $t->is([T_CASE, T_DEFAULT, T_CATCH]) && ($text($step($i, 1)) !== '=>')) {
+            $k = $t->is(T_CATCH) ? $step($close($step($i, 1)), 1) : $ends($i, [':', ';', '=>']);
+            if (in_array($text($k), ['{', ':', ';'], true)) {
+                $places[] = ['id' => ++$id, 'kind' => 'path', 'name' => $owner, 'line' => $t->line];
+                $edits[] = [$tk[$k]->pos + 1, "\\__dsp_at($id);", false];
+            }
+        } elseif ($inside && $t->is(T_MATCH) && $text($k = $step($i, 1)) === '(' && $text($k = $step($close($k), 1)) === '{') {
+            for ($last = $close($k), $k = $step($k, 1); $k < $last; $k = $step($k, 1)) {
+                if (in_array($text($k), ['(', '[', '{'], true)) {
+                    $k = $close($k);
+                } elseif ($tk[$k]->is(T_DOUBLE_ARROW)) {
+                    $a = $step($k, 1);
+                    $reached($a, $k = min($last, $ends($a, [',', '}'])), $owner);
+                }
+            }
         } elseif ($inside && $t->is(T_FN)) {
             $still = max($still, $close($step($i, 1)));
         } elseif ($inside && $t->is(T_STATIC) && $tk[$step($i, 1)]->is(T_VARIABLE)) {
             for ($still = max($still, $i); $still < $n && $tk[$still]->text !== ';';) {
                 $still++;
             }
-        } elseif ($inside && $i > $still && $t->is([T_LNUMBER, T_DNUMBER]) && !$tk[$step($i, -1)]->is([T_BREAK, T_CONTINUE])) {
+        } elseif ($inside && $i > $still && $t->is([T_LNUMBER, T_DNUMBER]) && $t->text !== '0' && $t->text !== '1' && !$tk[$step($i, -1)]->is([T_BREAK, T_CONTINUE])) {
             $places[] = ['id' => ++$id, 'kind' => 'value', 'name' => $owner, 'line' => $t->line];
             $edits[] = [$t->pos, '(', false];
             $edits[] = [$t->pos + strlen($t->text), "+(\\__dsp($id)?1:0))", true];

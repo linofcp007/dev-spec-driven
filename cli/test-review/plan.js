@@ -10,11 +10,12 @@
  *                                    time: only a test that stays green with each and with all is silent
  *   2. would another notice instead? what this test noticed, broken for the two tests most like it; and before "it repeats" is
  *                                    said, the numbers and comparisons it runs too: the functions alone say that a test of the
- *                                    limit and a test of the usual case are the same
+ *                                    limit and a test of the usual case are the same. Only of a test that goes the same way through
+ *                                    the code: every place, every yes and no of a condition or an answer, and what ran more than once
  *   3. does anybody miss it?         the rest of the tests that run a function one test already left broken in silence
  * A place: { id, kind: "fn" (a named function that answers nothing) | "answer" (that answers something else: a test that a wrong
  * date is refused never misses a function that says no to all) | "inner" (one without a name) | "if" (a condition) | "value" (a
- * comparison, a number) | "seen" (never broken: it has no safe empty answer) | "file" (the module was loaded), name, file, line }.
+ * comparison, a number) | "seen", "path" (never broken: it has no safe empty answer; a `case`, a `catch` was reached) | "file" (the module was loaded), name, file, line }.
  */
 
 const BREAKS = { fn: 0, answer: 1, inner: 2, if: 3 }; // what is broken first, in this order
@@ -27,12 +28,14 @@ const DEEPER = 6;      // times `want`: the places tried before a test is called
 const fileOf = (t) => t.slice(0, t.indexOf("\t"));
 
 class Review {
-  // tests: ["<file>\t<name>"] · covers: Map(test → Set(place id)) · places: Map(id → place)
+  // tests: ["<file>\t<name>"] · covers: Map(test → Set(place id)) · places: Map(id → place) · opts.ways: Map(test → Set(what it did there))
   constructor(tests, covers, places, opts) {
     this.tests = tests;
     this.covers = covers;
     this.places = places;
     this.want = (opts && opts.want) || 4;
+    this.ways = (opts && opts.ways) || new Map();
+    this.known = new Map(tests.map((t) => [t, new Map()]));
     this.by = new Map(); // a place → the tests that run it
     this.red = new Map();
     this.green = new Map();
@@ -59,7 +62,17 @@ class Review {
   tried(t, id) { return id === ALL ? this.all.has(t) : this.red.get(t).has(id) || this.green.get(t).has(id); }
   answer(t, id, red) { if (id === ALL) this.all.set(t, red); else (red ? this.red : this.green).get(t).add(id); }
 
-  // The tests that run every place t noticed, the most alike first: its own file's (two tests are merged inside one file),
+  // Does u go everywhere t goes?
+  sameWay(t, u) {
+    const known = this.known.get(t);
+    if (!known.has(u)) {
+      const all = (m, of) => { const a = m.get(t), b = m.get(u); return !a || (!!b && [...a].every((x) => b.has(x) || (of && this.places.get(x).kind === "file"))); };
+      known.set(u, all(this.covers, true) && all(this.ways));
+    }
+    return known.get(u);
+  }
+
+  // The tests that go everywhere t goes, the most alike first: its own file's (two tests are merged inside one file),
   // then the ones whose reach is nearest to its own.
   likes(t) {
     let set = null;
@@ -71,7 +84,7 @@ class Review {
     set.delete(t);
     const far = (u) => Math.abs(this.covers.get(u).size - this.covers.get(t).size);
     const away = (u) => (fileOf(u) === fileOf(t) ? 0 : 1);
-    return [...set].sort((a, b) => away(a) - away(b) || far(a) - far(b)).slice(0, TWINS);
+    return [...set].filter((u) => this.sameWay(t, u)).sort((a, b) => away(a) - away(b) || far(a) - far(b)).slice(0, TWINS);
   }
 
   // The next run: Map(test → the place broken for it | ALL), empty when nothing is left to ask. `taken`: Map(test → Set(id)) of the

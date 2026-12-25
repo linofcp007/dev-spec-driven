@@ -25,6 +25,7 @@ const WIN = process.platform === "win32";
 const FILE_MAX = 600000;   // a bigger source is generated, or data
 const LINE_MAX = 24000;    // Windows cuts a command line at 32,767 characters
 const DEATHS_MAX = 40;     // PHP: a fatal error ends the process; the rest run again without the test that hit it
+const SMALL_LANES = 4;   // runs of a few files at the same time
 const testKey = (file, name) => file + "\t" + String(name).replace(/[\r\n]+/g, " ");
 const splitKey = (t) => { const i = t.indexOf("\t"); return [t.slice(0, i), t.slice(i + 1)]; };
 const plain = (p) => { const s = slash(path.resolve(p)); return WIN ? s.toLowerCase() : s; }; // probe.cjs writes the same
@@ -77,11 +78,11 @@ function readHits(out, on) {
       }
       continue;
     }
-    for (const l of lines) { // =<n> \t <file> \t <name> · <n>:<id>,<id>… · !<n> \t <what>
+    for (const l of lines) { // =<n> \t <file> \t <name> · <n>:<code>,<code>… (probe.cjs) · !<n> \t <what>
       if (l[0] === "=") { const i = l.indexOf("\t"); names[Number(l.slice(1, i))] = l.slice(i + 1); continue; }
       const what = /^!(\d+)\t(.*)$/.exec(l), ids = /^(\d+):([\d,]+)$/.exec(l);
       if (what && names[what[1]] !== undefined) on.fence(names[what[1]], what[2]);
-      if (ids && names[ids[1]] !== undefined) for (const id of ids[2].split(",")) on.place(names[ids[1]], Number(id));
+      if (ids && names[ids[1]] !== undefined) for (const c of ids[2].split(",").map(Number)) { if (c % 4) on.way(names[ids[1]], c); else on.place(names[ids[1]], c / 4); }
     }
   }
 }
@@ -136,7 +137,8 @@ function jsRunner(ctx, runner) {
   // Vitest: the project's own config with one change — its packages may live outside the folder it serves (they are links).
   const config = () => {
     const mine = ["vitest.config", "vite.config"].flatMap((n) => [".ts", ".mts", ".js", ".mjs", ".cts", ".cjs"].map((e) => n + e)).find((f) => fs.existsSync(path.join(at, f)));
-    fs.writeFileSync(path.join(at, "vitest.dev-spec.mjs"), `import { loadConfigFromFile, mergeConfig } from "vite";
+    const file = path.join(at, "vitest.dev-spec.mjs");
+    if (!fs.existsSync(file)) fs.writeFileSync(file, `import { loadConfigFromFile, mergeConfig } from "vite";
 export default async (env) => {
   const own = ${JSON.stringify(mine || "")};
   const r = own ? await loadConfigFromFile(env, own, ${JSON.stringify(slash(at))}) : null;
@@ -146,7 +148,7 @@ export default async (env) => {
     return "vitest.dev-spec.mjs";
   };
   return {
-    lanes: 1, // it runs in parallel by itself
+    lanes: (n) => (n && n <= jobs / 2 ? Math.min(SMALL_LANES, Math.floor(jobs / n)) : 1), // it runs in parallel by itself: only runs of a few files go together
     code: (f) => RE_JS.test(f) && !RE_JS_NOT.test(f),
     mark(files, next, bad) {
       const lib = above(dir, pkg, "node_modules/typescript") || above(dir, ".", "node_modules/typescript");
@@ -240,7 +242,7 @@ function phpRunner(ctx) {
     return died && plan ? open : null;
   };
   return {
-    get lanes() { return lanes(); },
+    lanes,
     code: (f) => /\.php$/.test(f) && !/(?:^|\/)(?:vendor|node_modules|languages)\//.test(f),
     mark(files, next, bad) {
       const first = next(), list = path.join(work, "to-mark.json"), P = phpProgram(env);
@@ -280,7 +282,7 @@ function rustRunner(ctx) {
     return crates.get(d);
   };
   return {
-    lanes: 1,
+    lanes: () => 1,
     // cargo names a program and the root it is built from; the test's modules say which file it is in.
     fileOf(t, files) {
       const [program, name] = splitKey(t), rel = real.get(program) || "src/lib.rs", roots = files.filter((f) => f === rel || f.endsWith("/" + rel));

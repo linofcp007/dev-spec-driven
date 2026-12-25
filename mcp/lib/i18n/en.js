@@ -3573,7 +3573,7 @@ const msg = {
         look: "They run no code of the project, so breaking it says nothing about them. Some guard what no function does (every text translated, an installer's options); others only see that the words did not change.",
         unknown: "No conclusion about these — not a sign that they are useless.",
       },
-      why: { silent: "stays green however the code breaks", constant: "only compares fixed values", own: "uses nothing of the project: it tests its own data", text: "reads files as text" },
+      why: { silent: "stays green however the code breaks", absent: "it only checks that something is not there: it passes too when the code gives nothing", loop: "its checks are inside a loop: over an empty list it checks nothing", constant: "only compares fixed values", own: "uses nothing of the project: it tests its own data", text: "reads files as text" },
       unknown: { outside: "start programs, use the network or write elsewhere", setup: "the code runs before the test starts", marked: "go red in the marked copy: they need another test file to run first, or the exact text or speed of the code", few: "too little was tried", lost: "gave no result in the marked copy" },
       protects: { money: "money", security: "security", data: "data", bug: "an old bug" },
       protectsLine: (l) => `it says it protects: ${l.join(", ")}`,

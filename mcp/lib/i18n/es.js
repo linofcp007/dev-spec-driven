@@ -3320,7 +3320,7 @@ const msg = {
         look: "No ejecutan código del proyecto, así que romperlo no dice nada de ellos. Unos guardan lo que ninguna función hace (todos los textos traducidos, las opciones de un instalador); otros solo ven que las palabras no cambiaron.",
         unknown: "No hay conclusión sobre estos — no es señal de que no sirvan.",
       },
-      why: { silent: "sigue verde se rompa lo que se rompa", constant: "solo compara valores fijos", own: "no usa nada del proyecto: prueba sus propios datos", text: "lee archivos como texto" },
+      why: { silent: "sigue verde se rompa lo que se rompa", absent: "solo comprueba que algo no aparece: también pasa cuando el código no devuelve nada", loop: "sus comprobaciones están dentro de un bucle: con una lista vacía no comprueba nada", constant: "solo compara valores fijos", own: "no usa nada del proyecto: prueba sus propios datos", text: "lee archivos como texto" },
       unknown: { outside: "arrancan programas, usan la red o escriben en otro sitio", setup: "el código se ejecuta antes de que empiece el test", marked: "se ponen rojos en la copia marcada: necesitan que otro archivo de tests se ejecute antes, o el texto o la velocidad exacta del código", few: "se probó demasiado poco", lost: "no dieron resultado en la copia marcada" },
       protects: { money: "dinero", security: "seguridad", data: "datos", bug: "un error antiguo" },
       protectsLine: (l) => `dice que protege: ${l.join(", ")}`,
