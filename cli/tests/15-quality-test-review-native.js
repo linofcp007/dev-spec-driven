@@ -12,6 +12,15 @@ exports.run = async (T) => {
   const php = works("php -r \"echo PHP_VERSION_ID >= 80200 ? 'yes' : '';\"");
   if (!php || !ven) skip("1.65 test review: the PHPUnit run: " + (php ? "no PHPUnit in " + tools : "no PHP 8.2+ here"));
   else jobs.push(() => { const p = shop("phpunit", PHP, []); fs.cpSync(ven, path.join(p, "vendor"), { recursive: true }); return judge("phpunit", p, plain); });
+  if (php && ven) jobs.push(async () => {
+    const p = shop("phpunit-slow", { "composer.json": "{}", "phpunit.xml": PHP["phpunit.xml"].replace("src/shelf.php", "vendor/autoload.php"),
+      "test/SlowTest.php": "<?php\nfinal class SlowTest extends PHPUnit\\Framework\\TestCase {\n  public function test_ends(): void { $this->assertTrue(true); }\n  public function test_never(): void { sleep(600); $this->assertTrue(true); }\n}\n" }, []);
+    fs.cpSync(ven, path.join(p, "vendor"), { recursive: true });
+    const said = [], out = path.join(p, "out"), R = require(path.join(D, "runners.js")).runnerOf("phpunit", { src: p, dir: p, pkg: ".", work: p, jobs: 1, args: [], env: process.env, real: new Map(), notes: {}, say: (x) => said.push(x) });
+    fs.mkdirSync(out);
+    const t0 = Date.now(), got = await R.run({ files: null, out, probed: true, plan: new Map([["x\ty", 1]]), limitS: 600, until: t0 + 25000 }), took = Date.now() - t0;
+    all("1.65 test review, phpunit: the time asked for ends a round in the middle — what it had answered counts, the test it was in did not notice anything (" + js([took, [...got.values()], said]) + ")", { soon: took < 120000, first: js([...got.values()]) === js(["passed"]), quiet: said.length === 0 });
+  });
   if (!works("cargo --version")) skip("1.65 test review: the cargo run: no cargo here");
   else jobs.push(() => judge("cargo", shop("cargo", RUST, []), plain));
   await Promise.all(jobs.map((f) => f()));
