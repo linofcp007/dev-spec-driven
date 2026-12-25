@@ -3,7 +3,7 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
-## [1.65.0] — unreleased
+## [1.65.0] — 2026-12-25
 
 Which tests are useless? Ask it in plain words. A test that never failed is not the answer — the question is whether it would.
 
@@ -28,9 +28,10 @@ Which tests are useless? Ask it in plain words. A test that never failed is not 
   things, so each candidate is read before it is proposed.
 - A Vue template is not broken (its script is). Rust gives no "may be merged". A suite that runs the code somewhere else (a build, a
   browser) is refused with the reason.
-- Tests with a database use it for real, one run at a time: give it one made for tests. A native module and a name lookup are not stopped
-  either. A PHPUnit test that asks for a process of its own is not judged.
-- Rust: a crate that writes or connects by itself can't be stopped, so a `cargo test` suite needs `--trust-crates`.
+- Tests with a database use it for real, one run at a time: give it one made for tests. A native module, a name lookup and, from PHP 8.5 on,
+  its SOAP client are not stopped either. A PHPUnit test that asks for a process of its own is not judged.
+- Rust: a crate that writes or connects by itself can't be stopped, so a `cargo test` suite needs `--trust-crates`. Where the code
+  reaches out in a way its text can't show for sure, the tests that run it are not judged.
 
 ## [1.64.0] — 2026-12-24
 
