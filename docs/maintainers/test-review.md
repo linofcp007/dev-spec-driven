@@ -42,7 +42,7 @@ test, look. Two facts make it cheap enough for a suite of thousands:
     function. Whatever else in a function's body MAY reach out — a name another file re-exports, a macro whose body does, a static, a
     function of another language, tokio's `fs` — makes that function `opens()`: its tests are not judged, and with anything broken it
     panics (on a thread without a test's name too: who it works for can't be told). `worldOf` reads every file first, until no new name is
-    found. cli/tests/test-review-rust-shapes.js holds 63 ways to write one: a new one goes there first. A crate that writes by itself is not
+    found. cli/tests/test-review-rust-shapes.js holds 67 ways to write one: a new one goes there first. A crate that writes by itself is not
     seen, so a cargo suite needs `--trust-crates`.
   - NOT fenced, and said: a database (on this machine or named by the project's settings), a native module, a name lookup (DNS), PHP's SoapClient
     from 8.5 on (no `disable_classes`). Run it only where

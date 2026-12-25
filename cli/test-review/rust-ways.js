@@ -72,10 +72,10 @@ function functionsOf(m, skip) {
 const CHANGES = "write|remove_file|remove_dir_all|remove_dir|rename|copy|create_dir_all|create_dir|hard_link"; // the fence has its own of each
 const ONLY_FS = "remove_file|remove_dir_all|remove_dir|create_dir_all|create_dir|hard_link|soft_link|set_permissions|set_permissions_nofollow|set_times|symlink|symlink_file|symlink_dir".split("|");
 const TYPES = ["OpenOptions", "DirBuilder", ...["Tcp", "Udp", "Unix"].flatMap((a) => ["Stream", "Listener", "Socket", "Datagram"].map((b) => a + b))];
-const SYSTEM = "fs_err|fs_extra|trash|remove_dir_all|junction|symlink|duct|xshell|libc|nix|rustix|winapi|windows|windows_sys|libloading|dlopen2?|socket2"; // what they give is dangerous under any name
+const SYSTEM = "async_fs|async_process|async_net|fs_err|fs_extra|trash|remove_dir_all|junction|symlink|duct|xshell|libc|nix|rustix|winapi|windows|windows_sys|libloading|dlopen2?|socket2"; // what they give is dangerous under any name
 const CRATES = "reqwest|ureq|hyper|isahc|attohttpc|curl|lettre|rusqlite|sqlx|diesel|postgres|mysql|redis|mongodb|git2|ssh2|mio|tungstenite|tonic"; // so it is where a file names them
-const LATER = "(?:tokio|async_std|smol|async_fs|async_process|async_net)"; // their files, programs and connections answer later: not the fence's
-const RE_LATER = new RegExp("^" + LATER + "(?:::(?:fs|process|net|unix)\\b|$)"), RE_SYSTEM = new RegExp("^(?:" + SYSTEM + ")(?:::|$)"), RE_CRATE = new RegExp("^(?:" + CRATES + ")(?:::|$)");
+const LATER = "(?:tokio|async_std|smol)"; // their files, programs and connections answer later: not the fence's
+const RE_SYSTEM = new RegExp("^(?:" + SYSTEM + ")(?:::|$)"), RE_CRATE = new RegExp("^(?:" + CRATES + ")(?:::|$)");
 // Paths whose `write`, `copy` … change no file, and types (a function of theirs is a method)
 const ELSEWHERE = "(?:io|ptr|mem|fmt|slice|clap|builder|[A-Z]\\w*)\\s*::\\s*";
 
@@ -83,7 +83,6 @@ const ELSEWHERE = "(?:io|ptr|mem|fmt|slice|clap|builder|[A-Z]\\w*)\\s*::\\s*";
 // "crate" (so does it, but its name says nothing in another file) | null
 function kindOf(full, world) {
   const s = full.split("::"), last = s[s.length - 1], before = s[s.length - 2] || "", std = s[0] === "std";
-  if (RE_LATER.test(full)) return /^(?:tokio|async_std|smol)$/.test(full) ? null : "own";
   if (RE_SYSTEM.test(full)) return /^(?:Result|Error|[A-Z\d_]+|\*)$/.test(last) ? null : "own"; // (a type, a constant)
   if (RE_CRATE.test(full)) return /^(?:Result|Error|params|\*)$/.test(last) ? null : "crate";
   if (s[0] === "clap" || last === "*" || last === "_") return null;
@@ -170,13 +169,13 @@ function dangerIn(f, world) {
   };
   const said = "\\b(?!\\s*(?::(?!:)|!))"; // not a field's name, not a macro's (write!)
   add("fn", said, ONLY_FS);
-  add("own", said, TYPES);
+  add("own", "\\b(?!\\s*:(?!:))", TYPES);
   add("crate", said);
   add("fs", `\\s*::\\s*(?:${CHANGES}|${ONLY_FS.join("|")})\\b`, ["fs"], ["fs"]);
   add("file", "\\b\\s*(?:>\\s*)?::\\s*(?:create|create_new|create_buffered|options)\\b", ["File"], ["File"]);
   add("command", "\\b\\s*(?:>\\s*)?::\\s*(?:new|from)\\b", [], ["Command"]);
   if (f && f.leaves.some(([full]) => /::\*$/.test(full) && RE_SYSTEM.test(full))) parts.push("\\bunsafe\\b"); // the system's functions, all of them: such a call says `unsafe`
-  parts.push(`(?<![\\w:])(?:::\\s*)?(?:${SYSTEM}|${CRATES})\\s*::`, `\\b${LATER}\\s*::\\s*(?:fs|process|net|unix)\\b`, "\\.\\s*set_(?:permissions|times|modified)\\b");
+  parts.push(`(?<![\\w:])(?:::\\s*)?(?:${SYSTEM}|${CRATES})\\s*::`, `\\b${LATER}\\s*::\\s*(?:fs|process|net|unix)\\b`, "\\.\\s*(?:set_(?:permissions|times|modified)|persist(?:_noclobber)?)\\b");
   if (world.macros.size) parts.push(`\\b(?:${[...world.macros].join("|")})\\s*!`);
   if (world.any.size) parts.push(`(?<!\\w)(?:${[...world.any].join("|")})\\b`);
   return new RegExp(parts.join("|"));
