@@ -45,10 +45,13 @@ test, look. Two facts make it cheap enough for a suite of thousands:
     behind (an awaited delete, 30 ms late), in Jest and in Vitest.
 - **Everything broken at once is asked first**: one run of the suite, and a test still green there is likely to notice nothing. **silent** needs
   that AND min(24, all) places tried one at a time, all green. One place in four was not enough: a test of a refusal misses a function
-  that answers nothing (`fn`) and not one that answers yes (`answer`).
+  that answers nothing (`fn`) and not one that answers yes (`answer`). The tests still green come next, alone (`this.about`): their files run
+  in seconds where the suite takes minutes, so a big suite has its answer before the time is over.
+- **The set-up every test shares is no test's subject** (`leaveOutCommon`): what nine in ten tests of five files or more run, and what runs
+  before nine in ten files, leaves their reach. One hook in a set-up file gave 480 tests of 3 007 something to break, and nothing to notice.
 - **"May go" is what is left when no doubt is.** Out of it goes a silent test whose file sets up what it checks (`setup`), that runs a function
   with no other answer to give (`seen`: an object is handed back as it is), whose suite has a file nobody could read (`unread`), that runs
-  only what every test of its file runs (a hook's own code: `shared`, to read), whose place in the file is not found or is two
+  only what every test runs, of its file or of all (a hook's own code: `shared`, to read), whose place in the file is not found or is two
   (`unfound`), that runs at the same time as others (`together`), and one with no check at all (`bare`, to strengthen: it still sees
   a crash). Seven of these were useful tests in a review of this command, each listed to go.
 - **repeated** needs four things: the twin noticed all this one did, was compared on up to 6 numbers and comparisons too, runs every place

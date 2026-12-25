@@ -10,9 +10,10 @@ Which tests are useless? Ask it in plain words. A test that never failed is not 
 ### Added
 - **The test review.** `dev-spec test-review` (`/spec-review tests`, or just "which tests are useless?") copies the project and runs each
   test with one thing broken for it alone: a function that answers nothing or something else, a condition turned round, a number one
-  higher. It says which tests may go, which may be merged, which must be strengthened, which only a person can judge, and what code nobody
-  would miss. Two tests are "the same" only when they notice the same things, take the same way through the code and read the same but
-  for their values. Any doubt takes a test out of "may go", and says which doubt. A test whose name or history says money, data, security
+  higher. It says which tests may go, which may be merged, which must be strengthened, which only a person can judge, and what code no
+  test would miss. Two tests are "the same" only when they notice the same things, take the same way through the code and read the same but
+  for their values. Any doubt takes a test out of "may go", and says which doubt. The ones that may be useless are tried first, so a big
+  suite has its answer before the time is over. A test whose name or history says money, data, security
   or an old bug is never listed to go. Jest, Vitest, PHPUnit 10 or later, `cargo test`; any git project, with or without `.specs/`. The report goes to `~/.dev-spec/test-review/`, in English, Portuguese or Spanish.
 - **It touches nothing of yours.** Your project is only read. While the code is broken, a test can't write outside the copy, start a
   program or reach another machine, and neither can what it leaves running: a broken safeguard must not do for real what it exists to
