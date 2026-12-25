@@ -43,7 +43,7 @@ exports.run = ({ ok, run, runIn, tmp, require, __dirname }) => {
   // Every flag the help documents is known (the evals harness's and git log's own flags excepted); --help anywhere prints help.
   // (--json too — but the help itself is text only: `help --json` is a usage error since the 1.22 review, 16-conventions-flags.)
   const helpFlags = [...new Set((runIn(["help"]).out.match(/--[a-z][a-z-]*/g) || []).map((f) => f.slice(2)))]
-    .filter((f) => !["flag", "dry-run", "set-baseline", "require-live", "model", "prompt", "max-items", "name-only", "relative", "json"].includes(f)); // (1.23 review: the help names every harness flag)
+    .filter((f) => !["flag", "dry-run", "set-baseline", "require-live", "without-prompt", "model", "prompt", "max-items", "name-only", "relative", "json"].includes(f)); // (1.23 review: the help names every harness flag)
   const allFlags = runIn(["help", ...helpFlags.map((f) => (f === "lang" ? "--lang=en" : f === "project" ? "--project=" + pf : "--" + f + "=1"))]);
   const helpAnywhere = runIn(["done", "big", "2", "--help", "--project", pf]);
   // (1.24 r6 B-I3: `<command> --help` prints that command's part of the help — done's here — not the whole help)

@@ -1,7 +1,7 @@
 ---
-description: Review a feature — branch, converge or simplification pass, feedback, a prompt change — or a running screen's buttons.
+description: Review a feature (branch, converge, simplification, feedback, a prompt change), a screen's buttons or the project's tests.
 disable-model-invocation: true
-argument-hint: "[feature] [branch | converge | simplify [--subagents] | prune | e2e | buttons <url> | comment | feedback … | prompt]"
+argument-hint: "[feature] [branch | converge | simplify [--subagents] | prune | e2e | buttons <url> | tests | comment | feedback … | prompt]"
 ---
 
 Use the **dev-spec-driven** skill, review loops. Args: $ARGUMENTS (default mode: `branch`). The protocols:
@@ -92,6 +92,11 @@ how to check a criterion. If you can't read the e2e pass, say so and stop: never
 `node "${CLAUDE_PLUGIN_ROOT}/cli/dev-spec.js" buttons <url>` (nothing is sent). Read
 `${CLAUDE_PLUGIN_ROOT}/skills/dev-spec-driven/references/button-walk.md` first: the suspects' cause in the code, the others' names
 against what they did, the report in plain words. No Playwright → give the user the line it prints; never install it unasked.
+
+**tests** — which tests would say something if the code broke, on any git project, with or without `.specs/`:
+`node "${CLAUDE_PLUGIN_ROOT}/cli/dev-spec.js" test-review` (a copy; nothing is deleted). Read
+`${CLAUDE_PLUGIN_ROOT}/skills/dev-spec-driven/references/test-review.md` first: say how long it takes, read the candidates before you show
+them, and change a test only on the user's yes for it. One feature's tests against its plan: **prune**.
 
 **comment `[phase]`** — the user comments on the plan in their own browser instead of quoting it in the chat:
 `node "${CLAUDE_PLUGIN_ROOT}/cli/dev-spec.js" comment <feature> [phase] --json` in the background (it opens the page and ends when they

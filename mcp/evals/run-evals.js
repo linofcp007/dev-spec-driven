@@ -17,13 +17,15 @@
  * Flags:
  *   --dry-run            validate + print plan, do not call the model
  *   --set-baseline       write the current scores to evals/baseline.json
+ *   --without-prompt     run each item that passes once more with no instructions at all: one that passes again tests nothing
+ *                        of them (a call more per item that passes; the scores and the exit code stay the same)
  *   --model=<id>         override model (default: $DEV_SPEC_MODEL or claude-sonnet-5)
  *   --require-live       fail (exit 2) instead of silently dry-running when ANTHROPIC_API_KEY is unset
  *   --project=<dir>      project root (default: $SPEC_PROJECT_DIR / $CLAUDE_PROJECT_DIR / cwd — same as the CLI)
  *   --prompt=<file>      prompt file under prompts/ (default: latest vN.md)
  *   --max-items=<N>      grade at most N items per set (an integer >= 1; default 200) — anything else exits 2
  *   --help               print this usage and run nothing
- *   Switches (--dry-run, --set-baseline, --require-live) follow the CLI's rule: --flag, or --flag=true|false
+ *   Switches (--dry-run, --set-baseline, --require-live, --without-prompt) follow the CLI's rule: --flag, or --flag=true|false
  *   (1/0, yes/no, on/off); any other value exits 2.
  *   The report is text only: --json is a usage error (exit 2; --json=false is accepted, as the CLI reads it).
  *   Any other --flag (a typo: --dryrun), a value flag without its value or a second word after the feature is a usage
@@ -65,7 +67,7 @@ function parseArgs(argv) {
 // Boolean switches — the CLI's rule (normalizeBoolFlags): `--x` is true, `--x=true|false` (also 1/0, yes/no, on/off) sets
 // it explicitly, any other `=value` is a usage error. They are read with `=== true`, never by truthiness: the string
 // "false" is truthy, so `--set-baseline=false` overwrote evals/baseline.json and `--dry-run=false` dry-ran.
-const BOOL_FLAGS = ["dry-run", "set-baseline", "require-live"];
+const BOOL_FLAGS = ["dry-run", "set-baseline", "require-live", "without-prompt"];
 // every flag the harness reads (--json and --help included); any other is refused with a did-you-mean (exit 2)
 // before anything runs: a mistyped switch (--dryrun) used to be ignored, and the eval ran LIVE (paid API calls).
 const KNOWN_FLAGS = [...VALUE_FLAGS, ...BOOL_FLAGS, "json", "help"];
@@ -120,7 +122,7 @@ async function callModel(system, user, model) {
       "anthropic-version": "2023-06-01",
     },
     // Current models think adaptively by default and thinking counts toward max_tokens — leave room for the answer.
-    body: JSON.stringify({ model, max_tokens: 4096, system, messages: [{ role: "user", content: user }] }),
+    body: JSON.stringify({ model, max_tokens: 4096, ...(system ? { system } : {}), messages: [{ role: "user", content: user }] }),
     signal: AbortSignal.timeout(120000),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
@@ -284,7 +286,7 @@ async function main() {
     }
     maxItems = Number(v);
   }
-  // --dry-run / --set-baseline / --require-live: true|false (1/0, yes/no, on/off) or a usage error, before anything runs.
+  // --dry-run / --set-baseline / --require-live / --without-prompt: true|false (1/0, yes/no, on/off) or a usage error, before anything runs.
   const badBool = badBoolFlag(flags);
   if (badBool) {
     const A = spec.msg(spec.featureLang(projectDir, slug)).args;
@@ -305,6 +307,11 @@ async function main() {
   // System prompt
   const promptFile = latestPrompt(path.join(dir, "prompts"), flags.prompt);
   const system = promptFile ? systemFromPrompt(fs.readFileSync(promptFile, "utf8")) : "";
+
+  if (on("without-prompt") && !system) { // nothing to leave out
+    console.error(T.noPromptToDrop);
+    process.exit(2);
+  }
 
   const setNames = ["golden", "adversarial", "regression"];
   console.log(T.header(slug));
@@ -384,7 +391,7 @@ async function main() {
 
   for (const { setName, set, items } of toRun) {
     let pass = 0;
-    const failures = [];
+    const failures = [], idle = [];
     for (const item of items) {
       try {
         const r = await callModel(set.system || system, item.input, set.model || model);
@@ -392,7 +399,13 @@ async function main() {
         report.totalCost.outTok += r.outTok;
         const g = await gradeItem(item, r.text, set.model || model, doJudge);
         if (g.pass) pass++;
-        else failures.push({ id: item.id, note: g.note, sample: (r.text || "").slice(0, 120) });
+        if (g.pass && on("without-prompt")) {
+          const bare = await callModel("", item.input, set.model || model);
+          report.totalCost.inTok += bare.inTok;
+          report.totalCost.outTok += bare.outTok;
+          if ((await gradeItem(item, bare.text, set.model || model, doJudge)).pass) idle.push(item.id);
+        }
+        if (!g.pass) failures.push({ id: item.id, note: g.note, sample: (r.text || "").slice(0, 120) });
       } catch (e) {
         failures.push({ id: item.id, error: e.message });
       }
@@ -401,9 +414,10 @@ async function main() {
     const thr = thresholds[setName] != null ? thresholds[setName] : 0;
     const okThr = score >= thr;
     if (!okThr) belowThreshold = true;
-    report.sets[setName] = { items: items.length, pass, score: +score.toFixed(3), threshold: thr, ok: okThr, failures };
+    report.sets[setName] = { items: items.length, pass, score: +score.toFixed(3), threshold: thr, ok: okThr, failures, ...(on("without-prompt") ? { idle } : {}) };
     console.log(T.score(okThr, setName, pass, items.length, (score * 100).toFixed(1), (thr * 100).toFixed(0)));
     failures.slice(0, 5).forEach((f) => console.log(T.failure(f.id, f.error ? T.error(f.error) : (f.note || T.fail) + (f.sample ? T.resp(f.sample) : ""))));
+    if (on("without-prompt")) console.log(T.idle(idle.length, pass, idle.slice(0, 10).join(", ") + (idle.length > 10 ? ", …" : "")));
   }
 
   // Baseline compare / set

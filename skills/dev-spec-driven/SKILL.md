@@ -1,13 +1,13 @@
 ---
 name: dev-spec-driven
 description: >
-  Spec-first development: EARS requirements, a design and traceable tasks behind approval gates, a task
+  Spec-first development: EARS requirements, a design, traceable tasks behind approval gates, a task
   ticked only on evidence. Use when the user wants to plan a non-trivial feature before coding; resume one
   (where it stands, what's left, the next task), change its approved spec or run a spike; fix a reported
   bug properly (root cause, red test); close a finished feature (checks, dev-guardian's gate, local merge);
-  adopt specs in an existing codebase; manage a roadmap; or update the specs after a dev-spec-driven
-  update. Works in English, Portuguese and Spanish. Not for trivial edits, requirements.txt, or code
-  merely calling eval() or an LLM.
+  find useless tests; adopt specs in an existing codebase; manage a roadmap; or update the specs after a
+  dev-spec-driven update. Works in English, Portuguese and Spanish. Not for trivial edits, requirements.txt, or code
+  calling eval() or an LLM.
 ---
 
 # Dev Spec-Driven
@@ -163,7 +163,7 @@ stay inline. `references/subagent-execution.md` (also the final review, converge
 filled with your own text). At size m / l (or none), offer once per feature the deep review before the requirements
 approval (design-first: the design's; never at classification): fresh reviewers — the critic, a cold read — whose
 findings you triage, never apply unasked (`references/critic-review.md`).
-Present the artifact, the key decisions, the risks, the verdict; ask. On the
+Present the artifact, key decisions, risks, verdict; ask. On the
 user's yes for that phase, record it with `spec_approve {name, phase}` (`/approve` is the user's own command). A
 failing check refuses it; `force: true` only when the user explicitly accepts the failures. Phases go in order (one
 edited since its approval is re-approved first); `{through: "tasks"}` approves several filled ones only after the user
@@ -176,10 +176,10 @@ explicit yes.
 `spec_finish` lists the blockers, the checks to run fresh and a merge summary. With the project check `guardian`
 (`spec_init {guardian: true}`, only on the user's request) it runs dev-guardian's gate: a blocking finding is fixed or,
 once the user accepts it, suppressed inline with a reason or dropped by a baseline rebuilt on the base commit — never
-advise `baseline update` with the feature's code in the tree (it accepts every finding — the user's call); never forced (how: `references/verification.md`). After the `execution` sign-off the user picks **merge
+advise `baseline update` with the feature's code in the tree (it accepts every finding); never forced (how: `references/verification.md`). After the `execution` sign-off the user picks **merge
 into the base branch locally** or **keep the branch** — no pull requests, no CI; never merge or push on your own
 (pushing the merged base too). An approved artifact edited later: `spec_impact` lists what each change reaches; with
 the user's OK, `reopen: true` unticks the affected done tasks (a removed criterion's are never redone — `retire` lists
-them), then re-approve. Drift, metrics, exports, archive, roles, waivers, the user's other commands:
-`references/workflows.md`, `references/change-management.md`; a screen's buttons: `references/button-walk.md`; the client's
-report, demo: `references/release-and-demo.md`; all: `references/index.md`.
+them), then re-approve. Drift, metrics, exports, archive, roles, waivers, others:
+`references/workflows.md`, `references/change-management.md`; a screen's buttons: `references/button-walk.md`; useless
+tests: `references/test-review.md`; client's report, demo: `references/release-and-demo.md`; all: `references/index.md`.

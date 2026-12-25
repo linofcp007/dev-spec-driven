@@ -1531,8 +1531,9 @@ const msg = {
     },
     // mcp/evals/run-evals.js human output (in the feature's language).
     evals: {
-      usage: "Usage: node run-evals.js <feature> [--dry-run] [--set-baseline] [--require-live] [--model=ID] [--project=DIR] [--max-items=N]",
+      usage: "Usage: node run-evals.js <feature> [--dry-run] [--set-baseline] [--require-live] [--without-prompt] [--model=ID] [--project=DIR] [--max-items=N]",
       noEvalsDir: (slug, dir) => `No evals/ dir for '${slug}' at ${dir}`,
+      noPromptToDrop: "eval harness: --without-prompt compares with and without your instructions, and this feature has none under prompts/. Nothing ran.",
       requireLive: "eval harness: ANTHROPIC_API_KEY is not set and --require-live was given — refusing to fall back to a dry run.",
       // a mistyped switch (--dryrun) or a stray word ran a LIVE, paid eval — refused before anything runs
       unknownFlag: (flag, suggestion) => `eval harness: unknown option ${flag}` + (suggestion ? ` — did you mean ${suggestion}?` : "") + " Nothing ran.",
@@ -1563,6 +1564,7 @@ const msg = {
       capped: (set, max, total) => `  ⚠ ${set}: capped at ${max}/${total} items (raise with --max-items=N)`,
       wouldRun: (set, n, kinds) => `  • ${set}: ${n} item(s) — would run ${kinds}`,
       score: (ok, set, pass, n, pct, thr) => `  ${ok ? "✓" : "✗"} ${set}: ${pass}/${n} = ${pct}% (threshold ${thr}%)`,
+      idle: (n, pass, ids) => (n ? `      ${n} of the ${pass} that pass also pass with no instructions, so they test nothing of them: ${ids}. Make them harder, or keep them only to compare models.` : "      every one that passes needs your instructions ✓"),
       failure: (id, detail) => `      - ${id}: ${detail}`,
       error: (msg) => `ERROR ${msg}`,
       resp: (sample) => ` | resp: ${sample}`,
@@ -3542,7 +3544,7 @@ const msg = {
         marked: (x) => `${x.places} places to break, in ${x.files} files. One more run, to see which test runs which…`,
         recorded: (x) => `${x.judged} tests to try, each with one thing broken at a time…`,
         round: (x) => `  round ${x.n}: ${x.noticed} of ${x.asked} noticed (${x.seconds} s)`,
-        restored: (x) => `  the tests changed ${x.files.length} file(s) of the copy: put back`,
+        restored: (x) => `  the tests changed ${x.count} file(s) of the copy: put back`,
         "no-result": (x) => `  a run gave no result${x.late ? " (stopped at its time limit)" : ""}: ${x.log}`,
       },
       err: {
@@ -3555,7 +3557,7 @@ const msg = {
         "all-red": (n, f) => `None of the ${n} tests passes in the copy, so nothing can be judged. What they need may be ignored by git (--with <file>), a secret or a program. What they said: ${f}`,
         "no-code": () => "No code of this suite was found to break.",
         "no-parser": () => "The code could not be read: a JavaScript project needs its own 'typescript' installed, a PHP one a working 'php'.",
-        "marks-broke-it": (f) => `The marked copy does not run, so nothing can be judged. What it said: ${f}`,
+        "marks-broke-it": (f) => `The marked copy fails to start, so nothing can be judged. What it said: ${f}`,
         "not-reached": (n, k) => `Only ${k} of ${n} tests reached the project's code: this suite runs it somewhere else (a build, another process, a browser), where this review can't follow.`,
         "not-md": (f) => `${f}: the report is a .md file.`,
       },

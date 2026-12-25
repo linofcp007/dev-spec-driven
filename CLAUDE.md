@@ -15,7 +15,7 @@ a bundled **local, zero-dependency MCP server**. Hard constraints set by the own
   No user-facing text may steer users toward PRs or CI (a test scans the prose; CHANGELOG is exempt).
 - **Zero runtime dependencies.** The MCP server and all scripts use only Node core (`fs`, `path`, `os`,
   `string_decoder`, `child_process`, `crypto`, `module` — the compile cache —, `worker_threads` — files.js's
-  readFileHeads, 1.35.4 —, `http` — cli/comment.js's page on 127.0.0.1, 1.64 —, `https` / `net` / `tls` — cli/fence.js, the local proxy of `dev-spec buttons`, 1.64 —, `url` — probe.js's reading of a file: URL, 1.46 —, built-in `fetch`). No `npm install` required.
+  readFileHeads, 1.35.4 —, `http` — cli/comment.js's page on 127.0.0.1, 1.64 —, `https` / `net` / `tls` — cli/fence.js, the local proxy of `dev-spec buttons`, 1.64, and the test review's probe, 1.65 —, `url` — probe.js's reading of a file: URL, 1.46 —, `util` — the test review's probe, 1.65 —, built-in `fetch`). No `npm install` required.
   Keep it that way.
 - Specs always live in `.specs/` (no alternate directory detection).
 
@@ -71,6 +71,8 @@ file states the CURRENT rules first; its `## History` at the end keeps how they 
   `…breakpoints` map too), the UI checks (engine/ui-checks.js — the project UI inventory and its reduced-motion script
   search, the `_UI checks off:_` marker) or the UI state matrix (doctor's `ui-states`): Spec quality · Design trade-offs and risks · Reuse & Integration and clean code · Duplicate-code
   detector · Design-system registry · UI checks · UI state matrix · Reference examples.
+- **`docs/maintainers/test-review.md`** — before changing `dev-spec test-review` (cli/test-review.js and cli/test-review/: the copy, the marks, the
+  probes and their fence, the planner, the lists, 1.65) or `evals --without-prompt`: The question · The parts · The rules · Tests.
 - **`docs/maintainers/claude-code-integration.md`** — before changing a hook (the one UserPromptSubmit process, the
   autopilot and away's raise — its `all` / `run`, the run's record and the end notice, 1.47; its `until`, 1.60 —, the read-only check, the e2e
   fence, the schedule fence, the after-check — its snapshot, judge, write journal and asked marker, 1.54 — each hook's fail mode), a command name, guard mode, the
@@ -176,6 +178,7 @@ cli/main.js · cli/commands.js  main(argv, io) — parse, shared checks, dispatc
 cli/run.js · cli/git.js        done --run / finish --run's runs (process tree, verdict) · every git call (one gitRun)
 cli/browser.js · fence.js · buttons.js · demo.js · comment.js   1.64: the user's Playwright · the fence no write gets through · every
                                button pressed · the client's video · the comment page's server
+cli/test-review.js · test-review/   1.65: which tests go red when the code breaks — the copy, marks, probes (the fence), planner, lists
 cli/completion.js              shell completion + the hidden __complete and the status line's pre-check (no engine)
 hooks/                         hooks.json (auto-loaded) + guard / approval / observe / spec / stop / plan / prompt (ONE
                                UserPromptSubmit process) / autopilot / readonly / e2e (the e2e tester's fence) / schedule

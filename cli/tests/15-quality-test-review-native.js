@@ -38,7 +38,7 @@ exports.run = async (T) => {
     fs.mkdirSync(home, { recursive: true });
     if (!php || !ven) return skip("1.65 dev-spec test-review end to end: no PHPUnit here");
     const p = path.join(at, "phpunit"), out = path.join(at, "r.md");
-    const r = await runAsync(["test-review", "--project", p, "--minutes", "5", "--jobs", "2", "--out", out, "--lang", "pt"], { env: { FX_OUTSIDE_TEST: path.join(at, "no.txt") } });
+    const r = await runAsync(["test-review", "--project", p, "--minutes", "5", "--workers", "2", "--out", out, "--lang", "pt"], { env: { FX_OUTSIDE_TEST: path.join(at, "no.txt") } });
     const md = fs.existsSync(out) ? fs.readFileSync(out, "utf8") : "";
     all("1.65 dev-spec test-review end to end: the lists on screen and in the file, in the project's language, exit 0, the copy removed (" + r.out.slice(-300) + ")", {
       code: r.code === 0, md: /## Podem sair \(1\)[\s\S]*\n- 9 · [^\n]*checks\\_nothing/.test(md), said: /checks_nothing/.test(r.out), nothing: /Nada foi mudado nem apagado/.test(md), gone: JSON.parse((await runAsync(["test-review", "--project", p, "--clear", "--json"])).stdout).removed.length === 0,

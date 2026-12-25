@@ -174,6 +174,13 @@ palavras simples (nesta versão · desde o último relatório · desde o início
 aplicação para o acompanhar, refeito pelo mesmo comando depois de cada mudança. Os botões e o vídeo precisam do Playwright uma vez
 na tua máquina (o comando mostra a linha a correr; usa o teu Chrome ou Edge).
 
+**Que testes não servem para nada?** Pergunta assim mesmo (ou `/spec-review tests`). Numa cópia do teu projeto, cada teste corre
+com uma coisa estragada só para ele. A resposta são quatro listas: o que pode sair, o que se pode juntar, o que é preciso reforçar e o
+código de que ninguém daria pela falta. "Nunca apanhou nada" não é razão para apagar um teste; ficar verde com o código estragado é.
+Nada é apagado sem o teu sim, e um teste que protege dinheiro, dados, segurança ou um erro antigo nunca é proposto para sair. Jest,
+Vitest, PHPUnit e `cargo test`; qualquer projeto git, com ou sem `.specs/`. O `/eval <feature> useless` faz a mesma pergunta aos evals
+de uma funcionalidade com IA.
+
 **O autopilot.** O `/executeTask <feature> --autopilot` (Claude Code 2.1.163 ou posterior) deixa a sessão seguir sem
 perguntar "continuo?" até ao próximo `**Checkpoint:**`: quando um turno acaba com tarefas dessa secção ainda abertas, um
 hook Stop manda o Claude continuar. Todos os gates continuam a correr; as aprovações, os pedidos de permissão e cada
@@ -216,8 +223,8 @@ namespace (`/dev-spec-driven:spec`); noutros clientes MCP são os prompts do ser
 | | `/spec-doctor [--deep]` | Pronta para avançar? `--deep` junta revisores sem contexto: o crítico da spec e, nos tamanhos m / l ou sem tamanho, uma leitura a frio |
 | | `/spec-change [impact \| decide \| track ±x]` | Depois de uma aprovação: o que uma edição afeta, uma entrada no registo de decisões, um track ligado ou desligado |
 | executar | `/executeTask [--subagents] [--autopilot [all\|run] [away]] \| commit` | A tarefa seguinte (ou a tarefa N) com evidência; `--autopilot` segue até ao próximo checkpoint (`all`: todas as tarefas; `run`: as features do roadmap que podem correr); `commit` escreve um commit que cita a spec |
-| | `/eval [run \| baseline \| migrate]` | (+ai) O harness de evals local com a tua chave de API; uma migração de modelo condicionada por ele |
-| rever | `/spec-review [branch \| converge \| simplify \| prune \| e2e \| buttons \| comment \| feedback \| prompt]` | Revisão face à spec — o branch, uma passagem de convergência, de simplificação, de poda ou e2e, comentários de revisão, uma alteração de prompt; `buttons <url>` carrega em cada botão de um ecrã a correr, `comment` deixa-te escrever sobre o plano no browser |
+| | `/eval [run \| useless \| baseline \| migrate]` | (+ai) O harness de evals local com a tua chave de API; os evals que não provam nada; uma migração de modelo condicionada por ele |
+| rever | `/spec-review [branch \| converge \| simplify \| prune \| e2e \| buttons \| tests \| comment \| feedback \| prompt]` | Revisão face à spec — o branch, uma passagem de convergência, de simplificação, de poda ou e2e, comentários de revisão, uma alteração de prompt; `buttons <url>` carrega em cada botão de um ecrã a correr, `tests` diz que testes ficariam vermelhos se o código se estragasse, `comment` deixa-te escrever sobre o plano no browser |
 | fechar | `/spec-finish` | Verifica que está mesmo feito, escreve o resumo de merge e depois faz o merge localmente ou mantém o branch |
 | | `/feature [archive \| restore \| rename \| remove \| flow]` | O ciclo de vida de uma funcionalidade; `flow design-first` para trabalho que parte de uma arquitetura |
 | adotar | `/spec-adopt [scan \| reverse \| coverage \| import \| code-language]` | Código existente: inventariá-lo, gerar specs a partir dele, medir a cobertura, importar Kiro / spec-kit / OpenSpec / planos / BMAD, rever os comentários e os nomes face ao idioma do código registado |
@@ -292,7 +299,7 @@ põe `dev-spec` no PATH, por isso cada mensagem que te pede para a correr mostra
 ```text
 planear     classify · signals · init · steering · templates · tracks · create · bugfix · spike · import · clarify · ears
 progresso   list · status · next-action · next · brief · done · undone · append-tasks · approve · impact · decide · add-track · feature
-verificar   doctor · trace · finish · drift · buttons · comment · stop-check · log · evals · upgrade
+verificar   doctor · trace · finish · drift · buttons · test-review · comment · stop-check · log · evals · upgrade
 relatórios  roadmap · depend · backlog · milestone · catalog · export · changelog · release · demo · metrics · scan · dupes · design-system · coverage · run
 configurar  mcp-config · rules · prompts · statusline · merge-state · completion · bundle · version
 ```

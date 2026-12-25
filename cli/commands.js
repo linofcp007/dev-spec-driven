@@ -106,7 +106,7 @@ const VALUE_FLAG_SPECS = [
   ["tracker", { values: "@tracker" }], // export [f] --tracker jira|linear
   ["milestone"], // changelog --milestone <name>
   ["steps", { values: "@file" }], ["playwright", { values: "@file" }], ["release"], // buttons / demo (1.64): --steps <file.json> · --playwright <folder> · demo --release <version>
-  ["suite"], ["only", { repeatable: true }], ["minutes"], ["jobs"], ["with", { values: "@file", repeatable: true }], // test-review (1.65)
+  ["suite"], ["only", { repeatable: true }], ["minutes"], ["workers"], ["with", { values: "@file", repeatable: true }], // test-review (1.65)
   ["flow", { values: "@flow" }], // create --flow design-first · feature flow <name> --flow <flow>
   // spike / create --kind spike --question … --timebox … · decide <f> --title … --decision … [--context …] [--consequences …] [--affects …] [--supersedes …]
   ["question"], ["timebox"], ["title"], ["decision"], ["context"], ["consequences"], ["affects", { repeatable: true }], ["supersedes", { repeatable: true }],
@@ -130,7 +130,7 @@ const GLOBAL_OPTIONS = ["json", "project", "help"];
 // `dev-spec evals`: the flags run-evals.js reads — its value flags (they take the next word unless it is a flag) and its
 // switches — for evalsArgs and the completion script.
 const EVALS_VALUE_FLAGS = new Set(["project", "model", "prompt", "max-items"]);
-const EVALS_SWITCHES = ["dry-run", "set-baseline", "require-live"];
+const EVALS_SWITCHES = ["dry-run", "set-baseline", "require-live", "without-prompt"];
 
 // ---- shared by several commands ------------------------------------------------------------------------------------------------
 // The commands' language: the feature's for feature commands, the project's otherwise (--json prints the structured result, never
@@ -2341,7 +2341,8 @@ const COMMANDS = [
     args: ["@feature"],
     values: { prompt: "@file" },
     help: `  evals <feature> [--dry-run]     Run the local eval harness (+ai; your ANTHROPIC_API_KEY) — every flag reaches it wherever it
-                                  stands (--set-baseline, --require-live, --model ID, --prompt FILE, --max-items N); an unknown
+                                  stands (--set-baseline, --require-live, --model ID, --prompt FILE, --max-items N; --without-prompt: which
+                                  items pass with no instructions too, and so test nothing of them); an unknown
                                   one or a second word exits 2 with nothing run; evals --help prints the harness's usage`,
     run(c) {
       // every flag goes to run-evals.js WHEREVER it stands — `evals --dry-run <f>` dropped the flag before the feature
@@ -2349,7 +2350,7 @@ const COMMANDS = [
       // (--dryrun), prints its usage on --help and refuses a second word; --project is the CLI's resolved project.
       const { projectDir, usage, err } = c;
       const ea = evalsArgs(c);
-      if (!ea.feature && !ea.help) usage("dev-spec evals <feature> [--dry-run] [--set-baseline] [--require-live] [--model ID] [--prompt FILE] [--max-items N]");
+      if (!ea.feature && !ea.help) usage("dev-spec evals <feature> [--dry-run] [--set-baseline] [--require-live] [--without-prompt] [--model ID] [--prompt FILE] [--max-items N]");
       const args = [EVALS, ...(ea.feature ? [ea.feature] : []), "--project", projectDir, ...ea.rest];
       // The harness prints to this process's terminal (stdio inherited); run in-process (the tests), its output is passed on.
       const inherit = c.io.stdout === process.stdout && c.io.stderr === process.stderr;
@@ -2588,24 +2589,24 @@ const COMMANDS = [
   },
   {
     name: "test-review",
-    options: ["suite", "only", "minutes", "jobs", "with", "args", "out", "keep", "clear", "lang"], max: 0, bounds: { minutes: [1, 600], jobs: [1, 64] },
+    options: ["suite", "only", "minutes", "workers", "with", "args", "out", "keep", "clear", "lang"], max: 0, bounds: { minutes: [1, 600], workers: [1, 64] },
     help: `  test-review                     Which tests give a signal when the code breaks: in a COPY of the project, each test runs with one
                                   thing broken for it alone (a function that does nothing, a condition turned round). Three lists —
                                   may go · may be merged · to strengthen — and the code nobody would miss. It deletes nothing; while
                                   the code is broken, no test writes outside the copy, starts a program or leaves this machine.
                                   Jest, Vitest, PHPUnit 10+, cargo test; any git project, with or without .specs/. It runs the
                                   project's tests many times: --minutes N (20) bounds it, and the same command goes on from there.
-                                  --suite <name>: one of several; --only <test file>; --jobs N; --args "<the runner's own>";
+                                  --suite <name>: one of several; --only <test file>; --workers N; --args "<the runner's own>";
                                   --with <file>: one git ignores and the tests need; --out <report.md>; --keep: the copy stays;
                                   --clear: removes this project's kept copies`,
     run(c) {
       // dev-spec test-review — cli/test-review.js reviewTests; its words: i18n testReview. Progress on stderr. Exit 0 whenever it judged.
       const { flags, usage, out, log, err } = c;
-      if (c.pos.length) usage("dev-spec test-review [--suite <name>] [--only <test file>] [--minutes N] [--jobs N] [--args \"…\"] [--with <file>] [--out <report.md>] [--keep | --clear]");
+      if (c.pos.length) usage("dev-spec test-review [--suite <name>] [--only <test file>] [--minutes N] [--workers N] [--args \"…\"] [--with <file>] [--out <report.md>] [--keep | --clear]");
       const TR = require(path.join(__dirname, "test-review.js"));
       const lang = flags.lang || c.projectLang(), T = I18N().msg(lang).testReview;
       const refuse = (code, args, more) => c.die(T.err[code](...args), { code, ...more });
-      const src = path.resolve(flags.project || c.cwd), minutes = c.intFlag("minutes"), jobs = c.intFlag("jobs");
+      const src = path.resolve(flags.project || c.cwd), minutes = c.intFlag("minutes"), jobs = c.intFlag("workers");
       if (c.on("clear")) { const removed = TR.clearCopies(src); return out({ ok: true, removed }, () => log(T.cleared(removed.length))); }
       if (flags.out !== undefined && !/\.md$/i.test(flags.out)) refuse("not-md", [flags.out]);
       const found = TR.findSuites(src);

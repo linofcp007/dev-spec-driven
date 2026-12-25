@@ -187,7 +187,7 @@ async function reviewTests(o) {
     rounds += plans.length;
     last = minutes() - began;
     const changed = kept.restore();
-    if (changed.length) say({ code: "restored", files: changed });
+    if (changed.length) say({ code: "restored", count: changed.length });
     say({ code: "round", n: rounds, asked, noticed, seconds: Math.round(last * 60) });
     save();
   }
