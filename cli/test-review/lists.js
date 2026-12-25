@@ -17,7 +17,7 @@
  *   look        text      it runs none of the project's functions: it reads files as text (a source, a configuration, a translation)
  *               constant  … it compares values the code declares
  *               own       … it loads nothing of the project: it tests its own data and doubles
- *               shared    … it runs only what every test of its file runs (a hook that clears a cache): what it checks is something else
+ *               shared    … it runs only what every test runs, of its file or of all (a hook that clears a cache): what it checks is something else
  *               Some guard what no function does (every text translated, an installer's options), some only that words did not change
  *   unknown     outside (refused by the fence) · setup (the code runs before the test) · marked (red in the marked copy: it needs
  *               another test file to run first, or the marks change what it reads) · rough (red with everything broken at once, and one
@@ -181,12 +181,12 @@ function listsOf(f) {
     count[v.verdict]++;
     if (v.verdict === "not-judged") unsure(v.rough ? "rough" : "few", t);
     else if (v.verdict === "no-code") {
-      if (f.setup[splitKey(t)[0]]) { unsure("setup", t); continue; }
+      if (f.setup.has(splitKey(t)[0])) { unsure("setup", t); continue; }
       const loads = [...f.covers.get(t)].length > 0 || /\bfrom\s+["'][.@~$]|\brequire\(\s*["']\./.test(text(fileOf(t)).all);
-      look.push(entry(t, RE_READS.test(text(fileOf(t)).all) ? "text" : loads ? "constant" : "own"));
+      look.push(entry(t, RE_READS.test(text(fileOf(t)).all) ? "text" : f.common.has(t) ? "shared" : loads ? "constant" : "own"));
     } else if (v.verdict === "silent") {
       const x = text(fileOf(t)), line = lineOf(x.lines, ownName(splitKey(t)[1])), why = pointOf(x.lines, line), all = x.all;
-      if (f.setup[splitKey(t)[0]]) { unsure("setup", t); continue; }
+      if (f.setup.has(splitKey(t)[0])) { unsure("setup", t); continue; }
       if (!line) { unsure("unfound", t); continue; }
       if (onlyShared(t)) { look.push(entry(t, RE_READS.test(all) ? "text" : "shared")); continue; }
       if (why === "silent" && (v.seen || f.unread.length)) { unsure(v.seen ? "few" : "unread", t); continue; }

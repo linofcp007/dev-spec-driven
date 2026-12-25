@@ -110,6 +110,18 @@ exports.run = async ({ all, eq, spawnIn, runAsync, tmp, require, __dirname }) =>
     eq(review(same, { "a\tthe usual case": [13], "a\tthe other side of the condition": [13, 14] }), { "the usual case": "repeated", "the other side of the condition": "notices" }, "1.65 test review: … one that goes both ways can stand in for the other, never the other way round");
   }
 
+  { // a big suite: the ones that may be useless are asked first, and the set-up every test runs is nobody's subject
+    const places = new Map(Array.from({ length: 40 }, (_, i) => [i + 1, { id: i + 1, kind: "fn" }])), tests = ["a\tquiet", "a\tbeside it", ...Array.from({ length: 8 }, (_, i) => "f" + i + "\tloud")];
+    const covers = new Map(tests.map((t, i) => [t, new Set(i ? [1, 2, 3, i + 3] : Array.from({ length: 30 }, (_, k) => k + 11))])), r = new Review(tests, covers, places, { want: 4 }), about = [];
+    for (let p; (p = r.next(null)).size;) { const more = r.next(new Map([...p].map(([t, id]) => [t, new Set([id])]))); about.push([p, more].map((x) => new Set([...x.keys()].map((t) => t.split("\t")[0])))); r.record(p, new Map([...p].map(([t, id]) => [t, id === 4294967295 ? t !== tests[0] : id === 3]))); }
+    const C = require(path.join(D, "../test-review.js")).leaveOutCommon, reach = (files) => new Map(Array.from({ length: files * 2 }, (_, i) => [`f${i % files}\tt${i}`, new Set(i ? [1, 2, 10 + i] : [2, 10])]));
+    const six = reach(6), four = reach(4), x = C([...six.keys()], six, { f0: [1, 7], f1: [7], f2: [7], f3: [7], f4: [7], f5: [7, 9] }), y = C([...four.keys()], four, { f0: [7] });
+    all("1.65 test review: a run is of the files of the tests that stayed green with everything broken, until they are judged; what nine in ten tests of five files run is their set-up", {
+      first: about[0][0].size === 9, quiet: about.slice(1, 25).every(([p, more]) => js([...p]) === js(["a"]) && [...more].every((f) => f === "a")), then: about.length > 25 && about[25][0].size === 8, silent: r.verdict(tests[0]).verdict === "silent",
+      common: js([...six.values()].map((s) => [...s])) === js(Array.from({ length: 12 }, (_, i) => [10 + i])) && x.tests.size === 12 && js([...x.setup]) === js([7]), few: four.get("f1\tt1").size === 3 && !y.tests.size && !y.setup.size,
+    });
+  }
+
   { // the fence
     const work = path.join(at, "work"), out = path.join(at, "outside");
     for (const d of [work, out]) fs.mkdirSync(d, { recursive: true });
@@ -235,7 +247,7 @@ exports.run = async ({ all, eq, spawnIn, runAsync, tmp, require, __dirname }) =>
     const V = { plain: "silent", "refuses a wrong password": "silent", one: "repeated", two: "notices", "row 1": "repeated", "row 2": "repeated", reads: "no-code", fenced: "keeps", other: "keeps", "no banner": "silent", apart: "repeated", "P::test_x#one": "repeated", "P::test_x#two": "repeated" };
     const key = (n) => "t/a.test.js\t" + n, tests = Object.keys(V).map(key);
     const review = { green: new Map(tests.map((t) => [t, new Set([1])])), missed: () => [], verdict: (t) => ({ verdict: V[t.split("\t")[1]], tried: 24, runs: 30, noticed: 3, missed: [], by: key({ one: "two", "row 1": "row 2", "row 2": "row 1", "P::test_x#one": "P::test_x#two", "P::test_x#two": "P::test_x#one" }[t.split("\t")[1]] || "two") }) };
-    const l = L.listsOf({ src, folder: ".", green: tests, status: new Map(tests.map((t) => [t, "passed"])), again: new Map(), fenced: new Map([[key("fenced"), "start git"]]), covers: new Map(tests.map((t, i) => [t, new Set([2, 10 + i])])), places, setup: {}, unread: [], review, fileOf: (t) => t.split("\t")[0] });
+    const l = L.listsOf({ src, folder: ".", green: tests, status: new Map(tests.map((t) => [t, "passed"])), again: new Map(), fenced: new Map([[key("fenced"), "start git"]]), covers: new Map(tests.map((t, i) => [t, new Set([2, 10 + i])])), places, setup: new Set(), common: new Set(), unread: [], review, fileOf: (t) => t.split("\t")[0] });
     const names = (x) => x.map((e) => e.name + ":" + e.line);
     all("1.65 the lists: silent may go, unless its name says it protects something (then: to strengthen); no code of the project: to read; the fenced: not judged (" + js([names(l.remove), names(l.merge), names(l.strengthen), names(l.look)]) + ")", {
       remove: js(names(l.remove)) === js(["plain:1"]), protects: js(l.strengthen.map((e) => [e.name, e.protects || null])) === js([["refuses a wrong password", ["security"]], ["no banner", null]]) && js(l.strengthen.map((e) => e.why)) === js(["bare", "absent"]), look: js(l.look.map((e) => [e.name, e.why])) === js([["reads", "text"]]), outside: js(l.unknown.outside.map((e) => e.what)) === js(["start git"]),
@@ -246,14 +258,14 @@ exports.run = async ({ all, eq, spawnIn, runAsync, tmp, require, __dirname }) =>
       fs.writeFileSync(path.join(src, "t/b.test.js"), file);
       fs.writeFileSync(path.join(src, "t/c.test.js"), "afterEach(clear);\nit('every text is there', () => { expect(missing).toEqual([1]); });\n");
       const say = (names, more, f = "t/b.test.js") => {
-        const ts = names.map((n) => f + "\t" + n), o = { covers: new Map(ts.map((t, i) => [t, new Set([10 + i])])), setup: {}, unread: [], seen: false, ...more };
+        const ts = names.map((n) => f + "\t" + n), o = { covers: new Map(ts.map((t, i) => [t, new Set([10 + i])])), setup: new Set(), common: new Set(), unread: [], seen: false, ...more };
         const x = L.listsOf({ src, folder: ".", green: ts, status: new Map(ts.map((t) => [t, "passed"])), again: new Map(), fenced: new Map(), places, fileOf: (t) => t.split("\t")[0], ...o,
           review: { green: new Map(ts.map((t) => [t, new Set([1])])), missed: () => [], verdict: () => ({ verdict: "silent", tried: 24, runs: 30, noticed: 0, missed: [], seen: o.seen }) } });
         return { go: x.remove.map((e) => e.line), look: x.look.map((e) => e.why), unknown: Object.keys(x.unknown) };
       };
       const two = ["for a member shows the buttons", "for a visitor shows the buttons"], hook = { covers: new Map([...two.map((n) => ["t/b.test.js\t" + n, new Set([10])])]) };
       const got = {
-        lines: say([two[1], two[0], "for a visitor shows page 1"]), setup: say(two, { setup: { "t/b.test.js": 3 } }), seen: say(two, { seen: true }), unread: say(two, { unread: ["big.js"] }),
+        lines: say([two[1], two[0], "for a visitor shows page 1"]), setup: say(two, { setup: new Set(["t/b.test.js"]) }), seen: say(two, { seen: true }), unread: say(two, { unread: ["big.js"] }),
         shared: say(two, hook), hooks: say(["every text is there"], {}, "t/c.test.js"), lost: say(["shows the buttons", "a name made while running"]),
       };
       eq(got, {

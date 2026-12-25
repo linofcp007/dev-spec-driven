@@ -27,6 +27,7 @@ const { makeCopy, keeper, removeTree, projectFiles, isTestFile } = require("./te
 const { suitesOf, runnerOf, reviewEnv, readHits, splitKey, stopAll, plain } = require("./test-review/runners.js");
 const { listsOf } = require("./test-review/lists.js");
 
+const COMMON = 0.9, COMMON_FILES = 5; // leaveOutCommon
 const MINUTES = 20;       // of rounds, unless --minutes says
 const JOBS_MAX = 8;
 const WANT = 4;           // the places each test is tried with
@@ -75,6 +76,22 @@ function withFiles(src, name) {
   if (!f || /^\.\.(?:\/|$)/.test(f) || path.isAbsolute(f) || !fs.existsSync(at)) return null;
   if (!fs.statSync(at).isDirectory()) return [f];
   return fs.readdirSync(at, { withFileTypes: true }).flatMap((e) => (e.isFile() ? [f + "/" + e.name] : e.isDirectory() && !/^(?:node_modules|\.git)$/.test(e.name) ? withFiles(src, f + "/" + e.name) : []));
+}
+
+// What (nearly) every test of a suite of several files runs, and what runs before each file: the set-up they share, not what one of them
+// is about. It leaves their reach: broken, it would say the same of all, and a test that runs nothing else would be tried for nothing.
+function leaveOutCommon(tests, covers, setup) {
+  const files = new Set(tests.map((t) => splitKey(t)[0])), out = { setup: new Set(), tests: new Set() };
+  if (files.size < COMMON_FILES) return out;
+  const often = (lists, most) => {
+    const n = new Map();
+    for (const l of lists) for (const id of l) n.set(id, (n.get(id) || 0) + 1);
+    return new Set([...n].filter(([, k]) => k >= most * COMMON).map(([id]) => id));
+  };
+  out.setup = often(Object.values(setup), files.size);
+  const ran = often(tests.map((t) => covers.get(t)), tests.length);
+  for (const t of tests) for (const id of ran) if (covers.get(t).delete(id)) out.tests.add(t);
+  return out;
 }
 
 async function reviewTests(o) {
@@ -150,7 +167,7 @@ async function reviewTests(o) {
         const i = index.get(keyOf(k));
         if (i !== undefined) return (covers[i] = covers[i] || []).push(p);
         const [f, n] = splitKey(k);
-        if (!n && places.get(p) && places.get(p).kind !== "file") { const its = f === "?" ? f : plain(f); setup[its] = (setup[its] || 0) + 1; } // a setup, a module's own first lines
+        if (!n && places.get(p) && places.get(p).kind !== "file") { const its = f === "?" ? f : plain(f); (setup[its] = setup[its] || new Set()).add(p); } // a setup, a module's own first lines
       },
       way(k, c) { const i = index.get(keyOf(k)); if (i !== undefined) (ways[i] = ways[i] || []).push(c); },
       fence(k, what) { const i = index.get(keyOf(k)), [f, n] = splitKey(k); if (i !== undefined && !fenced[i]) fenced[i] = what; else if (!n) shut.set(f, what); },
@@ -159,7 +176,7 @@ async function reviewTests(o) {
     const red = [...r.res].filter(([t, v]) => v !== "passed" && clean.get(t) === "passed").map(([t]) => t);
     let again = new Map();
     if (red.length) again = (await run("again", { probed: true, files: [...new Set(red.map((t) => splitKey(t)[0]))] })).res; // red twice, or by chance
-    s.record = { tests: [...r.res.keys()], results: [...r.res.values()], covers, ways, fenced, setup, again: red.map((t) => [t, again.get(t) || "none"]), seconds: r.seconds };
+    s.record = { tests: [...r.res.keys()], results: [...r.res.values()], covers, ways, fenced, setup: Object.fromEntries(Object.entries(setup).map(([f, ids]) => [f, [...ids]])), again: red.map((t) => [t, again.get(t) || "none"]), seconds: r.seconds };
     s.clean = [...clean];
     s.tried = [];
     save();
@@ -168,6 +185,7 @@ async function reviewTests(o) {
   rec.tests.forEach((t, i) => { ways.set(t, new Set(rec.ways[i] || [])); if (rec.fenced[i]) fenced.set(t, rec.fenced[i]); covers.set(t, new Set(rec.covers[i] || [])); });
   const green = passed(clean), judged = green.filter((t) => status.get(t) === "passed" && !fenced.has(t));
   const reached = judged.filter((t) => [...covers.get(t)].some((id) => places.get(id).kind !== "file")).length;
+  const common = leaveOutCommon(judged, covers, rec.setup), setup = new Set(Object.keys(rec.setup).filter((f) => rec.setup[f].some((id) => !common.setup.has(id))));
   if (judged.length && !Object.keys(rec.setup).length && reached < judged.length * REACHED_MIN) return { ok: false, code: "not-reached", tests: judged.length, reached, work };
 
   // 3. the rounds
@@ -207,7 +225,7 @@ async function reviewTests(o) {
   // 4. the lists
   const tests = { all: clean.size, green: green.length, judged: judged.length, red: clean.size - green.length };
   const under = suite.folder === "." ? "" : suite.folder + "/", inPackage = s.copy.files.filter((f) => f.startsWith(under)).map((f) => f.slice(under.length));
-  const facts = { src, folder: suite.folder, status, fenced, covers, places, unread: s.unread, setup: rec.setup, again: new Map(rec.again), review, green,
+  const facts = { src, folder: suite.folder, status, fenced, covers, places, unread: s.unread, setup, common: common.tests, again: new Map(rec.again), review, green,
     fileOf: R.fileOf ? memo((t) => R.fileOf(t, inPackage)) : (t) => real.get(splitKey(t)[0]) || splitKey(t)[0] };
   return { ok: true, suite, work, tests, places: places.size, files: s.code, unread: s.unread, rounds, done, probes: s.tried.length, seconds: Math.round((Date.now() - t0) / 1000), ...listsOf(facts) };
 }
@@ -227,4 +245,4 @@ function clearCopies(src) {
   return removed;
 }
 
-module.exports = { findSuites, reviewTests, reportFile, dropWork, clearCopies, stopAll, MINUTES, withFiles };
+module.exports = { findSuites, reviewTests, reportFile, dropWork, clearCopies, stopAll, MINUTES, withFiles, leaveOutCommon };

@@ -9,7 +9,8 @@
  *                                    run of the suite finds them all, so they come first however little time there is. Then one place
  *                                    at a time, the ones fewest tests share first (what it is there for): `want` of them, twice as many
  *                                    when it notices none, and many more of a test that stayed green with all: only one that stays green
- *                                    with each and with all is silent
+ *                                    with each and with all is silent. While there are such, a run is of their files alone: a few files
+ *                                    take seconds where the whole suite takes minutes
  *   2. would another notice instead? what this test noticed, broken for the two tests most like it; and before "it repeats" is
  *                                    said, the numbers and comparisons it runs too: the functions alone say that a test of the
  *                                    limit and a test of the usual case are the same. Only of a test that goes the same way through
@@ -105,6 +106,9 @@ class Review {
         const most = reds ? this.want : this.want * (this.all.get(t) ? 2 : DEEPER), id = asked < most ? this.order.get(t).find((x) => !busy(t, x)) : undefined;
         if (id !== undefined) plan.set(t, id);
       }
+      // the ones that may be useless first, with whoever else is in their files; every run of one round is about the same files
+      if (!taken) { const quiet = [...plan.keys()].filter((t) => this.all.get(t) === false); this.about = quiet.length ? new Set(quiet.map(fileOf)) : null; }
+      if (this.about) for (const t of [...plan.keys()]) if (!this.about.has(fileOf(t))) plan.delete(t);
       if (plan.size || taken) return plan;
       this.second = true;
     }
