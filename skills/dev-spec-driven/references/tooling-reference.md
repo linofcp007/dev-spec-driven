@@ -280,7 +280,7 @@ changelog [--since <ISO date|last|all>] [--milestone <name>] [--write]
 release [version] [--since <YYYY-MM-DD>] [--write]                   (the client's report of a version — references/release-and-demo.md)
 demo <steps.json> [--out <folder> | --release <version>] [--playwright <folder>] [--remote] [--show]
 buttons <url> [--steps <file.json>] [--out <folder>] [--max N] [--timeout <s>] [--playwright <folder>] [--allow-writes] [--remote] [--show]
-test-review [--suite <name>] [--only <test file>] [--minutes N] [--workers N] [--args "…"] [--with <file>] [--out <report.md>] [--keep | --clear]
+test-review [--suite <name>] [--only <test file>] [--minutes N] [--workers N] [--args "…"] [--with <file>] [--trust-crates] [--out <report.md>] [--keep | --clear]
 comment <feature> [phase] | --file <path.md> [--timeout <s>] [--no-open]   (BROWSER=none: never open one)
 milestone [add <name> <YYYY-MM-DD> <features…> | rm <name> | list]
 log <feature> [--max N] [-]              stop-check [--message "…" | -] [--agent <type>]

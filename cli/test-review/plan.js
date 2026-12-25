@@ -5,9 +5,11 @@
  *
  * Every test has its OWN broken place in a run (the probe asks which test is running), so one run of the suite tries one
  * place per test. What is asked, in this order:
- *   1. does the test notice?         `want` of the places it runs, the ones fewest tests share first (what it is there for); twice
- *                                    as many when it notices none, then ALL of them broken at once, then more of them one at a
- *                                    time: only a test that stays green with each and with all is silent
+ *   1. does the test notice?         ALL of what it runs broken at once: a test that stays green then is most likely useless, and one
+ *                                    run of the suite finds them all, so they come first however little time there is. Then one place
+ *                                    at a time, the ones fewest tests share first (what it is there for): `want` of them, twice as many
+ *                                    when it notices none, and many more of a test that stayed green with all: only one that stays green
+ *                                    with each and with all is silent
  *   2. would another notice instead? what this test noticed, broken for the two tests most like it; and before "it repeats" is
  *                                    said, the numbers and comparisons it runs too: the functions alone say that a test of the
  *                                    limit and a test of the usual case are the same. Only of a test that goes the same way through
@@ -96,10 +98,11 @@ class Review {
     const put = (t, id) => { if (!plan.has(t) && !busy(t, id)) plan.set(t, id); };
     if (!this.second) {
       for (const t of this.tests) {
+        if (!this.can.get(t).length) continue;
+        if (!busy(t, ALL)) { plan.set(t, ALL); continue; }
+        if (!this.all.has(t)) continue; // the answer is on its way
         const reds = this.red.get(t).size, asked = reds + this.green.get(t).size + held(t).size;
-        const left = (most) => (asked < most ? this.order.get(t).find((x) => !busy(t, x)) : undefined);
-        let id = left(reds ? this.want : this.want * 2);
-        if (id === undefined && !reds && asked) id = !busy(t, ALL) ? ALL : left(this.want * DEEPER);
+        const most = reds ? this.want : this.want * (this.all.get(t) ? 2 : DEEPER), id = asked < most ? this.order.get(t).find((x) => !busy(t, x)) : undefined;
         if (id !== undefined) plan.set(t, id);
       }
       if (plan.size || taken) return plan;
@@ -148,9 +151,9 @@ class Review {
     const r = (verdict, more) => ({ verdict, runs: can.length, tried, noticed: red.length, ...more });
     if (![...(this.covers.get(t) || [])].some((id) => this.places.get(id).kind !== "file")) return r("no-code");
     if (!red.length) {
+      if (this.all.get(t)) return r(tried >= can.length ? "notices" : "not-judged", { rough: true }); // red with everything broken: it says something
       if (!this.all.has(t) || tried < Math.min(this.want * DEEPER, can.length)) return r("not-judged");
-      if (this.all.get(t)) return r(tried >= can.length ? "notices" : "not-judged");
-      return r("silent", { missed: green.filter((id) => this.missedBy(id)) });
+      return r("silent", { missed: green.filter((id) => this.missedBy(id)), seen: [...this.covers.get(t)].some((id) => this.places.get(id).kind === "seen") });
     }
     if (this.alone(t)) return r("keeps");
     const compared = this.compares && this.values.get(t).slice(0, VALUES).every((id) => this.tried(t, id));

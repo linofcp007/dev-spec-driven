@@ -17,7 +17,7 @@ exports.run = async (T) => {
   await Promise.all(jobs.map((f) => f()));
 
   if (php) { // PHP by its own reader
-    const dir = path.join(at, "mark-php"), files = { "a.php": `<?php\nnamespace A;\nfinal class B {\n    public function go(string $c): ?string { if (exec($c) && strlen($c) > 5) { return 'x'; } return $this->exec($c) . "{$c}"; }\n    private function exec($c): string { return 'a'; }\n    public static function make(): static { return new static; }\n}\n$f = function (): int { return 7; };\n$c = new class { public function d(): bool { return true; } };\nfunction e(?array $a, int $n = 5): string { static $s = 7; try { switch ($n) { case 5: return $a['x'] ?? 'no'; default: return match (true) { $n > 9 => "big", default => $n % 2 === 0 ? "even {$n}" : 'odd' }; } } catch (\\Throwable $t) { return $t->getMessage() ?: 'none'; } }\n`, "bad.php": "<?php function (" };
+    const dir = path.join(at, "mark-php"), files = { "a.php": `<?php\nnamespace A;\nfinal class B {\n    public function go(string $c): ?string { if (proc_open($c, [], $p) && strlen($c) > 5) { return 'x'; } return $this->proc_open($c) . "{$c}"; }\n    private function proc_open($c): string { return 'a'; }\n    public static function make(): static { return new static; }\n}\n$f = function (): int { return 7; };\n$c = new class { public function d(): bool { return true; } };\nfunction e(?array $a, int $n = 5): string { static $s = 7; try { switch ($n) { case 5: return $a['x'] ?? 'no'; default: return match (true) { $n > 9 => "big", default => $n % 2 === 0 ? "even {$n}" : 'odd' }; } } catch (\\Throwable $t) { return $t->getMessage() ?: 'none'; } }\nfunction rows(): array { $g = function () { yield 1; }; $h = fn() => yield 2; $k = new #[At(5)] class { }; return [$g, $h, $k]; }\nfunction css(string $name, string $value): string { return "$name: $value;"; }\n`, "bad.php": "<?php function (" };
     fs.mkdirSync(dir, { recursive: true });
     for (const [f, s] of Object.entries(files)) fs.writeFileSync(path.join(dir, f), s);
     fs.writeFileSync(path.join(dir, "in.json"), js({ root: dir.split(path.sep).join("/"), files: Object.keys(files), first: 10, packages: [] }));
@@ -28,7 +28,7 @@ exports.run = async (T) => {
     const lint = works(`php -l "${path.join(dir, "a.php")}"`);
     all("1.65 marks, PHP: functions, answers, conditions, numbers; a program asks the fence, a method of that name doesn't; what it can't read is left and said (" + js(kinds) + ")", {
       valid: /No syntax errors/.test(lint), bad: js(j.bad) === js(["bad.php"]) && fs.readFileSync(path.join(dir, "bad.php"), "utf8") === files["bad.php"], lines: text.split("\n").length === files["a.php"].split("\n").length,
-      fence: text.includes("DevSpecProbe::program('exec')") && text.includes("$this->exec($c)"), seen: j.places.some((x) => x.kind === "seen" && /make/.test(x.name)), kinds: ["fn", "answer", "if", "value", "path"].every((k) => kinds.some((x) => x.startsWith(k + " "))),
+      fence: text.includes("DevSpecProbe::program('proc_open')") && text.includes("$this->proc_open($c)"), own: count("fn rows") === 1 && count("answer css") === 1 && text.includes("#[At(5)]") && /function rows\(\): array \{if\(\\__dsp\(\d+\)\)return \[\];/.test(text), seen: j.places.some((x) => x.kind === "seen" && /make/.test(x.name)), kinds: ["fn", "answer", "if", "value", "path"].every((k) => kinds.some((x) => x.startsWith(k + " "))),
       ways: count("path e") === 6 && count("if e") === 1 && text.includes("__dsp_if") && text.includes("int $n = 5") && text.includes("static $s = 7;"),
     });
   }

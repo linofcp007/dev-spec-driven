@@ -2,10 +2,11 @@
 
 /**
  * The copy the test review works in: the user's project is only ever read. What git tracks or would add is copied; what it ignores
- * stays behind (a .env, a password) but for the packages, which are links — one per package, so that a runner's cache and a
- * workspace's own packages are the copy's — and the files named with --with.
+ * stays behind (a .env, a password) but for the packages and the files named with --with. JavaScript's packages are links — one per
+ * package, so that a runner's cache and a workspace's own packages are the copy's —: the probe's fence reads where a path really is.
+ * PHP's fence can't tell reading from writing, so what PHP runs is copied whole: its packages, and the WordPress a plugin stands in.
  *
- *   makeCopy({ src, work, extra })  → { dir, files, links, wp } — dir: the project's copy inside work
+ *   makeCopy({ src, work, extra, php })  → { dir, files, links } — dir: the project's copy inside work; php: its suite is PHPUnit's
  *   refresh(copy)                   → the files a run changed, put back
  *   removeTree(dir)                 → the folder removed, its links never followed
  */
@@ -54,30 +55,44 @@ function linkPackages(from, to, src, dir, links) {
   }
 }
 
+// A folder copied whole, a link's target too (a package kept elsewhere) but never one that holds the folder it is in, and never what no
+// test runs: a package's own node_modules, its history. A file that is there already stays.
+function copyTree(from, to, inside) {
+  const at = real(from), all = [...(inside || []), at];
+  fs.mkdirSync(to, { recursive: true });
+  for (const e of fs.readdirSync(at, { withFileTypes: true })) {
+    if (e.name === ".git" || e.name === "node_modules") continue;
+    const a = path.join(at, e.name), b = path.join(to, e.name), is = e.isSymbolicLink() ? real(a) : a;
+    if (!is || (is !== a && all.some((d) => (d + path.sep).startsWith(is + path.sep)))) continue;
+    if (is === a ? e.isDirectory() : fs.statSync(is).isDirectory()) copyTree(is, b, all);
+    else if (!fs.existsSync(b)) fs.copyFileSync(is, b);
+  }
+}
+
 // A WordPress plugin or theme inside a site: its tests load that WordPress from the folders above, so the copy stands in the same
-// place of a site made of links. The site's wp-config.php (its database, its keys) and its uploads are never there.
+// place of a copy of the site. Its wp-config.php (its database, its keys) and its uploads are never there.
 function wordpressOf(src) {
   const m = /^(.*)[\\/](wp-content[\\/](?:mu-)?(?:plugins|themes))[\\/]([^\\/]+)$/.exec(src);
   return m && fs.existsSync(path.join(m[1], "wp-load.php")) ? { root: m[1], kind: m[2], name: m[3] } : null;
 }
-function makeSite(wp, site, src, links) {
+function makeSite(wp, site, src) {
   const content = path.join(site, "wp-content");
   for (const k of ["plugins", "themes", "mu-plugins", "uploads"]) fs.mkdirSync(path.join(content, k), { recursive: true });
-  for (const d of ["wp-admin", "wp-includes"]) linkDir(path.join(wp.root, d), path.join(site, d), links);
+  for (const d of ["wp-admin", "wp-includes"]) copyTree(path.join(wp.root, d), path.join(site, d));
   for (const f of fs.readdirSync(wp.root)) if (/^(?:wp-(?!config\.php)[\w-]+|index|xmlrpc)\.php$/.test(f)) fs.copyFileSync(path.join(wp.root, f), path.join(site, f));
   for (const k of ["plugins", "themes"]) {
     const from = path.join(wp.root, "wp-content", k);
     for (const e of fs.existsSync(from) ? fs.readdirSync(from) : []) {
       const at = real(path.join(from, e));
-      if (at && at !== real(src) && fs.statSync(at).isDirectory()) linkDir(at, path.join(content, k, e), links);
+      if (at && at !== real(src) && fs.statSync(at).isDirectory()) copyTree(at, path.join(content, k, e));
     }
   }
 }
 
-function makeCopy({ src, work, extra }) {
-  const files = projectFiles(src), links = [], wp = wordpressOf(src);
+function makeCopy({ src, work, extra, php }) {
+  const files = projectFiles(src), links = [], wp = php ? wordpressOf(src) : null;
   const dir = wp ? path.join(work, "site", wp.kind, wp.name) : path.join(work, "copy");
-  if (wp) makeSite(wp, path.join(work, "site"), src, links);
+  if (wp) makeSite(wp, path.join(work, "site"), src);
   fs.mkdirSync(dir, { recursive: true });
   const made = new Set(), copied = [];
   for (const f of [...files, ...(extra || [])]) {
@@ -86,15 +101,12 @@ function makeCopy({ src, work, extra }) {
     try { fs.copyFileSync(path.join(src, f), to); copied.push(f); } catch { /* deleted in the working tree, a submodule */ }
   }
   const manifests = (name) => copied.filter((f) => path.posix.basename(f) === name && !isTestFile(f)).map((f) => path.dirname(f));
-  for (const d of manifests("package.json")) {
+  if (!php) for (const d of manifests("package.json")) {
     const from = path.join(src, d, "node_modules");
     if (fs.existsSync(from)) linkPackages(from, path.join(dir, d, "node_modules"), src, dir, links);
   }
-  for (const d of manifests("composer.json")) { // copied: its class map names files next to itself, a link would load the real project's code
-    const from = path.join(src, d, "vendor");
-    if (fs.existsSync(from)) fs.cpSync(from, path.join(dir, d, "vendor"), { recursive: true, force: false, errorOnExist: false });
-  }
-  return { dir, files: copied, links, wp: !!wp };
+  if (php) for (const d of manifests("composer.json")) if (fs.existsSync(path.join(src, d, "vendor"))) copyTree(path.join(src, d, "vendor"), path.join(dir, d, "vendor"));
+  return { dir, files: copied, links };
 }
 
 // What each file of the copy holds when the runs begin (its size and time) → restore() puts back what a run changed or removed.

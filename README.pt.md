@@ -177,7 +177,7 @@ na tua máquina (o comando mostra a linha a correr; usa o teu Chrome ou Edge).
 **Que testes não servem para nada?** Pergunta assim mesmo (ou `/spec-review tests`). Numa cópia do teu projeto, cada teste corre
 com uma coisa estragada só para ele. A resposta são quatro listas: o que pode sair, o que se pode juntar, o que é preciso reforçar e o
 código de que ninguém daria pela falta. "Nunca apanhou nada" não é razão para apagar um teste; ficar verde com o código estragado é.
-Nada é apagado sem o teu sim, e um teste que protege dinheiro, dados, segurança ou um erro antigo nunca é proposto para sair. Jest,
+Nada é apagado sem o teu sim, e um teste cujo nome ou história fale de dinheiro, dados, segurança ou um erro antigo nunca é proposto para sair. Jest,
 Vitest, PHPUnit e `cargo test`; qualquer projeto git, com ou sem `.specs/`. O `/eval <feature> useless` faz a mesma pergunta aos evals
 de uma funcionalidade com IA.
 

@@ -2,6 +2,7 @@
 
 // The test review's words: the report (Markdown, the user's language) and what the command prints. T: i18n testReview.
 
+const MARK = "<!-- dev-spec test-review -->"; // a report of this command may be written over, no other file
 const SHOWN = 8; // of each list, on the command line
 const code = (s) => "`" + String(s).replace(/`/g, "'") + "`";
 const inline = (s) => String(s).replace(/[\\`*_[\]<>|]/g, "\\$&");
@@ -19,8 +20,9 @@ function saysOf(e, list, T) {
 }
 
 function reportMd(r, T, project) {
-  const out = [`# ${T.title(project, suiteName(r.suite))}`, "", T.counted(r.tests) + ".", "", `**${T.nothing}** ${T.how}`, ""];
+  const out = [MARK, `# ${T.title(project, suiteName(r.suite))}`, "", T.counted(r.tests) + ".", "", `**${T.nothing}** ${T.how}`, ""];
   if (!r.done) out.push(T.partial(r.probes), "");
+  if (r.unread.length) out.push(unread(r, T), "");
   for (const list of LISTS) {
     out.push(`## ${T.lists[list]} (${r[list].length})`, "", r[list].length ? T.about[list] : T.none, "");
     let file = "";
@@ -37,11 +39,13 @@ function reportMd(r, T, project) {
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n";
 }
 
+const unread = (r, T) => T.unread(r.unread.length, [...r.unread.slice(0, SHOWN), ...(r.unread.length > SHOWN ? ["…"] : [])]);
 const suiteName = (s) => (s.folder === "." ? s.runner : s.folder + ":" + s.runner);
 
 function printed(r, T, project) {
   const out = [T.title(project, suiteName(r.suite)), T.counted(r.tests)];
   if (!r.done) out.push(T.partial(r.probes));
+  if (r.unread.length) out.push(unread(r, T));
   for (const list of LISTS) {
     if (!r[list].length) continue;
     out.push("", `${T.lists[list]} (${r[list].length}) — ${T.about[list]}`);
@@ -54,4 +58,4 @@ function printed(r, T, project) {
   return [...out, "", T.nothing].join("\n");
 }
 
-module.exports = { reportMd, printed, suiteName, LISTS };
+module.exports = { MARK, reportMd, printed, suiteName, LISTS };

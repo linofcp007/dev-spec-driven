@@ -6,11 +6,11 @@
  * declared return type at once when that says yes; one with no safe empty answer is only seen running. What it returns can be
  * changed (\__dsp_out: "answer"), the condition of an `if` or a `? :` inside a function turned round (\__dsp_if), and each side of its
  * `&&` and `||` and each number told apart ("value"). A `case`, a `catch`, an arm of a `match` and the other side of `??` are only
- * reached ("path": \__dsp_at). A line stays a line. What starts a program asks DevSpecProbe::program first (the fence:
- * probe.php), in the packages too — PHPUnit's own needs it to run a test in a process of its own.
+ * reached ("path": \__dsp_at). A line stays a line. proc_open asks DevSpecProbe::program first (the fence: probe.php), in the
+ * packages too: it is the one way to start a program that can't be off, for PHPUnit's own needs it to run a test in a process of its own.
  */
 
-const DSP_PROGRAMS = ['exec', 'shell_exec', 'system', 'passthru', 'proc_open', 'popen', 'pcntl_exec', 'mail'];
+const DSP_PROGRAMS = ['proc_open'];
 
 $in = json_decode((string) file_get_contents($argv[1]), true);
 $id = $in['first'];
@@ -38,6 +38,11 @@ function dsp_mark(string $src, int &$id, bool $fenceOnly = false): array
 {
     $tk = PhpToken::tokenize($src, TOKEN_PARSE);
     $n = count($tk);
+    foreach ($tk as $t) { // the words of a string or a page are never read as code: "$name: $value;" ends nothing
+        if ($t->is([T_ENCAPSED_AND_WHITESPACE, T_INLINE_HTML])) {
+            $t->text = "\0";
+        }
+    }
     $edits = [];
     $places = [];
     $class = '';
@@ -161,8 +166,17 @@ function dsp_mark(string $src, int &$id, bool $fenceOnly = false): array
             $end = $close($k);
             $still = $k;
             $lazy = false;
-            for ($q = $k; $q < $end && !$lazy; $q++) {
-                $lazy = $tk[$q]->is([T_YIELD, T_YIELD_FROM]);
+            for ($q = $k; $q < $end && !$lazy; $q++) { // a yield of its own, not of a function inside it
+                if ($tk[$q]->is(T_FUNCTION)) {
+                    while ($q < $end && $text($q) !== '{') {
+                        $q = $text($q) === '(' ? $close($q) + 1 : $q + 1;
+                    }
+                    $q = $close($q);
+                } elseif ($tk[$q]->is(T_FN)) {
+                    $q = $ends($q, [')', ']', '}', ',', ';']) - 1;
+                } else {
+                    $lazy = $tk[$q]->is([T_YIELD, T_YIELD_FROM]);
+                }
             }
             $full = $name === '' ? $owner : ($i < $classEnd && !$open ? $class . '::' : '') . $name;
             $empty = $byRef ? null : ($lazy || in_array(strtolower($name), ['__construct', '__destruct', '__clone'], true) ? 'return;' : dsp_empty($type));
@@ -230,6 +244,10 @@ function dsp_mark(string $src, int &$id, bool $fenceOnly = false): array
                     $reached($a, $k = min($last, $ends($a, [',', '}'])), $owner);
                 }
             }
+        } elseif ($inside && $t->is(T_ATTRIBUTE)) { // its numbers are constants
+            for ($still = max($still, $i), $deep = 1; $still < $n && $deep;) {
+                $deep += $tk[++$still]->text === '[' || $tk[$still]->is(T_ATTRIBUTE) ? 1 : ($tk[$still]->text === ']' ? -1 : 0);
+            }
         } elseif ($inside && $t->is(T_FN)) {
             $still = max($still, $close($step($i, 1)));
         } elseif ($inside && $t->is(T_STATIC) && $tk[$step($i, 1)]->is(T_VARIABLE)) {
@@ -276,10 +294,11 @@ foreach ($in['files'] as $f) {
         }
     }
 }
+$skip = array_map(fn(string $s): string => str_replace('\\', '/', $s), $in['skip'] ?? []); // marked above
 foreach ($in['packages'] as $dir) { // the packages that start programs (not PHPUnit's own)
     $all = new RecursiveIteratorIterator(new RecursiveCallbackFilterIterator(
         new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS),
-        fn(SplFileInfo $e): bool => !$e->isLink() && ($e->isDir() ? !in_array($e->getFilename(), ['phpunit', 'sebastian', 'node_modules'], true) : $e->getExtension() === 'php')
+        fn(SplFileInfo $e): bool => !$e->isLink() && !in_array(str_replace('\\', '/', $e->getPathname()), $skip, true) && ($e->isDir() ? !in_array($e->getFilename(), ['phpunit', 'sebastian', 'node_modules'], true) : $e->getExtension() === 'php')
     ));
     foreach ($all as $file) {
         $src = (string) file_get_contents($file->getPathname());

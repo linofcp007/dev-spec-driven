@@ -9,8 +9,10 @@ const path = require("path");
 // Loaded in a process of its own (the probe patches fs for good): every way out while a test runs, and what stays possible.
 const WAYS = `
 const fs = require("fs"), path = require("path"), cp = require("child_process"), W = process.env.DEV_SPEC_PROBE_ROOT, O = process.env.FX_OUT, r = {};
-globalThis.__vitest_worker__ = { filepath: path.resolve("x.test.js"), current: { type: "test", name: "a test", suite: { name: "s", type: "suite" } } };
 const t = (k, f) => { try { f(); r[k] = "done"; } catch (e) { r[k] = e.code || e.message; } };
+t("in: a program before any test", () => cp.spawnSync(process.execPath, ["-v"]));
+globalThis.__vitest_worker__ = { filepath: path.resolve("x.test.js"), current: { type: "test", name: "a test", suite: { name: "s", type: "suite" } } };
+process.__dsp(1, globalThis);
 t("in: write", () => fs.writeFileSync(path.join(W, "a.txt"), "x"));
 t("in: read outside", () => fs.readFileSync(path.join(O, "keep.txt")));
 t("write", () => fs.writeFileSync(path.join(O, "a.txt"), "x"));
@@ -24,18 +26,24 @@ t("open to write", () => fs.openSync(path.join(O, "c.txt"), "w"));
 t("spawnSync", () => cp.spawnSync(process.execPath, ["-v"]));
 t("exec", () => cp.exec("node -v"));
 t("kill", () => process.kill(999999));
+t("a worker", () => new (require("worker_threads").Worker)("0", { eval: true }));
+t("a datagram", () => require("dgram").createSocket("udp4").unref().send("x", 80, "192.0.2.1"));
+t("a hard link to one", () => fs.linkSync(path.join(O, "keep.txt"), path.join(W, "h.txt")));
+t("another URL class", () => fs.writeFileSync(Object.assign(Object.create({ protocol: "file:" }), { href: require("url").pathToFileURL(path.join(O, "u.txt")).href }), "x"));
+t("a path in bytes", () => fs.unlinkSync(new Uint8Array(Buffer.from(path.join(O, "keep.txt")))));
 (async () => {
   for (const [k, f] of [["promise write", () => fs.promises.writeFile(path.join(O, "d.txt"), "x")], ["promisified exec", () => require("util").promisify(cp.exec)("node -v")]]) { try { await f(); r[k] = "done"; } catch (e) { r[k] = e.code || e.message; } }
   await new Promise((ok) => { const s = require("net").connect({ host: "192.0.2.1", port: 80 }); s.on("error", (e) => { r["another machine"] = e.code; ok(); }); s.on("connect", ok); });
   const m = await import("node:fs");
   t("import { rmSync }", () => m.rmSync(O, { recursive: true }));
   globalThis.__vitest_worker__.current = null;
-  t("in: a program outside a test", () => cp.spawnSync(process.execPath, ["-v"]));
+  t("what a test left behind", () => fs.rmSync(O, { recursive: true }));
+  t("a program after a test", () => cp.spawnSync(process.execPath, ["-v"]));
   console.log(JSON.stringify({ r, left: fs.readdirSync(O) }));
 })();
 `;
 
-exports.run = async ({ all, eq, spawnIn, tmp, require, __dirname }) => {
+exports.run = async ({ all, eq, spawnIn, runAsync, tmp, require, __dirname }) => {
   const js = JSON.stringify, D = path.join(__dirname, "test-review"), at = path.join(tmp, "review");
   fs.mkdirSync(at, { recursive: true });
   const { Review, ALL } = require(path.join(D, "plan.js")), C = require(path.join(D, "copy.js")), RS = require(path.join(D, "mark-rust.js")), L = require(path.join(D, "lists.js")), R = require(path.join(D, "runners.js"));
@@ -112,17 +120,18 @@ exports.run = async ({ all, eq, spawnIn, tmp, require, __dirname }) => {
     let got = { r: {}, left: [] };
     try { got = JSON.parse(p.stdout); } catch { /* the row says it */ }
     const open = Object.keys(got.r).filter((k) => !k.startsWith("in: ") && got.r[k] === "done"), shut = Object.keys(got.r).filter((k) => k.startsWith("in: ") && got.r[k] !== "done");
-    all("1.65 the fence: while a test runs nothing outside is written or removed (a link, `..`, a promise, an import too), no program, no other machine; inside, and outside a test, all works (" + js({ open, shut }) + (p.stderr || "").slice(0, 200) + ")", {
-      ways: Object.keys(got.r).length >= 14, open: open.length === 0, shut: shut.length === 0, kept: js(got.left) === js(["keep.txt"]) && fs.readFileSync(path.join(out, "keep.txt"), "utf8") === "mine",
+    all("1.65 the fence: while a test runs and after it, nothing outside is written or removed (a link, `..`, a promise, an import too), no program, no worker, no other machine; inside, and before the first test, all works (" + js({ open, shut }) + (p.stderr || "").slice(0, 200) + ")", {
+      ways: Object.keys(got.r).length >= 21, open: open.length === 0, shut: shut.length === 0, kept: js(got.left) === js(["keep.txt"]) && fs.readFileSync(path.join(out, "keep.txt"), "utf8") === "mine",
     });
     const told = [];
     R.readHits(work, { place() {}, fence: (k, what) => told.push([R.splitKey(k)[1], what]) });
-    all("1.65 the fence writes down which test it refused, and what", { all: told.length >= 12 && told.every(([n]) => n === "s a test"), what: told.some(([, w]) => w.startsWith("start ")) && told.some(([, w]) => w.startsWith("connect to 192.0.2.1")) });
+    all("1.65 the fence writes down which test it refused, and what", { all: told.length >= 19 && told.filter(([n]) => n === "s a test").length === told.length - 2 && told.filter(([n]) => n === "").length === 2, what: told.some(([, w]) => w.startsWith("start ")) && told.some(([, w]) => w.startsWith("connect to 192.0.2.1")) });
   }
 
   { // the environment: no secret, a home of its own, no way out
-    const e = R.reviewEnv({ PATH: "p", API_TOKEN: "x", DB_PASSWORD: "x", TEST_DB_PASSWORD: "t", SECRET: "x", MONKEY: "m", AWS_SECRET_ACCESS_KEY: "x", SSH_AUTH_SOCK: "s" }, path.join(at, "env"));
-    all("1.65 the runs' environment", { kept: e.PATH === "p" && e.TEST_DB_PASSWORD === "t" && e.MONKEY === "m", gone: ["API_TOKEN", "DB_PASSWORD", "SECRET", "AWS_SECRET_ACCESS_KEY", "SSH_AUTH_SOCK"].every((k) => !(k in e)), home: e.HOME.startsWith(path.join(at, "env")) && e.TMPDIR.startsWith(path.join(at, "env")), proxy: e.https_proxy === "http://127.0.0.1:9" });
+    const out = ["API_TOKEN", "DB_PASSWORD", "SECRET", "AWS_SECRET_ACCESS_KEY", "SSH_AUTH_SOCK", "PGPASSWORD", "MYSQL_PWD", "npm_config__authToken", "SLACK_WEBHOOK_URL", "LATEST_API_KEY"];
+    const e = R.reviewEnv({ PATH: "p", PWD: "/here", TEST_DB_PASSWORD: "t", MONKEY: "m", REDIS_URL: "redis://localhost:6379", DATABASE_URL: "postgres://me:pass@db/x", HTTP_PROXY: "http://office:8080", Https_Proxy: "http://office:8080", ...Object.fromEntries(out.map((k) => [k, "x"])) }, path.join(at, "env"));
+    all("1.65 the runs' environment", { kept: e.PATH === "p" && e.PWD === "/here" && e.TEST_DB_PASSWORD === "t" && e.MONKEY === "m" && !!e.REDIS_URL, gone: [...out, "DATABASE_URL"].every((k) => !(k in e)), home: e.HOME.startsWith(path.join(at, "env")) && e.TMPDIR.startsWith(path.join(at, "env")), proxy: e.https_proxy === "http://127.0.0.1:9" && !js(e).includes("office") });
   }
 
   { // the copy: what git knows, never what it ignores; packages as links, that a removal never follows
@@ -139,18 +148,37 @@ exports.run = async ({ all, eq, spawnIn, tmp, require, __dirname }) => {
       back: js(back) === js(["src/a.js"]) && fs.readFileSync(path.join(c.dir, "src/a.js"), "utf8") === "1",
     });
     C.removeTree(work);
+    { // PHP: nothing is a link, for its fence can't tell reading from writing
+      const site = path.join(at, "site"), plugin = path.join(site, "wp-content/plugins/mine"), w = path.join(at, "site-work"), own = path.join(at, "kept-elsewhere");
+      const set = (f, s) => { fs.mkdirSync(path.dirname(path.join(site, f)), { recursive: true }); fs.writeFileSync(path.join(site, f), s); };
+      set("wp-load.php", "<?php"); set("wp-config.php", "<?php // the site's"); set("wp-includes/a.php", "x"); set("wp-admin/a.php", "x"); set("wp-content/plugins/other/other.php", "x"); set("wp-content/plugins/other/node_modules/p/i.js", "x");
+      set("wp-content/themes/t/style.css", "x"); set("wp-content/uploads/a.pdf", "x"); set("wp-content/plugins/mine/mine.php", "<?php"); set("wp-content/plugins/mine/composer.json", "{}"); set("wp-content/plugins/mine/.gitignore", "vendor"); set("wp-content/plugins/mine/vendor/v/v.php", "x");
+      fs.mkdirSync(own, { recursive: true });
+      fs.writeFileSync(path.join(own, "e.php"), "x");
+      fs.symlinkSync(own, path.join(plugin, "vendor/linked"), "junction");
+      fs.symlinkSync(plugin, path.join(plugin, "vendor/round"), "junction");
+      cp.execFileSync("git", ["init", "-q"], { cwd: plugin });
+      const s = C.makeCopy({ src: plugin, work: w, php: true }), here = (f) => fs.existsSync(path.join(w, "site", f));
+      const links = fs.readdirSync(w, { recursive: true, withFileTypes: true }).filter((e) => e.isSymbolicLink()).map((e) => e.name);
+      all("1.65 the copy for PHPUnit: the WordPress around a plugin and its packages are copied, never linked; not the site's configuration, uploads or node_modules (" + js(links) + ")", {
+        links: links.length === 0 && s.links.length === 0, site: ["wp-load.php", "wp-includes/a.php", "wp-admin/a.php", "wp-content/plugins/other/other.php", "wp-content/themes/t/style.css", "wp-content/plugins/mine/vendor/v/v.php", "wp-content/plugins/mine/vendor/linked/e.php"].every(here),
+        not: ["wp-config.php", "wp-content/uploads/a.pdf", "wp-content/plugins/other/node_modules", "wp-content/plugins/mine/vendor/round"].every((f) => !here(f)),
+      });
+    }
     all("1.65 the copy's removal never follows a link into the user's packages", { gone: !fs.existsSync(work), mine: ["pkg", "@s/pkg"].every((d) => fs.readFileSync(path.join(p, "node_modules", d, "index.js"), "utf8") === "mine") });
 
     const run = (...a) => spawnIn(["test-review", ...a, "--project", p], { cwd: p }), code = (r) => { try { return JSON.parse(r.stdout).code; } catch { return null; } };
     const bare = path.join(tmp, "no-git"); // (a repository above it would answer for it: the tests' own folder has none)
     fs.mkdirSync(bare, { recursive: true });
     put("node_modules/jest/package.json", "{}"); put("node_modules/vitest/package.json", "{}");
-    const none = run("--json");
+    const none = run("--json"), withs = [];
     put("package.json", js({ devDependencies: { jest: "1", vitest: "1" } }));
+    for (const f of ["../../secret.txt", "no-such.php"]) { const r = await runAsync(["test-review", "--suite", "jest", "--with", f, "--json", "--project", p]); try { withs.push(JSON.parse(r.stdout).code); } catch { withs.push(r.out); } }
     all("1.65 dev-spec test-review: what it can't start is refused with its reason, in the asked language", {
       noSuite: none.status === 1 && code(none) === "no-suite", which: code(run("--json")) === "which-suite" && js(JSON.parse(run("--json").stdout).suites) === js(["vitest", "jest"]),
       bad: code(run("--suite", "x", "--json")) === "bad-suite", md: code(run("--out", "x.html", "--json")) === "not-md", usage: run("extra").status === 2 || run("extra").status === 1,
       pt: /Este projeto tem 2 conjuntos de testes/.test(run("--lang", "pt").stderr), clear: JSON.parse(run("--clear", "--json").stdout).ok === true,
+      with: js(withs) === js(["bad-with", "bad-with"]), mine: code(run("--suite", "jest", "--out", "src/../.specs/a/tasks.md", "--json")) === "not-ours",
     });
   }
 
@@ -160,6 +188,10 @@ exports.run = async ({ all, eq, spawnIn, tmp, require, __dirname }) => {
     const r = RS.markRust(src, () => ++id);
     all("1.65 marks, Rust: each function answers nothing and something else, a path never; the condition turned round; removals through the fence; tests, strings and comments untouched", {
       kinds: js(r.places.map((p) => p.kind + " " + p.name + ":" + p.line)) === js(["fn a:2", "answer a:2", "fn b:3", "answer b:3", "seen c:4", "fn d:5", "if a:2"]),
+      named: (() => { // a function of std::fs by any name it is given; what goes out its own way
+        const t = RS.markRust("use std::{fs::{self as files, remove_file as rm}, io};\nuse std::fs::File as F;\nfn a() { rm(p); files::write(p, x); F::create(p); y.rm(p); }\nfn b() { l.map(rm); }\nfn c() { TcpStream::connect(h); }\n", () => ++id).text.split("\n");
+        return t[2].includes("crate::__dsp_fence::remove_file(p); crate::__dsp_fence::write(p, x); crate::__dsp_fence::create(p); y.rm(p)") && !t[2].includes("opens()") && t[3].includes("opens()") && t[4].includes("opens()") && t[0].endsWith("remove_file as rm}, io};");
+      })(),
       answers: r.text.includes("{return false;}") && r.text.includes("{return true;}") && r.text.includes("{return Ok(None);}") && r.text.includes('{return Ok(Some(String::from("~")));}'),
       cond: /if crate::__dsp\(7\)!=\( ?x > 3 && x < 9 ?\) \{/.test(r.text), fence: r.text.includes('crate::__dsp_fence::remove_dir_all("x")'), tests: r.text.endsWith(src.slice(src.indexOf("#[cfg(test)]"))), lines: r.text.split("\n").length === src.split("\n").length,
     });
@@ -169,9 +201,10 @@ exports.run = async ({ all, eq, spawnIn, tmp, require, __dirname }) => {
 
   { // why a silent test may still have a point
     const bodies = {
-      absent: ["it('no price for a guest', () => {\n  render();\n  expect(screen.queryByText('9')).not.toBeInTheDocument();\n});\nit('next', () => { expect(a).toBe(3); });", "public function test_x(): void {\n  $this->assertNull(f('')['a']);\n  $this->assertStringNotContainsString('b', g());\n}", "fn x() {\n  assert!(!f());\n}", "test('empty', () => { expect(f([])).toEqual([]); });"],
+      absent: ["it('no price for a guest', () => {\n  render();\n  expect(screen.queryByText('9')).not.toBeInTheDocument();\n});\nit('next', () => { expect(a).toBe(3); });", "public function test_x(): void {\n  $this->assertNull(f('')['a']);\n  $this->assertStringNotContainsString('b', g());\n}", "fn x() {\n  assert!(!f());\n}", "test('empty', () => { expect(f([])).toEqual([]); });", "it('nothing left', () => {\n  expect(\n    names(a, b),\n  ).toEqual([],);\n  expect.soft(g()).not.toBe(1);\n});", "test('none', () => { assert.equal(f(1).length, 0); assert.ok(!g()); });"],
       loop: ["function test_each(): void {\n  foreach (all() as $g) {\n    $this->assertNotEmpty($g['title']);\n  }\n}", "it('every one', () => {\n  for (const x of list()) {\n    expect(x.id).toBeTruthy();\n  }\n});"],
-      silent: ["it('runs', () => { f(); });", "it('one', () => {\n  expect(f()).toBe(3);\n  expect(g()).toBeNull();\n});", "function test_y(): void {\n  $this->assertSame(1, 1);\n  foreach (all() as $g) { $this->assertTrue($g); }\n}", ""],
+      bare: ["it('runs', () => { f(); });", "function test_z(): void {\n  $this->expectNotToPerformAssertions();\n  f();\n}", "it('says why', () => {\n  // expect(f()).toBe(3)\n  f();\n});"],
+      silent: ["it('one', () => {\n  expect(f()).toBe(3);\n  expect(g()).toBeNull();\n});", "function test_y(): void {\n  $this->assertSame(1, 1);\n  foreach (all() as $g) { $this->assertTrue($g); }\n}"],
     };
     eq(Object.entries(bodies).map(([k, l]) => l.map((b) => L.pointOf(b.split("\n"), b ? 1 : 0))), Object.entries(bodies).map(([k, l]) => l.map(() => k)), "1.65 a silent test that only asks for an absence, or asks inside a loop, is told from one that asks nothing");
   }
@@ -196,23 +229,43 @@ exports.run = async ({ all, eq, spawnIn, tmp, require, __dirname }) => {
   { // the lists: who may go, what is said to protect something, two rows of one table
     const src = path.join(at, "lists");
     fs.mkdirSync(path.join(src, "t"), { recursive: true });
-    fs.writeFileSync(path.join(src, "t/a.test.js"), ["it('plain', …)", "it('refuses a wrong password', …)", "it('one', …)", "it('two', …)", "it.each([1, 2])('row %i', …)", "it('reads', () => readFileSync('x'))", "it('other', …)", "it('apart', () => { f(); expect(g()).toBe(1); })", "it('no banner', () => { expect(f()).toBeNull(); })", "it('next', …)"].join("\n"));
-    const places = new Map([[1, { id: 1, kind: "fn", file: "s.js", line: 3, name: "f" }], [2, { id: 2, kind: "file", file: "s.js", line: 1, name: "" }]]);
+    fs.writeFileSync(path.join(src, "t/a.test.js"), ["it('plain', () => { expect(1).toBe(1); })", "it('refuses a wrong password', …)", "it('one', …)", "it('two', …)", "it.each([1, 2])('row %i', …)", "it('reads', () => readFileSync('x'))", "it('other', …)", "it('apart', () => { f(); expect(g()).toBe(1); })", "it('no banner', () => { expect(f()).toBeNull(); })", "it('next', …)"].join("\n"));
+    const places = new Map([[1, { id: 1, kind: "fn", file: "s.js", line: 3, name: "f" }], [2, { id: 2, kind: "file", file: "s.js", line: 1, name: "" }], ...Array.from({ length: 14 }, (_, i) => [10 + i, { id: 10 + i, kind: "fn", file: "s.js", line: 9, name: "g" + i }])]);
     const V = { plain: "silent", "refuses a wrong password": "silent", one: "repeated", two: "notices", "row 1": "repeated", "row 2": "repeated", reads: "no-code", fenced: "keeps", other: "keeps", "no banner": "silent", apart: "repeated", "P::test_x#one": "repeated", "P::test_x#two": "repeated" };
     const key = (n) => "t/a.test.js\t" + n, tests = Object.keys(V).map(key);
     const review = { green: new Map(tests.map((t) => [t, new Set([1])])), missed: () => [], verdict: (t) => ({ verdict: V[t.split("\t")[1]], tried: 24, runs: 30, noticed: 3, missed: [], by: key({ one: "two", "row 1": "row 2", "row 2": "row 1", "P::test_x#one": "P::test_x#two", "P::test_x#two": "P::test_x#one" }[t.split("\t")[1]] || "two") }) };
-    const l = L.listsOf({ src, folder: ".", green: tests, status: new Map(tests.map((t) => [t, "passed"])), again: new Map(), fenced: new Map([[key("fenced"), "start git"]]), covers: new Map(tests.map((t) => [t, new Set([2])])), places, setup: {}, review, fileOf: (t) => t.split("\t")[0] });
+    const l = L.listsOf({ src, folder: ".", green: tests, status: new Map(tests.map((t) => [t, "passed"])), again: new Map(), fenced: new Map([[key("fenced"), "start git"]]), covers: new Map(tests.map((t, i) => [t, new Set([2, 10 + i])])), places, setup: {}, unread: [], review, fileOf: (t) => t.split("\t")[0] });
     const names = (x) => x.map((e) => e.name + ":" + e.line);
     all("1.65 the lists: silent may go, unless its name says it protects something (then: to strengthen); no code of the project: to read; the fenced: not judged (" + js([names(l.remove), names(l.merge), names(l.strengthen), names(l.look)]) + ")", {
-      remove: js(names(l.remove)) === js(["plain:1"]), protects: js(l.strengthen.map((e) => [e.name, e.protects || null])) === js([["no banner", null], ["refuses a wrong password", ["security"]]]) && l.strengthen[0].why === "absent", look: js(l.look.map((e) => [e.name, e.why])) === js([["reads", "text"]]), outside: js(l.unknown.outside.map((e) => e.what)) === js(["start git"]),
+      remove: js(names(l.remove)) === js(["plain:1"]), protects: js(l.strengthen.map((e) => [e.name, e.protects || null])) === js([["refuses a wrong password", ["security"]], ["no banner", null]]) && js(l.strengthen.map((e) => e.why)) === js(["bare", "absent"]), look: js(l.look.map((e) => [e.name, e.why])) === js([["reads", "text"]]), outside: js(l.unknown.outside.map((e) => e.what)) === js(["start git"]),
       merge: js(names(l.merge)) === js(["one:3"]), near: js(names(l.near)) === js(["apart:8"]),
     });
+    { // any doubt takes a test out of "may go": each of these is as silent as "plain"
+      const file = "describe('for a member', () => {\n  it('shows the buttons', () => {\n    expect(2).toBe(2);\n  });\n});\ndescribe('for a visitor', () => {\n  it('shows the buttons', () => {\n    expect(3).toBe(3);\n  });\n  it('shows the menu', () => { expect(4).toBe(4); });\n  it.each([1])('shows page %i', () => { expect(5).toBe(5); });\n});\n";
+      fs.writeFileSync(path.join(src, "t/b.test.js"), file);
+      fs.writeFileSync(path.join(src, "t/c.test.js"), "afterEach(clear);\nit('every text is there', () => { expect(missing).toEqual([1]); });\n");
+      const say = (names, more, f = "t/b.test.js") => {
+        const ts = names.map((n) => f + "\t" + n), o = { covers: new Map(ts.map((t, i) => [t, new Set([10 + i])])), setup: {}, unread: [], seen: false, ...more };
+        const x = L.listsOf({ src, folder: ".", green: ts, status: new Map(ts.map((t) => [t, "passed"])), again: new Map(), fenced: new Map(), places, fileOf: (t) => t.split("\t")[0], ...o,
+          review: { green: new Map(ts.map((t) => [t, new Set([1])])), missed: () => [], verdict: () => ({ verdict: "silent", tried: 24, runs: 30, noticed: 0, missed: [], seen: o.seen }) } });
+        return { go: x.remove.map((e) => e.line), look: x.look.map((e) => e.why), unknown: Object.keys(x.unknown) };
+      };
+      const two = ["for a member shows the buttons", "for a visitor shows the buttons"], hook = { covers: new Map([...two.map((n) => ["t/b.test.js\t" + n, new Set([10])])]) };
+      const got = {
+        lines: say([two[1], two[0], "for a visitor shows page 1"]), setup: say(two, { setup: { "t/b.test.js": 3 } }), seen: say(two, { seen: true }), unread: say(two, { unread: ["big.js"] }),
+        shared: say(two, hook), hooks: say(["every text is there"], {}, "t/c.test.js"), lost: say(["shows the buttons", "a name made while running"]),
+      };
+      eq(got, {
+        lines: { go: [7, 2, 11], look: [], unknown: [] }, setup: { go: [], look: [], unknown: ["setup"] }, seen: { go: [], look: [], unknown: ["few"] }, unread: { go: [], look: [], unknown: ["unread"] },
+        shared: { go: [], look: ["shared", "shared"], unknown: [] }, hooks: { go: [], look: ["shared"], unknown: [] }, lost: { go: [], look: [], unknown: ["unfound"] },
+      }, "1.65 the lists: a silent test may go only when nothing leaves a doubt — a setup, a function with no other answer, a file not read, a hook's own code, a place that is not found; two of one name are told apart by their groups");
+    }
     const RP = require(path.join(D, "report.js")), I = require(path.join(__dirname, "..", "mcp", "lib", "i18n.js"));
-    const r = { suite: { folder: ".", runner: "jest" }, tests: { all: 9, green: 9, judged: 8, red: 0 }, done: false, probes: 40, functions: [{ file: "s.js", line: 3, name: "f", tests: 2 }], ...l };
+    const r = { suite: { folder: ".", runner: "jest" }, tests: { all: 9, green: 9, judged: 8, red: 0 }, done: false, probes: 40, functions: [{ file: "s.js", line: 3, name: "f", tests: 2 }], unread: ["big.js"], ...l };
     for (const lang of ["en", "pt", "es"]) {
       const T = I.msg(lang).testReview, md = RP.reportMd(r, T, "shop"), said = RP.printed(r, T, "shop");
       all("1.65 the report, " + lang + ": every list with its heading, each entry its reason, and that nothing was deleted", {
-        heads: RP.LISTS.every((k) => md.includes(`## ${T.lists[k]} (`)), nothing: md.includes(T.nothing) && said.endsWith(T.nothing), why: md.includes(T.why.silent) && md.includes(T.why.text), protects: said.includes(T.protectsLine([T.protects.security])), partial: md.includes(T.partial(40)), near: md.includes(T.near(1)), whole: !/undefined|\[object/.test(md + said),
+        heads: RP.LISTS.every((k) => md.includes(`## ${T.lists[k]} (`)), nothing: md.includes(T.nothing) && said.endsWith(T.nothing), why: md.includes(T.why.silent) && md.includes(T.why.text), protects: said.includes(T.protectsLine([T.protects.security])), partial: md.includes(T.partial(40)), near: md.includes(T.near(1)), unread: md.includes("big.js") && said.includes("big.js"), ours: md.startsWith(RP.MARK), whole: !/undefined|\[object/.test(md + said),
       });
     }
   }

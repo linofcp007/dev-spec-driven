@@ -7,7 +7,7 @@ of the project. It works on any git project, with or without `.specs/`. Read thi
 ## Run it
 
 ```text
-node "<clone>/cli/dev-spec.js" test-review [--suite <name>] [--minutes N] [--only <test file>] [--args "…"] [--with <file>] [--lang pt]
+node "<clone>/cli/dev-spec.js" test-review [--suite <name>] [--minutes N] [--only <test file>] [--args "…"] [--with <file>] [--trust-crates] [--lang pt]
 ```
 
 It reads Jest, Vitest, PHPUnit 10 or later and `cargo test`. Each test runs with ONE thing broken for it alone: a function
@@ -17,11 +17,13 @@ that answers nothing, or something else, a condition turned round, a number one 
   time is no loss: the same command goes on from there. Start with one suite, or a folder of tests (`--only`).
 - **Several suites:** it lists their names. Take the fast unit tests first.
 - **What git ignores is not in the copy** (a `.env`, a local configuration). A suite that needs such a file: `--with <file>`,
-  after the user says that file may be used.
+  after the user says that file may be used. It names a file inside the project.
+- **A WordPress plugin** is copied with the site around it, without its configuration and uploads: hundreds of megabytes, minutes.
 - **A database.** Tests that use one use it for real, also with the code broken. Only a database made for tests, never the
   one of a site someone uses: ask which it is before `--with` names its settings. Those suites run one at a time.
 - **The fence.** While the code is broken, no test writes outside the copy, starts a program or leaves this machine. A test
-  that tries is listed as not judged.
+  that tries is listed as not judged. Four things it can't stop: a database, a native module, a name lookup, and in Rust a
+  crate that writes or connects by itself. A Rust suite therefore asks for `--trust-crates`: the user's yes, after you say why.
 
 First, in seconds and with nothing run, dev-guardian's `quality_check {categories: ["junk", "weak-test"]}` (when installed)
 names tests with no check at all and code nobody uses. It reads; this command proves.
@@ -36,9 +38,9 @@ crowd of them.
 |---|---|---|
 | May go | nothing it runs, broken, made it red, and another test does notice | delete it, once you have read it and it says nothing else |
 | May be merged | another test went the same way through the code, noticed the same, and reads the same but for its values | one test with a table of cases; keep both cases and the clearer name |
-| To strengthen | green with the code broken, and nobody else notices; or it only asks that something is *not* there; or it asks inside a loop that may be empty; or its name says it protects something | the check that is missing, in one line — never a deletion |
+| To strengthen | green with the code broken, and nobody else notices; or it checks nothing and only sees a crash; or it only asks that something is *not* there; or it asks inside a loop that may be empty; or its name says it protects something | the check that is missing, in one line — never a deletion |
 | Code nobody would miss | tests run it, all stay green when it does nothing | one check on what it answers |
-| To read | no function of the project runs in it | see below |
+| To read | no function of the project runs in it, or only what every test of its file runs | see below |
 
 **To read** holds both kinds. *Keep* the ones that guard what no function does: every text translated, a file the installer
 needs, a value agreed with someone outside (a protocol, a legal rate). *Propose to delete* the ones that only repeat the
@@ -70,8 +72,8 @@ deleted. The full report is the file the command names (outside the project).
   or of a query may be right and still be on a list: read it.
 - A Vue template is not broken (its script is). Rust gives no *may be merged*. Code that runs elsewhere (a build, a browser, a
   server the test starts) can't be followed: it says so instead of giving lists.
-- A test that is red to begin with, needs another test file to run first, or depends on speed is not judged. Two of
-  those three are worth telling the user about on their own.
+- A test that is red to begin with, needs another test file to run first, runs at the same time as others or depends on speed
+  is not judged. The first two are worth telling the user about on their own.
 
 ## Evals, the same question
 

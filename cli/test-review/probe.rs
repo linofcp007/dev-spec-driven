@@ -59,8 +59,8 @@ pub(crate) mod __dsp_fence {
     pub(crate) fn opens() {
         let o = on();
         if o.out.is_none() || test().is_empty() { return; }
-        note("!", "opens files its own way");
-        if o.plan.is_some() && broken() > 0 { panic!("dev-spec: refused while the tests are reviewed: a file opened with a place broken"); }
+        note("!", "opens files or connections its own way");
+        if o.plan.is_some() && broken() > 0 { panic!("dev-spec: refused while the tests are reviewed: a way out with a place broken"); }
     }
     pub(crate) fn write<P: AsRef<Path>, C: AsRef<[u8]>>(p: P, c: C) -> io::Result<()> { inside(p.as_ref())?; fs::write(p, c) }
     pub(crate) fn remove_file<P: AsRef<Path>>(p: P) -> io::Result<()> { inside(p.as_ref())?; fs::remove_file(p) }
@@ -72,7 +72,7 @@ pub(crate) mod __dsp_fence {
     pub(crate) fn create_new<P: AsRef<Path>>(p: P) -> io::Result<fs::File> { inside(p.as_ref())?; fs::File::create_new(p) }
     pub(crate) fn rename<P: AsRef<Path>, Q: AsRef<Path>>(a: P, b: Q) -> io::Result<()> { inside(a.as_ref())?; inside(b.as_ref())?; fs::rename(a, b) }
     pub(crate) fn copy<P: AsRef<Path>, Q: AsRef<Path>>(a: P, b: Q) -> io::Result<u64> { inside(b.as_ref())?; fs::copy(a, b) }
-    pub(crate) fn hard_link<P: AsRef<Path>, Q: AsRef<Path>>(a: P, b: Q) -> io::Result<()> { inside(b.as_ref())?; fs::hard_link(a, b) }
+    pub(crate) fn hard_link<P: AsRef<Path>, Q: AsRef<Path>>(a: P, b: Q) -> io::Result<()> { inside(a.as_ref())?; inside(b.as_ref())?; fs::hard_link(a, b) }
     pub(crate) fn command<S: AsRef<std::ffi::OsStr>>(s: S) -> process::Command {
         let o = on();
         if o.out.is_some() {

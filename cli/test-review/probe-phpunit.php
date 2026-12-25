@@ -5,6 +5,8 @@
 use PHPUnit\Event\Code\Test as TestCode;
 use PHPUnit\Event\Code\TestMethod;
 use PHPUnit\Event\Test;
+use PHPUnit\Event\TestSuite;
+use PHPUnit\Event\TestSuite\TestSuiteForTestClass;
 use PHPUnit\Runner\Extension\{Extension, Facade, ParameterCollection};
 use PHPUnit\TextUI\Configuration\Configuration;
 
@@ -22,6 +24,14 @@ final class DevSpecProbeExtension implements Extension
     {
         self::$log = fopen((string) getenv('DEV_SPEC_PROBE_RESULTS'), 'ab');
         $facade->registerSubscribers(
+            new class implements TestSuite\StartedSubscriber { // what its setUpBeforeClass runs is no test's
+                public function notify(TestSuite\Started $event): void
+                {
+                    if ($event->testSuite() instanceof TestSuiteForTestClass) {
+                        DevSpecProbe::$file = $event->testSuite()->file();
+                    }
+                }
+            },
             new class implements Test\PreparationStartedSubscriber {
                 public function notify(Test\PreparationStarted $event): void
                 {

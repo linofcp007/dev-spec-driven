@@ -9,7 +9,7 @@
  *   seen        never broken: it has no safe empty answer · path: never broken: a `case`, a `catch`, the other side of `??` `||` `&&` was
  *               reached · file: the module was loaded
  * What a condition and an answer were (yes, no) is written too: two tests are the same only when they take the same way (plan.js).
- * A line stays a line, so what a test or an error says of a place is still true. The parser is the project's own TypeScript
+ * A line stays a line, so what a test or an error says of a place is still true (a TypeScript file gets one more, its first). The parser is the project's own TypeScript
  * (dev-spec has no dependency); a file it can't read whole is left as it is, and a Vue template too: it sees no global.
  */
 
@@ -113,7 +113,7 @@ function markJs(ts, file, text, next) {
       if (within && compares(n)) turned(n, "value", own);
       if (within && ts.isBinaryExpression(n) && (joins(n) ? !sided.has(n) : n.operatorToken.kind === K.QuestionQuestionToken)) reached(n.right, own);
       if (within && (ts.isCaseOrDefaultClause(n) ? n.statements.length : ts.isCatchClause(n))) edits.push([base + (n.block ? start(n.block) + 1 : start(n.statements[0])), `;${ASK(place("path", n, own))};`, false]);
-      if (within && ts.isNumericLiteral(n) && n.parent.name !== n && !/^[01]$/.test(n.text)) { // 0 and 1 count and point, and stand in every loop
+      if (within && ts.isNumericLiteral(n) && n.parent.name !== n && n.parent.propertyName !== n && !/^[01]$/.test(n.text)) { // 0 and 1 count and point, and stand in every loop
         const id = place("value", n, own);
         around(n, "(", `+(${ASK(id)}?1:0))`);
       }
@@ -122,7 +122,7 @@ function markJs(ts, file, text, next) {
     if (p.turns) turned(sf.statements[0].expression.expression, "if", "");
     // a component's script runs for each one that is shown: its first level is inside a test
     ts.forEachChild(sf, (k) => visit(k, "", !!p.part));
-    if (p.ts && !p.part && edits.length && !text.startsWith("#!")) edits.push([0, "/* @ts-nocheck */ ", false]);
+    if (p.ts && !p.part && edits.length && !text.startsWith("#!")) edits.push([0, "// @ts-nocheck\n", false]); // (in a comment of the other kind TypeScript does not read it)
   }
   if (!places.length) return { text, places };
   // At one position: first what closes there, the inner node's (pushed later) before the outer's; then what opens, in order.

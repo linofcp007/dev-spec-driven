@@ -12,14 +12,20 @@
  *                         something (money, security, data, a past bug)
  *               absent    … or it only asks that something is not there: code that gives nothing passes too
  *               loop      … or it asks inside a loop: over an empty list it asks nothing
+ *               bare      … or it asks nothing at all: it sees a crash, and only that
  *               function  no test that runs it notices when it does nothing
  *   look        text      it runs none of the project's functions: it reads files as text (a source, a configuration, a translation)
  *               constant  … it compares values the code declares
  *               own       … it loads nothing of the project: it tests its own data and doubles
+ *               shared    … it runs only what every test of its file runs (a hook that clears a cache): what it checks is something else
  *               Some guard what no function does (every text translated, an installer's options), some only that words did not change
  *   unknown     outside (refused by the fence) · setup (the code runs before the test) · marked (red in the marked copy: it needs
- *               another test file to run first, or the marks change what it reads) ·
- *               few (too little of it was tried) · lost (no result in the marked run)
+ *               another test file to run first, or the marks change what it reads) · rough (red with everything broken at once, and one
+ *               thing at a time not tried enough) · few (too little of it could be tried) · together (it runs at the same time as others) ·
+ *               unread (code the marks could not read may be what it checks) · unfound (its place in the file is not known) ·
+ *               lost (no result in the marked run)
+ * "May go" is the one list a person deletes from: whatever leaves a doubt — a setup, a function with no other answer, a file that was
+ * not read, a name two tests have — takes a test out of it.
  * `protects` on an entry: what its name, or the commit that wrote it, says it is there for.
  */
 
@@ -29,32 +35,68 @@ const { gitRun } = require("../git.js");
 const { splitKey } = require("./runners.js");
 
 const WORDS = { // English, Portuguese, Spanish; without accents, at the start of a word
-  money: "pay|paid|pric|refund|invoic|billing|charge|checkout|vat|tax|discount|coupon|commission|salar|currenc|money|balance|cost|preco|pagament|pagar|pago|fatur|factur|reembols|comiss|comision|descont|descuent|cupao|cupon|impost|impuest|iva|irs|saldo|dinheir|dinero|moeda|moneda|custo|coste|margem|margen|euro",
-  security: "auth|login|logout|password|passwd|token|permission|forbid|csrf|xss|inject|sanitiz|escap|secret|signatur|capabilit|nonce|privacy|gdpr|encrypt|decrypt|traversal|segur|permiss|permis|proibid|prohibid|palavra passe|contrasen|sessao|sesion|rgpd|cifr|assinatura|privacidad",
-  data: "migrat|backup|restor|delet|eras|transaction|duplicat|idempot|integrit|rollback|race|concurren|migrac|copia de segur|restaur|apag|elimin|borr|transac|duplic|integridad|concorren",
-  bug: "regress|bug|hotfix|fix|issue|incident|corrig|correc|arregl|erro antig",
+  money: "pay|paid|pric|refund|invoic|billing|charge|checkout|vat|tax|discount|coupon|commission|salar|currenc|money|balance|cost|fees?(?![a-z])|cents?(?![a-z])|centim|card number|credit card|total|amount|iban|valor|importe|preco|pagament|pagar|pago|fatur|factur|reembols|comiss|comision|descont|descuent|cupao|cupon|impost|impuest|iva|irs|saldo|dinheir|dinero|moeda|moneda|custo|coste|margem|margen|euro|honorari|propina|cartao|cartoes|tarjeta",
+  security: "auth|login|logout|password|passwd|token|permission|forbid|admin|guest|owner|role|403|401|mask|hidden|never show|not shown|denied|access|leak|expos|sensitiv|private|acesso|acceso|negad|denegad|so o dono|so a dona|dueno|duena|escondid|ocult|privad|convidad|invitad|csrf|xss|inject|sanitiz|escap|secret|signatur|capabilit|nonce|privacy|gdpr|encrypt|decrypt|traversal|segur|permiss|permis|proibid|prohibid|palavra passe|contrasen|sessao|sesion|rgpd|cifr|assinatura|privacidad",
+  data: "migrat|backup|restor|delet|eras|transaction|duplicat|idempot|integrit|rollback|race|concurren|lose|loses|lost|saved|overwrit|migrac|perde|perdid|pierd|guardad|gravad|sobrepo|sobrescr|copia de segur|restaur|apag|elimin|borr|transac|duplic|integridad|concorren",
+  bug: "regress|bug|hotfix|fix|issue|incident|crash|corrig|correc|arregl|erro antig|no longer|deixa de|deixou de|ja nao|ya no",
 };
 const RE_WORDS = Object.fromEntries(Object.entries(WORDS).map(([k, w]) => [k, new RegExp("(?<![a-z])(?:" + w + ")")]));
+const RE_NUMBER = /(?:^|[^\w&])(?:#|gh-)\d{2,}\b/i; // the number of a report
 const RE_FIX = /^(?:fix|hotfix)\b|\b(?:bug|regression|hotfix)\b|^(?:corrige|correc|corrig|arregla)/i;
 const RE_READS = /\breadFile(?:Sync)?\s*\(|\bfile_get_contents\s*\(|\bfile\s*\(|\binclude_str!|\bread_to_string\s*\(|\?raw["']|\bglob(?:Sync)?\s*\(/;
 const RE_TEST_STARTS = /^\s*(?:(?:it|test|describe|context|specify)\b[\w.]*\s*[(`]|(?:(?:public|final|async|static)\s+)*(?:function|fn)\s+\w)/;
-const RE_LOOP = /\bforeach\s*\(|\bfor\s*\(|\bfor\s+\w+\s+in\b|\.(?:forEach|every|each)\s*\(/;
-const RE_ABSENT = /\bassert(?:\w*Not[A-Z]\w*|Null|Empty|False)\s*\(|\bassert(?:Same|Equals)\s*\(\s*(?:\[\s*\]|''|""|null|false|0)\s*,|\bassertCount\s*\(\s*0\b|\.not\s*\.|\bto(?:BeNull|BeUndefined|BeFalsy)\s*\(|\btoHaveLength\s*\(\s*0\b|\bto(?:Be|Equal|StrictEqual)\s*\(\s*(?:\[\s*\]|\{\s*\}|""|''|null|undefined|false|0)\s*\)|\bassert!\s*\(\s*!|\.is_(?:none|empty)\(\)/;
-const RE_ASKS = /\bassert\w*!?\s*\(|\bexpect\s*\(/;
+const RE_LOOP = /\bforeach\s*\(|\bfor\s*\(|\bfor\s+\w+\s+in\b|\.(?:forEach|every)\s*\(|(?<!\b(?:it|test|describe)(?:\.\w+)*)\.each\s*\(/; // (it.each is a table, not a loop)
+const NOTHING = "(?:\\[\\s*\\]|\\{\\s*\\}|\"\"|''|null|undefined|false|0|None|vec!\\[\\])";
+const RE_ABSENT = new RegExp(["\\bassert(?:\\w*Not[A-Z]\\w*|Null|Empty|False)\\s*\\(", "\\bassert(?:Same|Equals)\\s*\\(\\s*" + NOTHING + "\\s*,", "\\bassertCount\\s*\\(\\s*0\\b", "\\.\\s*not\\s*\\.",
+  "\\bto(?:BeNull|BeUndefined|BeFalsy)\\s*\\(", "\\bto(?:HaveLength|HaveBeenCalledTimes)\\s*\\(\\s*0\\b", "\\bto(?:Be|Equal|StrictEqual)\\s*\\(\\s*" + NOTHING + "\\s*,?\\s*\\)",
+  "\\bassert(?:_eq!|\\.\\w+)\\s*\\([\\s\\S]*,\\s*" + NOTHING + "\\s*,?\\s*\\)", "\\bassert(?:!|\\.ok)?\\s*\\(\\s*!", "\\.is_(?:none|empty)\\(\\)"].join("|"));
+const RE_ASKS = /\bassert\w*(?:\.\w+)*!?\s*\(|\bexpect(?:\.\w+)*\s*\(/g;
+const RE_TOGETHER = /^\s*(?:it|test)\.(?:\w+\.)*concurrent\b/;
+const RE_HOOKS = /\b(?:before|after)(?:Each|All)\s*\(|\bfunction\s+(?:setUp|tearDown)|#\[(?:Before|After)\b/;
 const TEST_LINES = 80; // of a test, read to say why it is silent, or whether it is another one with other values
 const RE_VALUES = /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|(?<![\w$])(?:-?\d[\d._]*n?|null|undefined|true|false)(?![\w$])/g;
 const ownName = (name) => name.replace(/(::\w+)(?:#| with data set ).*$/, "$1"); // PHPUnit: without the row of its table
 const plainWords = (s) => s.replace(/([a-z\d])([A-Z])/g, "$1 $2").replace(/[_\-./\\:#]+/g, " ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-// Where a test is written: the longest text of a line that ends its full name (it("…"), test('…')), or its function.
+// A title as it is written → whether it ends the full name: %s, $x and ${x} stand for anything (the row of a table).
+const RE_HOLE = /%[sdifjoOpc#$]|\$\{[^}]*\}|\$[A-Za-z_][\w.]*/;
+function ends(name, title) {
+  if (!RE_HOLE.test(title)) return name.endsWith(title);
+  const parts = title.split(new RegExp(RE_HOLE, "g")).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return parts.join("").length > 2 && new RegExp("(?:^| )" + parts.join("[\\s\\S]*?") + "$").test(name);
+}
+const RE_TITLE = /(["'`])((?:\\.|(?!\1).)+?)\1/g;
+const indent = (l) => /^\s*/.exec(l)[0].length;
+// The titles of the groups a line is in, the outer first: each line above it that is further left and opens one.
+function groupsOf(lines, i) {
+  const out = [];
+  for (let k = i, at = indent(lines[i]); k-- > 0 && at > 0;) {
+    if (!lines[k].trim() || indent(lines[k]) >= at) continue;
+    at = indent(lines[k]);
+    const m = /\b(?:describe|context|suite)\b[^"'`]*(["'`])((?:\\.|(?!\1).)+?)\1/.exec(lines[k]);
+    if (m) out.unshift(m[2]);
+  }
+  return out;
+}
+// Where a test is written: its function, or the line whose text ends its full name (it("…"), test('…')), the longest. Of several, the one
+// whose groups make the whole name; 0 when none does, or two: a wrong line is worse than none.
 function lineOf(lines, name) {
   const fn = /(?:^|::)(\w+)(?: with data set .*)?$/.exec(name);
-  let best = 0, size = 0;
+  if (fn) {
+    const re = new RegExp("\\b(?:function|fn)\\s+" + fn[1] + "\\b"), all = lines.flatMap((l, i) => (re.test(l) ? [i + 1] : []));
+    if (all.length) return all.length === 1 ? all[0] : 0;
+  }
+  let best = [], size = 0;
   lines.forEach((l, i) => {
-    if (fn && new RegExp("\\b(?:function|fn)\\s+" + fn[1] + "\\b").test(l)) { best = i + 1; size = Infinity; }
-    for (const m of l.matchAll(/(["'`])((?:\\.|(?!\1).){3,}?)\1/g)) if (m[2].length > size && name.endsWith(m[2])) { best = i + 1; size = m[2].length; }
+    for (const m of l.matchAll(RE_TITLE)) {
+      const s = m[2].replace(/\\(.)/g, "$1");
+      if (s.length < size || !ends(name, s) || /\b(?:describe|context|suite)\b/.test(l.slice(0, m.index))) continue;
+      if (s.length > size) { best = []; size = s.length; }
+      if (best[best.length - 1] !== i + 1) best.push(i + 1);
+    }
   });
-  return best;
+  if (best.length > 1) best = best.filter((n) => { const g = groupsOf(lines, n - 1).join(" "); return g ? name.startsWith(g + " ") && name.length <= g.length + 1 + size + (RE_HOLE.test(lines[n - 1]) ? 1e6 : 0) : name.length === size; });
+  return best.length === 1 ? best[0] : 0;
 }
 // A test's lines, from where it is written to its last bracket (or to the next test, where the brackets do not close).
 function bodyOf(lines, line) {
@@ -68,15 +110,15 @@ function bodyOf(lines, line) {
   return lines.slice(line - 1, end);
 }
 // A test without its name, its comments and its values: two that read the same here are one table with two rows.
-const shapeOf = (lines, line) => bodyOf(lines, line).join("\n").replace(RE_VALUES, (v) => (/^\/[/*]/.test(v) ? "" : "0"))
+const shapeOf = (lines, line) => bodyOf(lines, line).join("\n").replace(RE_VALUES, (v) => (/^\/[/*]/.test(v) ? "" : v[0] === "`" ? "0" + (v.match(/\$\{[^}]*\}/g) || []).join("") : "0"))
   .replace(/\b(function|fn)\s+\w+/, "$1").replace(/^\s*(?:it|test)\b[\w.]*/, "it").replace(/\s+/g, "").replace(/,(?=[)\]}])/g, "");
 const alike = (a, i, b, j) => i > 0 && j > 0 && shapeOf(a, i) === shapeOf(b, j);
-// Why a test that notices nothing may still have a point → "loop" | "absent" | "silent": none was found.
+// Why a test that notices nothing may still have a point → "bare" (it asks nothing) | "loop" | "absent" | "silent": none was found.
 function pointOf(lines, line) {
-  const body = bodyOf(lines, line), asks = body.filter((l) => RE_ASKS.test(l)), loop = body.findIndex((l) => RE_LOOP.test(l));
-  if (!line || !asks.length) return "silent";
-  if (loop >= 0 && !body.slice(0, loop).some((l) => RE_ASKS.test(l))) return "loop";
-  return asks.every((l) => RE_ABSENT.test(l)) ? "absent" : "silent";
+  const body = bodyOf(lines, line).join("\n").replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, ""), asks = [...body.matchAll(RE_ASKS)].map((m) => m.index), loop = body.search(RE_LOOP);
+  if (!asks.length) return "bare";
+  if (loop >= 0 && loop < asks[0]) return "loop";
+  return asks.every((at, i) => RE_ABSENT.test(body.slice(at, asks[i + 1]))) ? "absent" : "silent"; // each question, to where the next begins
 }
 // The commit that wrote each line → [subject], or [] (no git, a new file).
 function subjects(src, file) {
@@ -99,6 +141,14 @@ function listsOf(f) {
     if (!texts.has(file)) { let s = ""; try { s = fs.readFileSync(path.join(f.src, f.folder, file), "utf8"); } catch { /* a program's own tests: its crate's files */ } texts.set(file, { all: s, lines: s.split("\n"), who: null }); }
     return texts.get(file);
   };
+  // what every test of a file runs, two or more: its hooks, not what one of them is about
+  const byFile = new Map();
+  for (const t of f.covers.keys()) { const k = splitKey(t)[0]; if (!byFile.has(k)) byFile.set(k, []); byFile.get(k).push(t); }
+  const onlyShared = (t) => {
+    const all = byFile.get(splitKey(t)[0]).filter((u) => f.covers.get(u).size);
+    return all.length > 1 ? [...f.covers.get(t)].every((id) => f.places.get(id).kind === "file" || all.every((u) => f.covers.get(u).has(id))) : RE_HOOKS.test(text(fileOf(t)).all);
+  };
+  const ownLine = (t) => { const x = text(fileOf(t)); return x.lines[lineOf(x.lines, ownName(splitKey(t)[1])) - 1] || ""; };
   const at = (id) => { const p = places.get(id); return { file: p.file, line: p.line, name: p.name, kind: p.kind }; };
   const entry = (t, why, more) => {
     const file = fileOf(t), name = splitKey(t)[1], x = text(file), line = lineOf(x.lines, name) || null;
@@ -106,6 +156,7 @@ function listsOf(f) {
   };
   const protects = (e) => {
     const said = plainWords(e.name + " " + e.file), out = Object.keys(RE_WORDS).filter((k) => RE_WORDS[k].test(said));
+    if (!out.includes("bug") && RE_NUMBER.test(e.name)) out.push("bug");
     if (!out.includes("bug") && e.line) {
       const x = text(e.file);
       x.who = x.who || subjects(path.join(f.src, f.folder), e.file);
@@ -118,22 +169,28 @@ function listsOf(f) {
   const count = { keeps: 0, notices: 0, repeated: 0, silent: 0, "no-code": 0, "not-judged": 0 };
   const unsure = (why, t, what) => { (unknown[why] = unknown[why] || []).push({ file: fileOf(t), name: splitKey(t)[1], ...(what ? { what } : {}) }); };
   for (const t of f.green) {
-    if (f.fenced.has(t)) { unsure("outside", t, f.fenced.get(t)); continue; }
+    if (f.fenced.has(t)) { const what = f.fenced.get(t); if (what === "concurrent") unsure("together", t); else unsure("outside", t, what); continue; }
     if (f.status.get(t) === undefined) { unsure("lost", t); continue; }
     if (f.status.get(t) !== "passed") {
       if (f.again.get(t) !== "passed" && RE_READS.test(text(fileOf(t)).all)) look.push(entry(t, "text"));
       else unsure("marked", t);
       continue;
     }
+    if (RE_TOGETHER.test(ownLine(t))) { unsure("together", t); continue; } // (Jest: nothing says whose code ran)
     const v = review.verdict(t);
     count[v.verdict]++;
-    if (v.verdict === "not-judged") unsure("few", t);
+    if (v.verdict === "not-judged") unsure(v.rough ? "rough" : "few", t);
     else if (v.verdict === "no-code") {
       if (f.setup[splitKey(t)[0]]) { unsure("setup", t); continue; }
       const loads = [...f.covers.get(t)].length > 0 || /\bfrom\s+["'][.@~$]|\brequire\(\s*["']\./.test(text(fileOf(t)).all);
       look.push(entry(t, RE_READS.test(text(fileOf(t)).all) ? "text" : loads ? "constant" : "own"));
     } else if (v.verdict === "silent") {
-      const x = text(fileOf(t)), e = entry(t, pointOf(x.lines, lineOf(x.lines, ownName(splitKey(t)[1]))), { tried: v.tried, runs: v.runs, broke: [...review.green.get(t)].map(at) });
+      const x = text(fileOf(t)), line = lineOf(x.lines, ownName(splitKey(t)[1])), why = pointOf(x.lines, line), all = x.all;
+      if (f.setup[splitKey(t)[0]]) { unsure("setup", t); continue; }
+      if (!line) { unsure("unfound", t); continue; }
+      if (onlyShared(t)) { look.push(entry(t, RE_READS.test(all) ? "text" : "shared")); continue; }
+      if (why === "silent" && (v.seen || f.unread.length)) { unsure(v.seen ? "few" : "unread", t); continue; }
+      const e = entry(t, why, { tried: v.tried, runs: v.runs, broke: [...review.green.get(t)].map(at) });
       if (v.missed.length || e.why !== "silent") strengthen.push({ ...e, ...(v.missed.length ? { missed: v.missed.map(at) } : {}) });
       else remove.push(e);
     } else if (v.verdict === "repeated") {

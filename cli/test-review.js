@@ -12,7 +12,7 @@
  * reason; a test that starts programs, needs the network or writes elsewhere is "not judged" (the fence — probe.cjs), and said so.
  *
  *   findSuites(src)              → { ok, files, suites: [{ name, folder, runner }] } | { ok: false, code }
- *   reviewTests({ src, suite, files, env, minutes, jobs, args, only, extra, say }) → Promise<result>
+ *   reviewTests({ src, suite, files, env, minutes, jobs, args, only, extra, trustCrates, say }) → Promise<result>
  *     { ok: true, suite, tests, places, rounds, probes, done, seconds, remove, merge, near, strengthen, functions, look, unknown } | { ok: false, code, … }
  *   reportFile(src, suite)       → where the report goes: ~/.dev-spec/test-review/, never in the project
  *   dropWork(work) · clearCopies(src) · stopAll()
@@ -24,7 +24,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { Review } = require("./test-review/plan.js");
 const { makeCopy, keeper, removeTree, projectFiles, isTestFile } = require("./test-review/copy.js");
-const { suitesOf, runnerOf, reviewEnv, readHits, testKey, splitKey, stopAll } = require("./test-review/runners.js");
+const { suitesOf, runnerOf, reviewEnv, readHits, splitKey, stopAll, plain } = require("./test-review/runners.js");
 const { listsOf } = require("./test-review/lists.js");
 
 const MINUTES = 20;       // of rounds, unless --minutes says
@@ -70,7 +70,9 @@ function findSuites(src) {
 }
 
 async function reviewTests(o) {
-  const { src, suite, say } = o, only = o.only && o.only.length ? o.only : null, extra = o.extra || [], files = [...o.files, ...extra];
+  const { src, suite, say } = o, only = o.only && o.only.length ? o.only : null, extra = (o.extra || []).map((f) => path.relative(src, path.resolve(src, f)).split(path.sep).join("/")), files = [...o.files, ...extra];
+  for (const [i, f] of extra.entries()) if (!f || f.startsWith("../") || path.isAbsolute(f) || !fs.existsSync(path.join(src, f)) || !fs.statSync(path.join(src, f)).isFile()) return { ok: false, code: "bad-with", file: o.extra[i] };
+  if (suite.runner === "cargo" && !o.trustCrates) return { ok: false, code: "rust-risk" }; // what a crate does by itself no text of the project says
   const folder = o.work || path.join(workRoot(src), fileName(suite)), want = o.want || WANT, limit = o.minutes || MINUTES;
   const jobs = o.jobs || Math.max(1, Math.min(JOBS_MAX, Math.floor(os.cpus().length / 2)));
   if (!holdWork(folder)) return { ok: false, code: "busy", work: folder };
@@ -87,12 +89,12 @@ async function reviewTests(o) {
     removeTree(at("copy"));
     removeTree(at("site"));
     say({ code: "copying" });
-    const c = makeCopy({ src, work, extra });
-    s.copy = { dir: c.dir, files: c.files, links: c.links };
+    const c = makeCopy({ src, work, extra, php: suite.runner === "phpunit" });
+    s.copy = { dir: c.dir, files: c.files };
   }
-  const { dir, links } = s.copy;
+  const { dir } = s.copy;
   const env = reviewEnv(o.env, work);
-  const R = runnerOf(suite.runner, { src, dir, pkg: suite.folder, work, jobs, jobsGiven: !!o.jobs, args: o.args || [], env, links, real, notes: s.notes, say });
+  const R = runnerOf(suite.runner, { src, dir, pkg: suite.folder, work, jobs, jobsGiven: !!o.jobs, args: o.args || [], env, real, notes: s.notes, say });
   const run = async (label, given) => {
     const out = at("run-" + label), t0 = Date.now();
     removeTree(out);
@@ -102,6 +104,7 @@ async function reviewTests(o) {
   const passed = (m) => [...m].filter(([, v]) => v === "passed").map(([t]) => t);
 
   // 1. as they are
+  if (R.reads && !R.reads()) return { ok: false, code: "no-parser", work };
   if (!s.clean) {
     say({ code: "clean" });
     const r = await run("clean", {});
@@ -132,18 +135,19 @@ async function reviewTests(o) {
     if (!r.res.size) return { ok: false, code: "marks-broke-it", log: path.join(r.out, "log-0.txt"), work };
     if (R.rename) clean = R.rename(clean, r.res, was);
     const index = new Map([...r.res.keys()].map((t, i) => [t, i])), named = new Map([...r.res.keys()].map((t) => [splitKey(t)[1], t]));
-    const covers = [], ways = [], fenced = [], setup = {};
+    const covers = [], ways = [], fenced = [], setup = {}, shut = new Map(); // shut: a file → what was refused between its tests
     const keyOf = (k) => { const [f, n] = splitKey(k); return f === "?" && n ? named.get(n) || k : k; }; // PHPUnit's probe knows the name alone
     readHits(r.out, {
       place(k, p) {
         const i = index.get(keyOf(k));
         if (i !== undefined) return (covers[i] = covers[i] || []).push(p);
         const [f, n] = splitKey(k);
-        if (!n && places.get(p) && places.get(p).kind !== "file") setup[f] = (setup[f] || 0) + 1; // a setup, a module's own first lines
+        if (!n && places.get(p) && places.get(p).kind !== "file") { const its = f === "?" ? f : plain(f); setup[its] = (setup[its] || 0) + 1; } // a setup, a module's own first lines
       },
       way(k, c) { const i = index.get(keyOf(k)); if (i !== undefined) (ways[i] = ways[i] || []).push(c); },
-      fence(k, what) { const i = index.get(keyOf(k)); if (i !== undefined && !fenced[i]) fenced[i] = what; },
+      fence(k, what) { const i = index.get(keyOf(k)), [f, n] = splitKey(k); if (i !== undefined && !fenced[i]) fenced[i] = what; else if (!n) shut.set(f, what); },
     });
+    if (shut.size) [...r.res.keys()].forEach((t, i) => { const what = shut.get(splitKey(t)[0]); if (what && !fenced[i]) fenced[i] = what; });
     const red = [...r.res].filter(([t, v]) => v !== "passed" && clean.get(t) === "passed").map(([t]) => t);
     let again = new Map();
     if (red.length) again = (await run("again", { probed: true, files: [...new Set(red.map((t) => splitKey(t)[0]))] })).res; // red twice, or by chance
@@ -195,7 +199,7 @@ async function reviewTests(o) {
   // 4. the lists
   const tests = { all: clean.size, green: green.length, judged: judged.length, red: clean.size - green.length };
   const under = suite.folder === "." ? "" : suite.folder + "/", inPackage = s.copy.files.filter((f) => f.startsWith(under)).map((f) => f.slice(under.length));
-  const facts = { src, folder: suite.folder, status, fenced, covers, places, setup: rec.setup, again: new Map(rec.again), review, green,
+  const facts = { src, folder: suite.folder, status, fenced, covers, places, unread: s.unread, setup: rec.setup, again: new Map(rec.again), review, green,
     fileOf: R.fileOf ? memo((t) => R.fileOf(t, inPackage)) : (t) => real.get(splitKey(t)[0]) || splitKey(t)[0] };
   return { ok: true, suite, work, tests, places: places.size, files: s.code, unread: s.unread, rounds, done, probes: s.tried.length, seconds: Math.round((Date.now() - t0) / 1000), ...listsOf(facts) };
 }

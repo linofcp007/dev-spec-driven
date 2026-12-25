@@ -7,9 +7,10 @@
  * (DEV_SPEC_PROBE_PLAN). Without a plan (the recording run) it writes which test runs which place, once per pair, and is always
  * false. Outside a test nothing is ever broken.
  *
- * The fence: a broken safeguard must not do for real what it exists to stop. While a test runs, a write or a removal outside the
- * review's own folder (DEV_SPEC_PROBE_ROOT; the temporary and the home folder are inside it), a program started and a connection
- * to another machine are refused, and the test is written down (`fence`): the review never judges it.
+ * The fence: a broken safeguard must not do for real what it exists to stop. From the first place a test asks for until the process
+ * ends — what a test left behind goes on after it —, a write or a removal outside the review's own folder (DEV_SPEC_PROBE_ROOT; the
+ * temporary and the home folder are inside it), a program or a worker started and a connection to another machine are refused, and the
+ * test is written down (`fence`): the review never judges it. Between two tests it is the file that is written down, with no name.
  */
 
 const fs = require("fs");
@@ -62,6 +63,15 @@ if (OUT && ROOT && !process.__dsp) {
     const e = jestGlobal && jestGlobal.expect, s = e && e.getState && e.getState();
     return s && s.testPath ? [s.testPath, s.currentTestName || ""] : null;
   };
+  // Vitest's tests that run at the same time: whose place was asked for can't be told, so each is written down as not judged.
+  const mixed = new WeakSet();
+  const together = (t, f) => {
+    if (!t || !t.concurrent || !t.file || mixed.has(t.file)) return;
+    mixed.add(t.file);
+    const each = (l) => { for (const x of l || []) if (x.tasks) each(x.tasks); else if (x.concurrent) { const n = numberOf(f, vitestName(x)); head += "!" + n + "\tconcurrent\n"; } }; // (numberOf writes to `head` first)
+    each(t.file.tasks);
+    later();
+  };
   const files = new Map();
   const now = () => {
     let c = null;
@@ -74,7 +84,7 @@ if (OUT && ROOT && !process.__dsp) {
 
   // A place can be asked for in a loop over every pixel of a photo: what is known of the running test is kept until another one runs
   // (Vitest: its task object; Jest: its file and name). Outside a test nothing is kept: the same objects serve the next file.
-  let task = null, path1 = "", number = 0, places = null, broken = 0, since = 0, calls = 0;
+  let task = null, path1 = "", number = 0, places = null, broken = 0, since = 0, calls = 0, begun = false;
   const same = () => {
     const w = globalThis.__vitest_worker__ || (jestGlobal && jestGlobal.__vitest_worker__);
     let t = null, p = "";
@@ -98,7 +108,8 @@ if (OUT && ROOT && !process.__dsp) {
     try { known = same(); } catch { task = null; /* the runner is between two files */ }
     if (!known) {
       const [f, name] = now();
-      if (!plan) { number = numberOf(f, name); places = seen[number]; } else { broken = (name && plan[f] && plan[f][name.replace(/[\r\n]+/g, " ")]) || 0; since = Date.now(); calls = 0; }
+      begun = begun || !!name;
+      if (!plan) { number = numberOf(f, name); places = seen[number]; together(task, f); } else { broken = (name && plan[f] && plan[f][name.replace(/[\r\n]+/g, " ")]) || 0; since = Date.now(); calls = 0; }
     }
     if (!plan) {
       note(id, places.has(id) ? 3 : 0);
@@ -129,7 +140,7 @@ if (OUT && ROOT && !process.__dsp) {
   // ---- the fence
   const refuse = (what, code) => {
     const [f, name] = now();
-    if (!name) return null; // the runner's own work, a setup: nothing is broken there
+    if (!name && !begun) return null; // the runner's own work, the first setup: nothing was broken yet
     const n = numberOf(f, name); // (it adds the test's own line to `head`)
     head += "!" + n + "\t" + String(what).replace(/\s+/g, " ").slice(0, 200) + "\n";
     later();
@@ -148,7 +159,7 @@ if (OUT && ROOT && !process.__dsp) {
       d = up;
     }
   };
-  const asPath = (p) => (Buffer.isBuffer(p) ? p.toString() : p instanceof URL ? require("url").fileURLToPath(p) : p);
+  const asPath = (p) => (p instanceof Uint8Array ? Buffer.from(p).toString() : p && p.protocol === "file:" && p.href ? require("url").fileURLToPath(String(p.href)) : p); // (jsdom has a URL of its own)
   const outside = (p, op) => {
     const s = asPath(p);
     if (typeof s !== "string") return null; // an open file, a wrong argument: Node's own answer
@@ -158,7 +169,7 @@ if (OUT && ROOT && !process.__dsp) {
   const writes = (flags) => (typeof flags === "number" ? (flags & 3) !== 0 : typeof flags === "string" && /[wa+]/.test(flags));
   const CHANGES = { // the arguments that name what is changed
     writeFile: [0], appendFile: [0], rm: [0], rmdir: [0], unlink: [0], truncate: [0], mkdir: [0], mkdtemp: [0], chmod: [0], lchmod: [0], chown: [0], lchown: [0],
-    utimes: [0], lutimes: [0], rename: [0, 1], copyFile: [1], cp: [1], symlink: [1], link: [1], createWriteStream: [0], open: "flags",
+    utimes: [0], lutimes: [0], rename: [0, 1], copyFile: [1], cp: [1], symlink: [1], link: [0, 1], createWriteStream: [0], open: "flags",
   };
   const PROMISED = require("util").promisify.custom; // promisify(exec) answers {stdout, stderr} through it
   const wrap = (o, name, make) => {
@@ -183,6 +194,8 @@ if (OUT && ROOT && !process.__dsp) {
     wrap(cp, name, (was) => function (...a) { const e = refuse("start " + a[0], "EPERM"); if (e) throw e; return was.apply(this, a); });
   }
   wrap(process, "kill", (was) => function (pid, sig) { const e = sig === 0 ? null : refuse("kill " + pid, "EPERM"); if (e) throw e; return was.call(this, pid, sig); });
+  const workers = require("worker_threads"), Thread = workers.Worker;
+  workers.Worker = class Worker extends Thread { constructor(...a) { const e = refuse("start a worker", "EPERM"); if (e) throw e; super(...a); } }; // (no test runs in it: its fence would be open)
   const LOOPBACK = /^(?:localhost|127(?:\.\d{1,3}){3}|::1|\[::1\]|::ffff:127(?:\.\d{1,3}){3}|0\.0\.0\.0|::)$/i;
   wrap(require("net").Socket.prototype, "connect", (was) => function (...a) {
     const o = Array.isArray(a[0]) ? a[0][0] : a[0];
@@ -191,6 +204,12 @@ if (OUT && ROOT && !process.__dsp) {
     if (!e) return was.apply(this, a);
     process.nextTick(() => this.destroy(e));
     return this;
+  });
+  const udp = require("dgram").Socket.prototype;
+  for (const name of ["send", "connect"]) wrap(udp, name, (was) => function (...a) {
+    const host = a.slice(1).find((x) => typeof x === "string"), e = host && !LOOPBACK.test(host) ? refuse("send to " + host, "ECONNREFUSED") : null;
+    if (e) throw e;
+    return was.apply(this, a);
   });
   try { require("module").syncBuiltinESMExports(); } catch { /* an older Node: `import { rm } from "fs"` keeps the real one */ }
 }

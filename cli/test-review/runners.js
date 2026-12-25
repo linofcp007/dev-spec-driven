@@ -5,8 +5,8 @@
  * cargo test. Each: which files hold code, how they are marked, one run of the suite and what it said.
  *
  *   suitesOf(src, files)  → [{ folder, runner }] — the suites whose runner is installed there
- *   runnerOf(ctx)         → { code, mark, run, lanes } — ctx: { src (the project), dir (the copy), pkg (its folder), work, jobs,
- *                           jobsGiven, args, env, links, real, notes, say } — notes: what a run learnt and the next ones need
+ *   runnerOf(ctx)         → { reads, code, mark, run, lanes } — reads(): its code can be parsed here · ctx: { src (the project), dir (the copy), pkg (its folder), work, jobs,
+ *                           jobsGiven, args, env, real, notes, say } — notes: what a run learnt and the next ones need
  *   testKey(file, name)   · splitKey(key) — a test's name everywhere: "<file>\t<name>"
  *   readHits(out, on)     → what the probes wrote: on.place(key, id) · on.fence(key, what)
  *   reviewEnv(env, work)  → the environment of every run: no secret, its home and temporary folders inside the review's own, no way out
@@ -15,6 +15,8 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { createRequire } = require("module");
+const { pathToFileURL } = require("url");
 const { spawn, spawnSync } = require("child_process");
 const { fromPathOnly } = require("../git.js");
 const { slash, isTestFile } = require("./copy.js");
@@ -52,10 +54,14 @@ function exec(cmd, args, { cwd, env, log, limitS }) {
   });
 }
 
-const RE_SECRET = /(?:^|_)(?:TOKEN|SECRET|PASS|PASSWORD|PASSWD|CREDENTIALS?|APIKEY|KEY|PAT|AUTH)(?:$|_)/i;
+// A variable that names a secret, or holds an address with a password in it, stays out — but one that says it is the tests' own.
+const RE_SECRET = /(?:^|_)(?:PASS|KEY|PAT|AUTH|DSN)(?:$|_)|PWD$|TOKEN|SECRET|PASSW|APIKEY|CREDENTIAL|WEBHOOK/i;
+const RE_TESTS_OWN = /(?:^|_)TEST(?:S|ING)?(?:_|$)/i;
+const RE_ADDRESS = /:\/\/[^/\s:@]*:[^@/\s]+@|(?:key|password|pwd|secret|token)=[^;&\s]/i;
+const secret = (k, v) => !/^(?:OLD)?PWD$/.test(k) && !RE_TESTS_OWN.test(k) && (RE_SECRET.test(k) || RE_ADDRESS.test(v || ""));
 function reviewEnv(env, work) {
   const e = {};
-  for (const k of Object.keys(env)) if (!RE_SECRET.test(k) || /TEST/i.test(k)) e[k] = env[k];
+  for (const k of Object.keys(env)) if (!secret(k, env[k]) && !/^(?:https?|ftp|all|no)_proxy$/i.test(k)) e[k] = env[k];
   const home = path.join(work, "home"), tmp = path.join(work, "tmp"), was = os.homedir();
   for (const d of [tmp, path.join(home, "AppData", "Roaming"), path.join(home, "AppData", "Local")]) fs.mkdirSync(d, { recursive: true });
   Object.assign(e, { CARGO_HOME: env.CARGO_HOME || path.join(was, ".cargo"), RUSTUP_HOME: env.RUSTUP_HOME || path.join(was, ".rustup"), HOME: home, TMPDIR: tmp, TMP: tmp, TEMP: tmp });
@@ -135,10 +141,15 @@ function jsRunner(ctx, runner) {
     return out;
   };
   // Vitest: the project's own config with one change — its packages may live outside the folder it serves (they are links).
+  const vite = () => { // where Vitest itself finds it: a strict node_modules (pnpm's) shows the project only what it asked for
+    const home = path.dirname(createRequire(path.join(fs.realpathSync(above(dir, pkg, "node_modules/vitest")), "package.json")).resolve("vite/package.json"));
+    const x = ((readJson(path.join(home, "package.json")) || {}).exports || {})["."], find = (v) => (typeof v === "string" ? v : v && (find(v.import) || find(v.default))), entry = find(x);
+    return pathToFileURL(path.join(home, entry || "dist/node/index.js")).href;
+  };
   const config = () => {
     const mine = ["vitest.config", "vite.config"].flatMap((n) => [".ts", ".mts", ".js", ".mjs", ".cts", ".cjs"].map((e) => n + e)).find((f) => fs.existsSync(path.join(at, f)));
     const file = path.join(at, "vitest.dev-spec.mjs");
-    if (!fs.existsSync(file)) fs.writeFileSync(file, `import { loadConfigFromFile, mergeConfig } from "vite";
+    if (!fs.existsSync(file)) fs.writeFileSync(file, `import { loadConfigFromFile, mergeConfig } from ${JSON.stringify(vite())};
 export default async (env) => {
   const own = ${JSON.stringify(mine || "")};
   const r = own ? await loadConfigFromFile(env, own, ${JSON.stringify(slash(at))}) : null;
@@ -147,13 +158,13 @@ export default async (env) => {
 `);
     return "vitest.dev-spec.mjs";
   };
+  const typescript = () => above(dir, pkg, "node_modules/typescript") || above(dir, ".", "node_modules/typescript");
   return {
+    reads: () => !!typescript(),
     lanes: (n) => (n && n <= jobs / 2 ? Math.min(SMALL_LANES, Math.floor(jobs / n)) : 1), // it runs in parallel by itself: only runs of a few files go together
     code: (f) => RE_JS.test(f) && !RE_JS_NOT.test(f),
     mark(files, next, bad) {
-      const lib = above(dir, pkg, "node_modules/typescript") || above(dir, ".", "node_modules/typescript");
-      if (!lib) return null;
-      const ts = require(fs.realpathSync(lib)), places = [];
+      const ts = require(fs.realpathSync(typescript())), places = [];
       for (const f of files) {
         const p = path.join(dir, f), t = fs.readFileSync(p, "utf8");
         if (t.length > FILE_MAX) { bad.push(f); continue; }
@@ -196,7 +207,9 @@ export default async (env) => {
 }
 
 // ---- PHPUnit -------------------------------------------------------------------------------------------------------------------------
-const PHP_OFF = "exec,shell_exec,system,passthru,popen,pcntl_exec,mail"; // proc_open: PHPUnit starts a process of its own with it (mark.php fences the rest)
+// What starts a program or reaches another machine is off in a probed run, and probe.php's own functions of those names refuse it and
+// say so. Not proc_open: PHPUnit starts a process of its own with it (mark.php puts the fence before every other call of it).
+const PHP_OFF = "exec,shell_exec,system,passthru,popen,pcntl_exec,mail,fsockopen,pfsockopen,stream_socket_client,socket_connect,socket_sendto,curl_exec,curl_multi_exec";
 // The program behind `php` (on Windows often a .bat, which no process can be started from) and the ini it reads.
 let php = null;
 function phpProgram(env) {
@@ -206,7 +219,7 @@ function phpProgram(env) {
   return (php = { bin: bin || "php", ini: ini ? ["-c", ini.trim()] : [] });
 }
 function phpRunner(ctx) {
-  const { dir, pkg, work, jobs, args, env, links, real, notes, say } = ctx, at = path.join(dir, pkg);
+  const { dir, pkg, work, jobs, args, env, real, notes, say } = ctx, at = path.join(dir, pkg);
   // several paths on one command line: PHPUnit 11 and later
   let several = false;
   try { several = /function cliArguments\b/.test(fs.readFileSync(path.join(at, "vendor/phpunit/phpunit/src/TextUI/Configuration/Configuration.php"), "utf8")); } catch { /* another layout */ }
@@ -216,7 +229,7 @@ function phpRunner(ctx) {
     const results = path.join(out, `results-${n}.txt`), log = path.join(out, `log-${n}.txt`), e = { ...env, DEV_SPEC_PROBE_RESULTS: results }, P = phpProgram(env);
     const ini = ["-d", "memory_limit=2G", "-d", "auto_prepend_file=" + path.join(__dirname, "probe.php")];
     if (probed) {
-      Object.assign(e, { DEV_SPEC_PROBE_OUT: out, DEV_SPEC_PROBE_ROOTS: [work, __dirname, ...links.filter((l) => !/(?:^|\/)node_modules(?:\/|$)/.test(slash(l)))].map(dirUrl).join("\n"), DEV_SPEC_PROBE_MINE: [os.homedir(), ctx.src].map(dirUrl).join("\n"), WP_TESTS_SKIP_INSTALL: "1" }); // (installed by the clean run: that starts a program)
+      Object.assign(e, { DEV_SPEC_PROBE_OUT: out, DEV_SPEC_PROBE_ROOTS: [work, __dirname].map(dirUrl).join("\n"), DEV_SPEC_PROBE_MINE: [os.homedir(), ctx.src].map(dirUrl).join("\n"), WP_TESTS_SKIP_INSTALL: "1" }); // (installed by the clean run: that starts a program)
       ini.push("-d", "disable_functions=" + PHP_OFF);
     }
     if (plan) {
@@ -246,7 +259,7 @@ function phpRunner(ctx) {
     code: (f) => /\.php$/.test(f) && !/(?:^|\/)(?:vendor|node_modules|languages)\//.test(f),
     mark(files, next, bad) {
       const first = next(), list = path.join(work, "to-mark.json"), P = phpProgram(env);
-      fs.writeFileSync(list, JSON.stringify({ root: slash(dir), files, first, packages: [slash(path.join(at, "vendor"))] }));
+      fs.writeFileSync(list, JSON.stringify({ root: slash(dir), files, first, packages: [slash(path.join(at, "vendor")), ...["wp-includes", "wp-admin", "wp-content"].map((d) => slash(path.join(work, "site", d)))].filter((d) => fs.existsSync(d)), skip: [slash(dir)] }));
       const r = spawnSync(P.bin, [...P.ini, "-d", "memory_limit=2G", path.join(__dirname, "mark.php"), list], { env, encoding: "utf8", maxBuffer: 1 << 29, windowsHide: true });
       let j = null;
       try { j = JSON.parse(r.stdout); } catch { return null; }
@@ -333,4 +346,4 @@ function rustRunner(ctx) {
 const RUNNERS = { jest: (c) => jsRunner(c, "jest"), vitest: (c) => jsRunner(c, "vitest"), phpunit: phpRunner, cargo: rustRunner };
 const runnerOf = (runner, ctx) => RUNNERS[runner](ctx);
 
-module.exports = { suitesOf, runnerOf, RUNNERS, reviewEnv, readHits, testKey, splitKey, stopAll, killTree };
+module.exports = { suitesOf, runnerOf, RUNNERS, reviewEnv, readHits, testKey, splitKey, stopAll, killTree, plain };

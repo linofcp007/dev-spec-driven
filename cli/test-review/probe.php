@@ -22,6 +22,7 @@ if (!function_exists('__dsp')) {
         public static float $since = 0.0;
         public static int $calls = 0;
         public static bool $fenced = false;
+        public static string $file = ''; // the test class that is being prepared, by its file
         public static bool $child = false; // the process PHPUnit starts for one test (its events come later, in the parent)
 
         public static function start(string $test): void
@@ -50,7 +51,7 @@ if (!function_exists('__dsp')) {
             $n = self::$numbers[self::$test] ?? null;
             if ($n === null) {
                 $n = self::$numbers[self::$test] = count(self::$numbers);
-                fwrite(self::$out, "=$n\t?\t" . self::$test . "\n");
+                fwrite(self::$out, "=$n\t" . (self::$test === '' && self::$file !== '' ? self::$file : '?') . "\t" . self::$test . "\n");
             }
             fwrite(self::$out, is_int($what) ? "$n:$what\n" : "!$n\t$what\n");
         }
@@ -80,7 +81,19 @@ if (!function_exists('__dsp')) {
             return false;
         }
 
-        /** From the first test on, nothing is read or written outside these folders; programs are off since the process began. */
+        /** What this process may not do was asked for: written down, and answered as a failure (the functions below). */
+        public static function refused(string $what): bool
+        {
+            if (self::$child) {
+                self::find();
+            }
+            if (self::$out !== null && self::$test !== '') {
+                self::write(strtr($what, "\r\n", '  '));
+            }
+            return false;
+        }
+
+        /** From the first test on, nothing is read or written outside these folders, or at an address; programs are off since the process began. */
         private static function fence(): void
         {
             $roots = (string) getenv('DEV_SPEC_PROBE_ROOTS');
@@ -88,6 +101,10 @@ if (!function_exists('__dsp')) {
                 return;
             }
             self::$fenced = true;
+            foreach (array_intersect(['http', 'https', 'ftp', 'ftps'], stream_get_wrappers()) as $w) {
+                stream_wrapper_unregister($w);
+                stream_wrapper_register($w, DevSpecNoWay::class, STREAM_IS_URL);
+            }
             $all = explode("\n", $roots);
             $mine = explode("\n", (string) getenv('DEV_SPEC_PROBE_MINE')); // the user's home and project: no folder that holds one
             $holds = fn(string $dir, array $of): bool => array_filter($of, fn(string $p): bool => $p !== '' && strncasecmp($p, $dir, strlen($dir)) === 0) !== [];
@@ -99,6 +116,43 @@ if (!function_exists('__dsp')) {
             }
             ini_set('open_basedir', implode(PATH_SEPARATOR, $all));
         }
+    }
+
+    /** An address opened as a file. */
+    final class DevSpecNoWay
+    {
+        /** @var resource|null */
+        public $context;
+
+        public function stream_open(string $path, string $mode, int $options, ?string &$opened): bool
+        {
+            return DevSpecProbe::refused('connect to ' . parse_url($path, PHP_URL_HOST));
+        }
+
+        /** @return false */
+        public function url_stat(string $path, int $flags): bool
+        {
+            return false;
+        }
+    }
+
+    // In a probed run these are off (runners.js: PHP_OFF), and PHP then lets their names be used: every call of them, a package's or
+    // WordPress's too, is refused and written down. A name whose extension is not there stays unknown.
+    if (getenv('DEV_SPEC_PROBE_OUT')) {
+        if (!function_exists('exec')) { function exec($command, &$output = null, &$result_code = null) { $result_code = 1; return DevSpecProbe::refused('start a program (exec)'); } }
+        if (!function_exists('system')) { function system($command, &$result_code = null) { $result_code = 1; return DevSpecProbe::refused('start a program (system)'); } }
+        if (!function_exists('passthru')) { function passthru($command, &$result_code = null) { $result_code = 1; return DevSpecProbe::refused('start a program (passthru)'); } }
+        if (!function_exists('shell_exec')) { function shell_exec($command) { return DevSpecProbe::refused('start a program (shell_exec)'); } }
+        if (!function_exists('popen')) { function popen($command, $mode) { return DevSpecProbe::refused('start a program (popen)'); } }
+        if (!function_exists('mail')) { function mail($to, $subject, $message, $additional_headers = [], $additional_params = '') { return DevSpecProbe::refused('send a mail'); } }
+        if (!function_exists('fsockopen')) { function fsockopen($hostname, $port = -1, &$error_code = null, &$error_message = null, $timeout = null) { $error_message = 'refused'; return DevSpecProbe::refused('connect to ' . $hostname); } }
+        if (!function_exists('pfsockopen')) { function pfsockopen($hostname, $port = -1, &$error_code = null, &$error_message = null, $timeout = null) { $error_message = 'refused'; return DevSpecProbe::refused('connect to ' . $hostname); } }
+        if (!function_exists('stream_socket_client')) { function stream_socket_client($address, &$error_code = null, &$error_message = null, $timeout = null, $flags = 4, $context = null) { $error_message = 'refused'; return DevSpecProbe::refused('connect to ' . $address); } }
+        if (extension_loaded('pcntl') && !function_exists('pcntl_exec')) { function pcntl_exec($path, $args = [], $env_vars = []) { return DevSpecProbe::refused('start a program (pcntl_exec)'); } }
+        if (extension_loaded('sockets') && !function_exists('socket_connect')) { function socket_connect($socket, $address, $port = null) { return DevSpecProbe::refused('connect to ' . $address); } }
+        if (extension_loaded('sockets') && !function_exists('socket_sendto')) { function socket_sendto($socket, $data, $length, $flags, $address, $port = null) { return DevSpecProbe::refused('send to ' . $address); } }
+        if (extension_loaded('curl') && !function_exists('curl_exec')) { function curl_exec($handle) { return DevSpecProbe::refused('connect to ' . parse_url((string) curl_getinfo($handle, CURLINFO_EFFECTIVE_URL), PHP_URL_HOST)); } }
+        if (extension_loaded('curl') && !function_exists('curl_multi_exec')) { function curl_multi_exec($multi_handle, &$still_running) { DevSpecProbe::refused('connect (curl_multi_exec)'); throw new Error('dev-spec: refused while the tests are reviewed: curl_multi_exec'); } } // (a client that waits for an answer would wait for ever)
     }
 
     // The clean run says whether the tests use a database: two runs at once would then trip over each other.

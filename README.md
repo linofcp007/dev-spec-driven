@@ -171,7 +171,7 @@ uses your Chrome or Edge).
 **Which tests are useless?** Ask it just like that (or `/spec-review tests`). In a copy of your project, each test runs with one
 thing broken for it alone. The answer is four lists: what may go, what may be merged, what must be strengthened, and code nobody
 would miss. "It never caught anything" is no reason to delete a test; staying green when the code breaks is. Nothing is deleted
-without your yes, and a test that protects money, data, security or an old bug is never on the way out. Jest, Vitest, PHPUnit and
+without your yes, and a test whose name or history says money, data, security or an old bug is never on the way out. Jest, Vitest, PHPUnit and
 `cargo test`; any git project, with or without `.specs/`. `/eval <feature> useless` asks the same of an AI feature's evals.
 
 **The autopilot.** `/executeTask <feature> --autopilot` (Claude Code 2.1.163 or later) lets the session run past "should

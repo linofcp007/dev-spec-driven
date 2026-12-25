@@ -24,7 +24,8 @@ test("the sum", () => { expect(total([10, 20], 10)).toBe(27); });
 test("the sum, again", () => { expect(total([10, 20], 10)).toBe(27); });
 test("the limit", () => { expect(total([100], 50)).toBe(50); expect(total([100], 51)).toBe(-5); });
 test("the label", () => { nobody(9); expect(label(3)).toBe("3 cm"); });
-test("checks nothing", () => { total([1], 5); label(2); });
+test("checks nothing", () => { total([1], 5); label(2); expect(true).toBe(true); });
+test("asks nothing", () => { total([1], 5); label(2); });
 test("only itself", () => { expect(1 + 1).toBe(2); });
 test("writes elsewhere", () => { fs.appendFileSync(process.env.FX_OUTSIDE_TEST, "x"); expect(label(1)).toBe("1 cm"); });
 test("red already", () => { expect(label(1)).toBe("no"); });
@@ -55,6 +56,9 @@ final class ShelfTest extends TestCase
     public function test_the_limit(): void { $this->assertSame(50, total([100], 50)); $this->assertSame(-5, total([100], 51)); }
     public function test_the_label(): void { nobody(9); $this->assertSame('3 cm', label(3)); }
     public function test_checks_nothing(): void { total([1], 5); label(2); $this->assertTrue(true); }
+    public function test_asks_nothing(): void { total([1], 5); label(2); $this->expectNotToPerformAssertions(); }
+    public function test_reaches_out(): void { $this->assertFalse(@file_get_contents('http://127.0.0.1:9/')); $this->assertSame('1 cm', label(1)); }
+    public function test_starts_a_program(): void { exec('echo x', $out); $this->assertSame('1 cm', label(1)); }
     public function test_only_itself(): void { $this->assertSame(2, 1 + 1); }
     public function test_writes_elsewhere(): void { file_put_contents(getenv('FX_OUTSIDE_TEST'), 'x', FILE_APPEND); $this->assertSame('1 cm', label(1)); }
     public function test_red_already(): void { $this->assertSame('no', label(1)); }
@@ -70,6 +74,7 @@ const RUST = {
 }
 pub fn label(n: i32) -> String { format!("{} cm", n) }
 pub fn nobody(n: i32) -> bool { n > 3 }
+pub fn connect() -> bool { std::net::TcpStream::connect("127.0.0.1:9").is_ok() }
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -82,7 +87,11 @@ mod tests {
     #[test]
     fn the_label() { nobody(9); assert_eq!("3 cm", label(3)); }
     #[test]
-    fn checks_nothing() { total(&[1], 5); label(2); }
+    fn checks_nothing() { total(&[1], 5); label(2); assert!(true); }
+    #[test]
+    fn asks_nothing() { total(&[1], 5); label(2); }
+    #[test]
+    fn reaches_out() { connect(); assert_eq!("1 cm", label(1)); }
     #[test]
     fn only_itself() { assert_eq!(2, 1 + 1); }
     #[test]
@@ -110,13 +119,14 @@ module.exports = ({ all, tmp, require, __dirname }) => {
     const outside = path.join(at, runner + "-outside.txt"), before = snap(p), said = [];
     const found = TR.findSuites(p), suite = found.ok && found.suites.find((s) => s.runner === runner);
     if (!suite) return all("1.65 test review, " + runner + ": the suite is found (" + js(found) + ")", { suite: false });
-    const r = await TR.reviewTests({ src: p, suite, files: found.files, extra: [], args: [], only: null, minutes: 5, jobs: 2, env: { ...process.env, FX_OUTSIDE_TEST: outside }, work: path.join(at, runner + "-work"), say: (x) => said.push(x) });
+    const o = { src: p, suite, files: found.files, extra: [], args: [], only: null, minutes: 5, jobs: 2, env: { ...process.env, FX_OUTSIDE_TEST: outside }, work: path.join(at, runner + "-work"), say: (x) => said.push(x) };
+    const asked = runner === "cargo" ? (await TR.reviewTests(o)).code : "rust-risk", r = await TR.reviewTests({ ...o, trustCrates: true });
     const names = (l) => (l || []).map((e) => words(e.name)).sort(), u = r.unknown || {}, fns = (r.functions || []).map((f) => f.name).sort();
-    const got = { remove: names(r.remove), merge: names(r.merge), look: names(r.look), outside: names(u.outside), red: (r.tests || {}).red, functions: fns, code: r.code, verdicts: r.verdicts };
+    const got = { remove: names(r.remove), merge: names(r.merge), look: names(r.look), strengthen: names(r.strengthen), outside: names(u.outside), red: (r.tests || {}).red, functions: fns, code: r.code, verdicts: r.verdicts };
     const rust = runner === "cargo";
     all("1.65 test review, " + runner + ": of one small shop, the one test that checks nothing may go, the copy may be merged, what writes elsewhere did so once (as it is, before anything was broken) and is not judged — " + js(got) + (r.ok ? "" : js(said)), {
-      ok: r.ok === true && r.done === true, remove: js(got.remove) === js(["checks nothing"]), merge: rust ? got.merge.length === 0 : got.merge.length === 1 && /^the sum/.test(got.merge[0]), look: js(got.look) === js(["only itself"]),
-      outside: rust || js(got.outside) === js(runner === "phpunit" ? [] : ["writes elsewhere"]), // (PHP refuses the write and the test goes on: only the user's own folders are said)
+      ok: r.ok === true && r.done === true, remove: js(got.remove) === js(["checks nothing"]), merge: rust ? got.merge.length === 0 : got.merge.length === 1 && /^the sum/.test(got.merge[0]), look: js(got.look) === js(["only itself"]), strengthen: js(got.strengthen) === js(["asks nothing"]), asked: asked === "rust-risk",
+      outside: js(got.outside) === js(rust ? ["reaches out"] : runner === "phpunit" ? ["reaches out", "starts a program"] : ["writes elsewhere"]), // (PHP refuses the write and the test goes on: only the user's own folders are said)
       red: got.red === 1, functions: fns.includes("nobody") && !fns.includes("total") && !fns.includes("label"),
       nothing: rust || fs.readFileSync(outside, "utf8") === "x", untouched: snap(p) === before,
     });

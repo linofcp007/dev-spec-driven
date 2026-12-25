@@ -7,8 +7,9 @@
  * turned round. Numbers and comparisons stay as they are, so no test is said to repeat another in Rust.
  *
  * The fence is in the text too: what writes, removes or starts something goes through `crate::__dsp_fence`, which refuses, while a test
- * runs, a path outside the review's own folder and any program. A function that opens files its own way (OpenOptions) makes the
- * tests that reach it not judged.
+ * runs, a path outside the review's own folder and any program. A function that goes out its own way (OpenOptions, a socket, one of those
+ * functions handed to another) makes the tests that reach it not judged. A crate the project uses is no text of its own: what it writes
+ * by itself nothing here stops, so a Rust suite is reviewed only once the user has accepted that (cli/test-review.js: rust-risk).
  */
 
 // The same length, comments, strings and chars as spaces: what is left is code.
@@ -101,10 +102,42 @@ const RE_CONST = /\b(?:const|static)\s+(?:mut\s+)?\w+\s*:[^;=]*=/g;
 const each = function* (re, s) { re.lastIndex = 0; for (let x; (x = re.exec(s));) yield x; };
 
 // What changes something outside → the fence's own function of that name.
-const RE_FS = /(?<![\w:])(?:std::)?fs::(write|remove_file|remove_dir_all|remove_dir|rename|copy|create_dir_all|create_dir|hard_link)(?=\s*\()/g;
-const RE_CREATE = /(?<![\w:])(?:std::fs::|fs::)?File::(create|create_new)(?=\s*\()/g;
-const RE_COMMAND = /(?<![\w:])(?:std::process::|process::)?Command::new(?=\s*\()/g;
-const RE_OPEN = /\bOpenOptions::new\s*\(|\bFile::options\s*\(|\b(?:tokio|async_std)::(?:fs|process)\b/;
+const FS = "write|remove_file|remove_dir_all|remove_dir|rename|copy|create_dir_all|create_dir|hard_link";
+const RE_OPEN = /\bOpenOptions::new\s*\(|\bFile::options\s*\(|\b(?:tokio|async_std)::(?:fs|process|net)\b|\b(?:set_permissions|set_times|symlink(?:_file|_dir)?|soft_link)\b|\b(?:Tcp|Udp|Unix)(?:Stream|Listener|Socket|Datagram)\b|\b(?:reqwest|ureq|hyper|isahc|attohttpc|curl|lettre|rusqlite|sqlx|diesel|fs_extra|trash|remove_dir_all|junction)::/;
+// `use std::{fs::{self as files, remove_file}, io};` → [["std::fs", "files"], ["std::fs::remove_file", "remove_file"], ["std::io", "io"]]
+function usesOf(tree, before = "") {
+  const s = tree.trim(), at = s.indexOf("{");
+  if (at < 0) {
+    const [name, as] = s.split(/\s+as\s+/), full = name.trim() === "self" ? before.replace(/::$/, "") : before + name.trim();
+    return name.trim() ? [[full.replace(/^::/, ""), (as || full.split("::").pop()).trim()]] : [];
+  }
+  const parts = [];
+  let n = 0, from = at + 1;
+  for (let i = from; i < s.length; i++) {
+    if (s[i] === "{") n++;
+    else if (s[i] === "}" && n-- === 0) { parts.push(s.slice(from, i)); break; } else if (s[i] === "," && !n) { parts.push(s.slice(from, i)); from = i + 1; }
+  }
+  return parts.flatMap((p) => usesOf(p, before + s.slice(0, at)));
+}
+// How this file names what the fence stands for → the patterns of its calls, and of those functions named without a call.
+function namesOf(m) {
+  const fs = new Set(["fs"]), file = new Set(["File"]), command = new Set(["Command"]), fns = new Map();
+  for (const x of each(/\buse\s+([^;]+);/g, m)) for (const [full, as] of usesOf(x[1])) {
+    if (full === "std::fs") fs.add(as);
+    else if (full === "std::fs::File") file.add(as);
+    else if (full === "std::process::Command") command.add(as);
+    else if (full === "std::fs::*") for (const f of FS.split("|")) fns.set(f, f);
+    else if (full.startsWith("std::fs::") && FS.split("|").includes(full.slice(9))) fns.set(as, full.slice(9));
+  }
+  const any = (l) => [...l].filter((s) => /^\w+$/.test(s)).join("|"), mod = `(?:std::)?(?:${any(fs)})::`, alone = any(fns.keys());
+  const named = alone ? `(?<![\\w:.])(?<!\\bfn\\s+)(${alone})` : "";
+  return {
+    fns, call: new RegExp(`(?<![\\w:])${mod}(${FS})(?=\\s*\\()`, "g"), alone: named ? new RegExp(named + "(?=\\s*\\()", "g") : null,
+    create: new RegExp(`(?<![\\w:])(?:${mod})?(?:${any(file)})::(create|create_new)(?=\\s*\\()`, "g"),
+    command: new RegExp(`(?<![\\w:])(?:std::process::|process::)?(?:${any(command)})::new(?=\\s*\\()`, "g"),
+    handed: new RegExp(`(?<![\\w:])${mod}(?:${FS})\\b(?!\\s*\\()|\\b(?:${any(file)})::create(?:_new)?\\b(?!\\s*\\()` + (named ? "|" + named + "\\b(?!\\s*[(:])" : "")),
+  };
+}
 // `fs` / `Command` alone may be another crate's: tokio's answers later (its files are "opened their own way"), clap's Command starts nothing
 const RE_ASYNC_FS = /\b(?:tokio|async_std)::(?:fs\b|\{[^}]*\bfs\b)/;
 const RE_STD_COMMAND = /\bprocess::(?:\{[^}]*\bCommand\b|Command\b)/;
@@ -120,7 +153,7 @@ function markRust(text, next) {
   const space = (i) => { while (/\s/.test(m[i] || "")) i++; return i; };
 
   const impls = [...each(/\bimpl\b[^{;]*?(?:\bfor\s+)?([A-Z]\w*)[^{;]*\{/g, m)].map((x) => { const at = x.index + x[0].length - 1; return [at, closing(m, at), x[1]]; });
-  const later = RE_ASYNC_FS.test(m), ownWay = later ? /\bfs::|\bFile::/ : RE_OPEN;
+  const later = RE_ASYNC_FS.test(m), N = namesOf(m), ownWay = (s) => RE_OPEN.test(s) || (later ? /\bfs::|\bFile::/ : N.handed).test(s);
   const fns = [];
   for (const x of each(/\bfn\s+(\w+)/g, m)) {
     if (within(skip, x.index)) continue;
@@ -139,7 +172,7 @@ function markRust(text, next) {
     places.push({ id, kind: answer === null ? "seen" : "fn", name: f.name, line: line(x.index) });
     let ask = answer === null ? `crate::__dsp(${id});` : `if crate::__dsp(${id}){return ${answer};}`;
     if (other !== null) { const too = next(); places.push({ id: too, kind: "answer", name: f.name, line: line(x.index) }); ask += `if crate::__dsp(${too}){return ${other};}`; }
-    edits.push([e + 1, ask + (ownWay.test(m.slice(e, end)) ? "crate::__dsp_fence::opens();" : "")]);
+    edits.push([e + 1, ask + (ownWay(m.slice(e, end)) ? "crate::__dsp_fence::opens();" : "")]);
   }
   for (const x of each(/\bif\b/g, m)) {
     if (within(skip, x.index)) continue;
@@ -156,13 +189,14 @@ function markRust(text, next) {
     places.push({ id, kind: "if", name: f.name, line: line(x.index) });
     edits.push([s, ` crate::__dsp(${id})!=(`], [e, ") "]);
   }
-  const fence = (re, name) => { for (const x of each(re, m)) if (!within(test, x.index)) edits.push([x.index, "crate::__dsp_fence::" + (name || x[1]), x.index + x[0].length]); };
-  if (!later) { fence(RE_FS); fence(RE_CREATE); }
-  if (RE_STD_COMMAND.test(m)) fence(RE_COMMAND, "command");
+  const imports = [...each(/\buse\s+[^;]+;/g, m)].map((x) => [x.index, x.index + x[0].length]);
+  const fence = (re, name) => { for (const x of re ? each(re, m) : []) if (!within(test, x.index) && !within(imports, x.index)) edits.push([x.index, "crate::__dsp_fence::" + (name || N.fns.get(x[1]) || x[1]), x.index + x[0].length]); };
+  if (!later) { fence(N.call); fence(N.alone); fence(N.create); }
+  if (RE_STD_COMMAND.test(m)) fence(N.command, "command");
   if (!edits.length) return { text, places };
   let out = "", at = 0;
   for (const [pos, s, to] of edits.map((e, i) => [...e, ...(e.length < 3 ? [e[0]] : []), i]).sort((a, b) => a[0] - b[0] || a[3] - b[3])) { out += text.slice(at, pos) + s; at = to; }
   return { text: out + text.slice(at), places };
 }
 
-module.exports = { markRust, maskRust, emptyOf, otherOf };
+module.exports = { markRust, usesOf, maskRust, emptyOf, otherOf };
