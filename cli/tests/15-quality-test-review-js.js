@@ -34,7 +34,7 @@ exports.run = async (T) => {
     await X.runnerOf(runner, { src: p, dir: p, pkg: ".", work: p, jobs: 1, args: [], env: process.env, real: new Map(), notes: {}, say() {} }).run({ files: null, out, probed: true, limitS: 300 });
     const stopped = [];
     X.readHits(out, { place(k, id) { said[id] = X.splitKey(k)[1]; }, way() {}, fence(k, what) { stopped.push(path.basename(X.splitKey(k)[0]), what.slice(0, 5)); } });
-    all("1.65 the probe, " + runner + ": what a beforeAll or an afterAll runs is no test's, a beforeEach's is its test's; a file that starts a program before any mark is the one stopped, never the one before (" + js([said, stopped]) + ")", { it: js(said) === js({ 1: "one", 2: "", 3: "d two", 4: "d two", 5: "" }), stopped: js(stopped) === js(runner === "jest" ? ["b.test.js", "start"] : []) }); // (Vitest: a process of its own, where nothing was broken yet)
+    all("1.65 the probe, " + runner + ": what a beforeAll or an afterAll runs is no test's (Jest: after the last test it is no set-up either), a beforeEach's is its test's; a file that starts a program before any mark is the one stopped, never the one before (" + js([said, stopped]) + ")", { it: js(said) === js({ 1: "one", 2: "", 3: "d two", 4: "d two", ...(runner === "jest" ? {} : { 5: "" }) }), stopped: js(stopped) === js(runner === "jest" ? ["b.test.js", "start"] : []) }); // (Vitest: a process of its own, where nothing was broken yet)
   });
   await Promise.all(jobs.map((f) => f()));
 

@@ -71,6 +71,15 @@ if (OUT && ROOT && !process.__dsp) {
     const state = stateKey && jestGlobal[stateKey];
     return state && !state.currentlyRunningTest ? "" : s.currentTestName || "";
   };
+  // No test left in the file: what an afterAll runs prepares none (one that closes a connection would make 360 files of 518 "set up").
+  const left = (b) => (b.children || []).some((c) => (c.type === "test" ? !c.startedAt : left(c)));
+  let gap = null, over = false; // the same answer until another test has run: the global, the last test's name
+  const finished = () => {
+    const state = stateOf && stateOf === jestGlobal && stateKey && jestGlobal[stateKey], last = state && jestGlobal.expect.getState().currentTestName;
+    if (!last) return false;
+    if (!gap || gap[0] !== jestGlobal || gap[1] !== last) { gap = [jestGlobal, last]; over = !!state.rootDescribeBlock && !left(state.rootDescribeBlock); }
+    return over;
+  };
   const vitestName = (task) => {
     const names = [];
     for (let t = task; t; t = t.suite) if (t.name && t.type !== "file" && !(t.filepath && !t.suite)) names.unshift(t.name);
@@ -114,6 +123,7 @@ if (OUT && ROOT && !process.__dsp) {
     return false;
   };
   const note = (id, kind) => {
+    if (!places) return;
     const had = places.get(id) || 0, bit = 1 << kind;
     if (had & bit) return;
     places.set(id, had | bit);
@@ -128,10 +138,10 @@ if (OUT && ROOT && !process.__dsp) {
     if (!known) {
       const [f, name] = now();
       begun = begun || !!name;
-      if (!plan) { number = numberOf(f, name); places = seen[number]; together(task, f); } else { broken = (name && plan[f] && plan[f][name.replace(/[\r\n]+/g, " ")]) || 0; since = Date.now(); calls = 0; limit = Math.min(LIMIT_MS, waits[f] || LIMIT_MS); }
+      if (!plan) { if (!name && finished()) places = null; else { number = numberOf(f, name); places = seen[number]; together(task, f); } } else { broken = (name && plan[f] && plan[f][name.replace(/[\r\n]+/g, " ")]) || 0; since = Date.now(); calls = 0; limit = Math.min(LIMIT_MS, waits[f] || LIMIT_MS); }
     }
     if (!plan) {
-      note(id, places.has(id) ? 3 : 0);
+      note(id, places && places.has(id) ? 3 : 0);
       return false;
     }
     if (broken === 0) return false;
