@@ -7,7 +7,7 @@ please respect them in every change:
   MCP server) and changes are merged locally. Never add a `.github/workflows/` directory.
 - **Zero runtime dependencies.** The MCP server, CLI and all scripts use only Node core (`fs`, `path`, `os`,
   `string_decoder`, `child_process`, `crypto`, `module` — the compile cache —, `worker_threads` — files.js's
-  readFileHeads —, `http` — cli/comment.js's page on 127.0.0.1 —, `https` / `net` / `tls` — cli/fence.js, the local proxy of `dev-spec buttons` —, `url` — probe.js's reading of a file: URL —, `util` / `dgram` / `timers` — the test review's probe —, built-in `fetch`). No `npm install`. Keep it that way.
+  readFileHeads —, `http` — cli/comment.js's page on 127.0.0.1 —, `https` / `net` / `tls` — cli/fence.js, the local proxy of `dev-spec buttons` —, `url` — probe.js's reading of a file: URL —, `util` / `dgram` / `timers` / `vm` — the test review's probe —, built-in `fetch`). No `npm install`. Keep it that way.
 - **Specs always live in `.specs/`.**
 
 ## Architecture in one line
