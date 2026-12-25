@@ -174,7 +174,7 @@ const lines = { onTestModuleEnd(m) {
   // How long each file's tests may wait in this run: { file: ms }, from what the marked suite took with nothing broken.
   const waitsOf = (plan) => {
     const took = ctx.notes.took || {}, files = new Set([...plan.keys()].map((t) => splitKey(t)[0])), all = [...plan.values()].every((id) => id === ALL);
-    return Object.fromEntries([...files].map((f) => { const [whole, longest] = took[f] || [0, 0]; return [f, all ? Math.max(WAIT_ALL_MS, 2 * longest) : Math.max(WAIT_ONE_MS, 2 * whole)]; }));
+    return Object.fromEntries([...files].map((f) => { const [whole, usual] = took[f] || [0, 0]; return [f, all ? Math.max(WAIT_ALL_MS, 4 * usual) : Math.max(WAIT_ONE_MS, 2 * whole)]; }));
   };
   const typescript = () => above(dir, pkg, "node_modules/typescript") || above(dir, ".", "node_modules/typescript");
   return {
@@ -214,7 +214,7 @@ const lines = { onTestModuleEnd(m) {
         if (!j.testResults.length) { say({ code: "no-result", exit: r.code, late: r.late, log }); continue; }
         for (const f of j.testResults) {
           const n = plain(f.name);
-          if (probed && !plan && f.endTime) (ctx.notes.took = ctx.notes.took || {})[n] = [Math.round(f.endTime - f.startTime), Math.round(Math.max(0, ...f.assertionResults.map((t) => t.duration || 0)))];
+          if (probed && !plan && f.endTime) (ctx.notes.took = ctx.notes.took || {})[n] = [Math.round(f.endTime - f.startTime), Math.round(f.assertionResults.map((t) => t.duration || 0).sort((a, b) => a - b)[f.assertionResults.length >> 1] || 0)];
           real.set(n, slash(path.relative(at, f.name)));
           for (const t of f.assertionResults) {
             const k = testKey(n, [...(t.ancestorTitles || []), t.title].filter(Boolean).join(" "));

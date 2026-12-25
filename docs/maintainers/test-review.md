@@ -52,7 +52,7 @@ test, look. Two facts make it cheap enough for a suite of thousands:
 - **A refusal is no answer.** In a round too the probe writes down what it refused: that test is `stopped` for that place — green, it would say
   "noticed nothing" of a deletion the fence hid. Red elsewhere, it keeps its verdict; without one it is `outside`.
 - **A wait has an end** (`waitsOf`, the probes' `setTimeout`): broken code never answers, and a test that gives itself two minutes takes them. With
-  everything broken each gets twice its file's longest test (1.5 s at least), with one place twice the whole file (5 s at least). One server's 6,170
+  everything broken each gets four times its file's usual test (1.5 s at least: a red too many there costs nothing), with one place twice the whole file (5 s at least). One server's 6,170
   tests took the whole time and gave no result before that.
 - **Everything broken at once is asked first**: one run of the suite, and a test still green there is likely to notice nothing. **silent** needs
   that AND min(24, all) places tried one at a time, all green. One place in four was not enough: a test of a refusal misses a function
