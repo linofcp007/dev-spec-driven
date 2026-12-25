@@ -293,6 +293,8 @@ exports.run = async ({ all, eq, spawnIn, runAsync, tmp, require, __dirname }) =>
         shared: { go: [], look: ["shared", "shared"], unknown: [] }, hooks: { go: [], look: ["shared"], unknown: [] }, lost: { go: [], look: [], unknown: ["unfound"] },
       }, "1.65 the lists: a silent test may go only when nothing leaves a doubt — a setup, a function with no other answer, a file not read, a hook's own code, a place that is not found; two of one name are told apart by their groups");
     }
+    const lanes = (database) => require(path.join(D, "runners.js")).runnerOf("phpunit", { dir: src, pkg: ".", work: src, src, jobs: 6, jobsGiven: true, args: [], env: {}, real: new Map(), notes: { database }, say() {} }).lanes();
+    eq([lanes(true), lanes(false)], [1, 6], "1.65 PHPUnit on a database: one run at a time, whatever --jobs says (two wait for each other's locks)");
     const RP = require(path.join(D, "report.js")), I = require(path.join(__dirname, "..", "mcp", "lib", "i18n.js"));
     const r = { suite: { folder: ".", runner: "jest" }, tests: { all: 9, green: 9, judged: 8, red: 0 }, done: false, probes: 40, functions: [{ file: "s.js", line: 3, name: "f", tests: 2 }], unread: ["big.js"], ...l };
     for (const lang of ["en", "pt", "es"]) {

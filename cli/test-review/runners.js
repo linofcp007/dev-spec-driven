@@ -246,7 +246,7 @@ function phpRunner(ctx) {
   // several paths on one command line: PHPUnit 11 and later
   let several = false;
   try { several = /function cliArguments\b/.test(fs.readFileSync(path.join(at, "vendor/phpunit/phpunit/src/TextUI/Configuration/Configuration.php"), "utf8")); } catch { /* another layout */ }
-  const lanes = () => (notes.database && !ctx.jobsGiven ? 1 : jobs); // one process each; two at once on one database trip over each other
+  const lanes = () => (notes.database ? 1 : jobs); // one process each; two at once on one database wait for each other's locks — whatever --jobs says
   const dirUrl = (p) => slash(p).replace(/\/?$/, "/");
   const once = async ({ files, plan, out, probed, limitS }, dead, res, n) => {
     const results = path.join(out, `results-${n}.txt`), log = path.join(out, `log-${n}.txt`), e = { ...env, DEV_SPEC_PROBE_RESULTS: results }, P = phpProgram(env);
