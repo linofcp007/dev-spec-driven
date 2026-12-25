@@ -309,6 +309,15 @@
       "added": "2026-11-27T01:02:20.330Z"
     },
     {
+      "identity": "0c0d52edce180b99f01ac67e1ce9f06f79c2e4f1332169d42b5fc26c9cc5ef27",
+      "match_id": "ebb64a2f01a33e24a1d3edbf594bc2b452eccb27725cfde63ed94ebcc16b0692",
+      "fingerprint": "c2daa578e04e6c2522297de3ed73f89c13e91ce26997b5b6f917536b473cd124",
+      "severity": "critical",
+      "title": "Detected calls to child_process from a function argument `cmd`. This could lead to a command injection if the input is user controllable.…",
+      "file_path": "cli/test-review/runners.js",
+      "added": "2026-12-25T18:45:59.492Z"
+    },
+    {
       "identity": "0c8931ff5065c321db26147ad0385cbd7f94c07ad5cb31d732b6c4fe9d5cffdb",
       "match_id": "125e197a41dbcf2df4e7e2b88033a76a3815c367169191e65da407fac062b247",
       "fingerprint": "d9ba08abe2c47f874ff6e5f4953b095256c647a8c9f22d0458bf02aae2afe051",
@@ -1288,6 +1297,15 @@
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/doctor.js",
       "added": "2026-11-27T01:02:20.330Z"
+    },
+    {
+      "identity": "30600535f2faa2b72cdd9b849d910f5a887897ee06fc4ae6d5d7eb54b37b2ebe",
+      "match_id": "d0cb015ed08ed809bf7d73091e0ebdef89083f48215d51f56cc4309b96504eb2",
+      "fingerprint": "baac20150b02d94884201173cc0d4bdc8db8e74c80e5355db2fa2b150de9e314",
+      "severity": "critical",
+      "title": "Detected calls to child_process from a function argument `ctx`. This could lead to a command injection if the input is user controllable.…",
+      "file_path": "cli/test-review/runners.js",
+      "added": "2026-12-25T18:45:59.492Z"
     },
     {
       "identity": "30f7146adf4027d6362298bc46289c8cbbe74e8f4c6767a55be4dfc9e0959128",
@@ -6868,6 +6886,15 @@
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "scripts/left-out-check.js",
       "added": "2026-12-21T13:30:54.993Z"
+    },
+    {
+      "identity": "e59d8610b24ec56233f7d67664d4d4eb115aea8fae15bd3465ed0d96acf8d429",
+      "match_id": "ba8b9455d5caff106a3138dbc734aa973996d5ed0897f4d9ed142baef82766c8",
+      "fingerprint": "6a07c3ac9445c2a7f7b38e2cb41863f7dbdb8064f46b0c6545775371b4b9e8b2",
+      "severity": "critical",
+      "title": "Found '$SPAWN' with '{shell: WIN}'. This is dangerous because this call will spawn the command using a shell process. Doing so propagates…",
+      "file_path": "cli/test-review/runners.js",
+      "added": "2026-12-25T18:45:59.492Z"
     },
     {
       "identity": "e5ce7cf3041d933a8735d8384b160e251fc53fbc956ea1ccd347f70e11201d80",
