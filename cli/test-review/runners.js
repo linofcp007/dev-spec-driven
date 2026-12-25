@@ -45,15 +45,17 @@ function killTree(c) {
   if (WIN) { try { fromPathOnly(() => spawnSync("taskkill", ["/T", "/F", "/PID", String(c.pid)], { windowsHide: true, stdio: "ignore", timeout: 15000 })); } catch { /* gone */ } } else { try { process.kill(-c.pid, "SIGKILL"); } catch { /* gone */ } }
 }
 const stopAll = () => { for (const c of running) killTree(c); };
-// → { code, late }: what it printed goes to the log, its whole tree ends at the limit.
-function exec(cmd, args, { cwd, env, log, limitS }) {
+// → { code, late, cut }: what it printed goes to the log, its whole tree ends at the limit — or when the review's own time is over (until,
+// → cut: what it had answered counts, the rest was not asked).
+function exec(cmd, args, { cwd, env, log, limitS, until }) {
   return new Promise((done) => {
     const fd = fs.openSync(log, "w");
     const c = fromPathOnly(() => spawn(cmd, args, { cwd, env, stdio: ["ignore", fd, fd], windowsHide: true, detached: !WIN }));
     running.add(c);
     let late = false, over = false;
-    const timer = setTimeout(() => { late = true; killTree(c); }, limitS * 1000);
-    const end = (code) => { if (over) return; over = true; running.delete(c); clearTimeout(timer); fs.closeSync(fd); done({ code, late }); };
+    const left = until ? Math.max(1000, until - Date.now()) : Infinity, cut = () => late && left < limitS * 1000;
+    const timer = setTimeout(() => { late = true; killTree(c); }, Math.min(left, limitS * 1000));
+    const end = (code) => { if (over) return; over = true; running.delete(c); clearTimeout(timer); fs.closeSync(fd); done({ code, late, cut: cut() }); };
     c.on("error", (e) => { fs.writeSync(fd, String(e)); end(null); });
     c.on("close", end);
     if (c.pid) try { os.setPriority(c.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* not allowed here */ }
@@ -193,7 +195,7 @@ const lines = { onTestModuleEnd(m) {
       }
       return places;
     },
-    async run({ files, plan, out, probed, limitS }) {
+    async run({ files, plan, out, probed, limitS, until }) {
       const e = { ...own.vars, ...env, ...(own.vars.TZ ? { TZ: own.vars.TZ } : {}) }, res = new Map();
       if (probed) Object.assign(e, { DEV_SPEC_PROBE_OUT: out, DEV_SPEC_PROBE_ROOT: work, NODE_OPTIONS: `--require "${slash(path.join(__dirname, "probe.cjs"))}"` });
       if (plan) {
@@ -210,8 +212,8 @@ const lines = { onTestModuleEnd(m) {
         const a = runner === "jest"
           ? ["--ci", "--json", "--outputFile=" + json, ...workers, "--cacheDirectory=" + path.join(work, "jest-cache"), "--reporters=default", "--reporters=" + path.join(__dirname, "results-jest.cjs"), ...args, ...(some.length ? ["--runTestsByPath", ...some] : [])]
           : ["run", "--config=" + config(), "--outputFile=" + json, ...workers, ...args, ...some];
-        const r = await exec(process.execPath, [bin, ...a], { cwd: at, env: { ...e, DEV_SPEC_PROBE_LINES: lines }, log, limitS }), j = readJson(json) || { testResults: linesOf(lines) };
-        if (!j.testResults.length) { say({ code: "no-result", exit: r.code, late: r.late, log }); continue; }
+        const r = await exec(process.execPath, [bin, ...a], { cwd: at, env: { ...e, DEV_SPEC_PROBE_LINES: lines }, log, limitS, until }), j = readJson(json) || { testResults: linesOf(lines) };
+        if (!j.testResults.length) { if (!r.cut) say({ code: "no-result", exit: r.code, late: r.late, log }); continue; }
         for (const f of j.testResults) {
           const n = plain(f.name);
           if (probed && !plan && f.endTime) (ctx.notes.took = ctx.notes.took || {})[n] = [Math.round(f.endTime - f.startTime), Math.round(f.assertionResults.map((t) => t.duration || 0).sort((a, b) => a - b)[f.assertionResults.length >> 1] || 0)];
@@ -248,7 +250,7 @@ function phpRunner(ctx) {
   try { several = /function cliArguments\b/.test(fs.readFileSync(path.join(at, "vendor/phpunit/phpunit/src/TextUI/Configuration/Configuration.php"), "utf8")); } catch { /* another layout */ }
   const lanes = () => (notes.database ? 1 : jobs); // one process each; two at once on one database wait for each other's locks — whatever --jobs says
   const dirUrl = (p) => slash(p).replace(/\/?$/, "/");
-  const once = async ({ files, plan, out, probed, limitS }, dead, res, n) => {
+  const once = async ({ files, plan, out, probed, limitS, until }, dead, res, n) => {
     const results = path.join(out, `results-${n}.txt`), log = path.join(out, `log-${n}.txt`), e = { ...env, DEV_SPEC_PROBE_RESULTS: results }, P = phpProgram(env);
     const ini = ["-d", "memory_limit=2G", "-d", "auto_prepend_file=" + path.join(__dirname, "probe.php")];
     if (probed) {
@@ -266,7 +268,7 @@ function phpRunner(ctx) {
       fs.writeFileSync(e.DEV_SPEC_PROBE_PLAN, JSON.stringify(o));
     }
     const some = (files || []).map((f) => real.get(f) || f);
-    const r = await exec(P.bin, [...P.ini, ...ini, "vendor/phpunit/phpunit/phpunit", "--extension", "DevSpecProbeExtension", "--order-by", "default", "--no-progress", "--no-results", "--do-not-cache-result", ...args, ...(some.length && (several || some.length === 1) && some.join(" ").length < LINE_MAX ? some : [])], { cwd: at, env: e, log, limitS });
+    const r = await exec(P.bin, [...P.ini, ...ini, "vendor/phpunit/phpunit/phpunit", "--extension", "DevSpecProbeExtension", "--order-by", "default", "--no-progress", "--no-results", "--do-not-cache-result", ...args, ...(some.length && (several || some.length === 1) && some.join(" ").length < LINE_MAX ? some : [])], { cwd: at, env: e, log, limitS, until });
     let open = null;
     for (const l of fs.existsSync(results) ? fs.readFileSync(results, "utf8").split("\n") : []) {
       if (!l) continue;
@@ -277,6 +279,7 @@ function phpRunner(ctx) {
       if (s === "started") open = k;
       else { if (open === k) open = null; if (!(res.get(k) === "failed" && s === "passed")) res.set(k, s); }
     }
+    if (r.cut) return null;
     const died = r.late || !/^[012]$/.test(String(r.code)) || open !== null;
     if (died && !(open && plan)) say({ code: "no-result", exit: r.code, late: r.late, log });
     return died && plan ? open : null;
@@ -345,7 +348,7 @@ function rustRunner(ctx) {
       }
       return places;
     },
-    async run({ plan, out, probed, limitS }) {
+    async run({ plan, out, probed, limitS, until }) {
       const e = { ...env, CARGO_TARGET_DIR: path.join(work, "target"), CARGO_TERM_COLOR: "never", RUST_BACKTRACE: "0", CARGO_PROFILE_DEV_DEBUG: "0", CARGO_PROFILE_TEST_DEBUG: "0" };
       if (probed) Object.assign(e, { DEV_SPEC_PROBE_OUT: slash(out), DEV_SPEC_PROBE_ROOT: work });
       const res = new Map(), took = ctx.notes.took = ctx.notes.took || {}, dead = new Set();
@@ -357,7 +360,7 @@ function rustRunner(ctx) {
           fs.writeFileSync(e.DEV_SPEC_PROBE_PLAN, [...plan].filter(([t]) => !dead.has(t)).map(([t, id]) => t + "\t" + id).join("\n") + "\n");
           fs.writeFileSync(e.DEV_SPEC_PROBE_WAITS, Object.entries(took).map(([bin, ms]) => bin + "\t" + Math.max(2 * WAIT_ONE_MS, 2 * ms)).join("\n") + "\n");
         }
-        const log = path.join(out, `log-${n}.txt`), r = await exec("cargo", ["test", "--offline", "--no-fail-fast", ...which, "--jobs", String(jobs), ...args], { cwd: at, env: e, log, limitS });
+        const log = path.join(out, `log-${n}.txt`), r = await exec("cargo", ["test", "--offline", "--no-fail-fast", ...which, "--jobs", String(jobs), ...args], { cwd: at, env: e, log, limitS, until });
         let bin = "";
         for (const l of fs.readFileSync(log, "utf8").split(/\r?\n/)) {
           const b = /^\s*Running (.+?) \((.+?)\)$/.exec(l), t = /^test (\S+)(?: - should panic)? \.\.\. (ok|FAILED|ignored)/.exec(l), s = /^test result: .* finished in ([\d.]+)s/.exec(l);
@@ -365,7 +368,7 @@ function rustRunner(ctx) {
           if (t) res.set(testKey(bin, t[1]), { ok: "passed", ignored: "skipped" }[t[2]] || "failed");
           if (s && probed && !plan) took[bin] = Math.round(Number(s[1]) * 1000);
         }
-        if (!res.size) say({ code: "no-result", exit: r.code, late: r.late, log });
+        if (!res.size && !r.cut) say({ code: "no-result", exit: r.code, late: r.late, log });
         // the tests that never ended took the rest of their program with them: it runs again without them
         const stuck = fs.readdirSync(out).filter((f) => /^hits-.*\.tsv$/.test(f)).flatMap((f) => fs.readFileSync(path.join(out, f), "utf8").split("\n")).filter((l) => l[0] === "?").map((l) => l.slice(1).split("\t").slice(0, 2).join("\t")).filter((t) => !dead.has(t));
         for (const t of stuck) dead.add(t);

@@ -57,7 +57,11 @@ test, look. Two facts make it cheap enough for a suite of thousands:
 - **Everything broken at once is asked first**: one run of the suite, and a test still green there is likely to notice nothing. **silent** needs
   that AND min(24, all) places tried one at a time, all green. One place in four was not enough: a test of a refusal misses a function
   that answers nothing (`fn`) and not one that answers yes (`answer`). The tests still green come next, alone (`this.about`): their files run
-  in seconds where the suite takes minutes, so a big suite has its answer before the time is over.
+  in seconds where the suite takes minutes, so a big suite has its answer before the time is over. The time asked for ends a round in the
+  middle too (`until`, → `cut`): what it had answered counts. Rust: probe.rs watches each test; one that waits twice its program's time ends the
+  program, counts as one that noticed, and the others run again without it.
+- **What runs between two tests is no test's**: Jest's `expect` still says the last one's name in an afterAll (its own state tells: `jestName`), Vitest
+  says the group's in a beforeAll. A suite whose set-up closes a connection after each file had the LAST test of 60 files listed as useless.
 - **The set-up every test shares is no test's subject** (`leaveOutCommon`): what nine in ten tests of five files or more run, and what runs
   before nine in ten files, leaves their reach. One hook in a set-up file gave 480 tests of 3 007 something to break, and nothing to notice.
 - **"May go" is what is left when no doubt is.** Out of it goes a silent test whose file sets up what it checks (`setup`), that runs a function

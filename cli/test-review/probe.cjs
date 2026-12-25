@@ -53,6 +53,13 @@ if (OUT && ROOT && !process.__dsp) {
 
   // ---- the test that is running → [its file as the runner names it, its full name | ""], or null: no runner in this process
   let jestGlobal = null; // the global of the test file a Jest worker runs now (it runs one at a time)
+  // Between two tests (a beforeAll, an afterAll) Jest's expect still says the name of the last one: whether one runs, its own state knows.
+  let stateOf = null, stateKey;
+  const jestName = (s) => {
+    if (stateOf !== jestGlobal || !stateKey) { stateOf = jestGlobal; stateKey = Object.getOwnPropertySymbols(jestGlobal).find((k) => k.description === "JEST_STATE_SYMBOL"); }
+    const state = stateKey && jestGlobal[stateKey];
+    return state && !state.currentlyRunningTest ? "" : s.currentTestName || "";
+  };
   const vitestName = (task) => {
     const names = [];
     for (let t = task; t; t = t.suite) if (t.name && t.type !== "file" && !(t.filepath && !t.suite)) names.unshift(t.name);
@@ -60,9 +67,9 @@ if (OUT && ROOT && !process.__dsp) {
   };
   const current = () => {
     const w = globalThis.__vitest_worker__ || (jestGlobal && jestGlobal.__vitest_worker__);
-    if (w) return [w.filepath || (w.current && w.current.file && w.current.file.filepath) || "", w.current ? vitestName(w.current) : ""];
+    if (w) return [w.filepath || (w.current && w.current.file && w.current.file.filepath) || "", w.current && w.current.type !== "suite" ? vitestName(w.current) : ""]; // (a group's beforeAll says the group)
     const e = jestGlobal && jestGlobal.expect, s = e && e.getState && e.getState();
-    return s && s.testPath ? [s.testPath, s.currentTestName || ""] : null;
+    return s && s.testPath ? [s.testPath, jestName(s)] : null;
   };
   // Vitest's tests that run at the same time: whose place was asked for can't be told, so each is written down as not judged.
   const mixed = new WeakSet();
@@ -90,7 +97,7 @@ if (OUT && ROOT && !process.__dsp) {
     const w = globalThis.__vitest_worker__ || (jestGlobal && jestGlobal.__vitest_worker__);
     let t = null, p = "";
     if (w) t = w.current || null;
-    else { const e = jestGlobal && jestGlobal.expect, s = e && e.getState && e.getState(); if (s) { t = s.currentTestName || null; p = s.testPath; } }
+    else { const e = jestGlobal && jestGlobal.expect, s = e && e.getState && e.getState(); if (s) { t = jestName(s) || null; p = s.testPath; } }
     if (t !== null && t === task && p === path1) return true;
     task = t; path1 = p;
     return false;

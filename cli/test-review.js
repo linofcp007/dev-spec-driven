@@ -217,7 +217,7 @@ async function reviewTests(o) {
     let asked = 0, noticed = 0;
     await Promise.all(plans.map(async (plan, k) => {
       const some = [...new Set([...plan.keys()].map((t) => splitKey(t)[0]))];
-      const { res, out } = await run("round-" + k, { probed: true, plan, limitS, files: some.length > all / 2 ? only : some, known: rec.tests });
+      const { res, out } = await run("round-" + k, { probed: true, plan, limitS, until: t0 + limit * 60000, files: some.length > all / 2 ? only : some, known: rec.tests });
       const stopped = stoppedIn(out, plan), got = new Map([...plan.keys()].filter((t) => res.has(t) && !stopped.has(t)).map((t) => [t, res.get(t) !== "passed"]));
       review.record(plan, got, stopped);
       for (const [t, red] of got) { asked++; if (red) noticed++; s.tried.push([t, plan.get(t), red ? 1 : 0]); }
