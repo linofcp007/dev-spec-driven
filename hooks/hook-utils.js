@@ -238,12 +238,170 @@ const RE_PATH_WORD = /"([^"]*)"|'([^']*)'|([^\s'"<>|;&()]+)/g;
 const RE_DIR_OPEN = /(?:^|[\s;&|{}])(?:-C|--work-tree|--chdir)[ \t]+\(/;
 const RE_GUARDED_SEG = /(?:^|[\\/])\.(?:specs|guardian)(?:[\\/]|$)/i;
 
+// ---- a cd target written through a variable (1.65.1) -------------------------------------------------------------------------------
+// `SP="C:/scratch"; cd "$SP/copy" && …`: the folder is written in the command itself, so it is read — a call that only did that was asked
+// about with the guard off (4,968 such commands in four days of one project's sessions). Read only where the value is CERTAIN; anything else is
+// null, and the target stays `unplaced` (it asks). Certain is:
+//   - the command's first statements, as long as each is only assignments (`NAME=word`, `export`; PowerShell `$name = "…"`) or a cd, ended by
+//     `;`, a line or `&&` — nothing there is skipped, repeated or run in another shell; what follows `cd … &&` counts only up to that list's end
+//     (the cd may fail);
+//   - past them, Bash alone, a name the rest of the command writes nowhere but as $NAME / ${NAME} — whatever sets it again has to write it —
+//     with no eval / source / . there (their text is not in the command), and not in quoted text another shell may be given.
+// Names a shell gives a meaning of its own (bash, zsh, PowerShell: the value read is not the one written, or it changes how cd reads).
+const RE_SHELLS_OWN = /^(?:_|BASH\w*|COMP\w*|ZSH\w*|HIST\w*|EPOCH\w*|PS\w*|PWD|OLDPWD|HOME|HOST|(?:CD|F|MAN|MAIL|MODULE_)?PATH|IFS|E?[UG]ID|P?PID|USERNAME|S?RANDOM|SECONDS|LINENO|SHLVL|SHELLOPTS|FUNCNAME|GROUPS|DIRSTACK|PIPESTATUS|OPTARG|OPTIND|REPLY|MAPFILE|COPROC|STATUS|ARGV|ARGS|INPUT|OPTIONS|ERRNO|ERROR|TTY|TRUE|FALSE|NULL|MATCHES|THIS|PROFILE)$/i;
+const MAX_VALUE = 4096; // (`A="$A$A"` forty times over)
+// One word of a command from i → { end, value (null: a part of it is not known), names (those it reads) }, or null: not a word this reads
+// (a substitution, an escape, a brace, a wildcard …).
+function shellWord(s, i, ps, vars) {
+  let out = "", known = true, j = i;
+  const names = [];
+  const put = (v) => { if (typeof v !== "string" || out.length + v.length > MAX_VALUE) known = false; else out += v; };
+  // $NAME / ${NAME}, and nothing after the bare form a shell could read as part of it (`$X:h`, `$X[1]`, `$x.Parent`)
+  const ref = (quoted) => {
+    const m = /^\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))/.exec(s.slice(j, j + 128));
+    if (!m) return false;
+    const next = s[j + m[0].length];
+    if (m[2] && next !== undefined && !(ps && !quoted ? /[\\/\s;]/ : /["\\/.$\s;&|)<>-]/).test(next)) return false;
+    const name = ps ? (m[1] || m[2]).toLowerCase() : m[1] || m[2];
+    const v = vars.get(name);
+    names.push(name);
+    put(typeof v === "string" && !quoted && !ps && /[\s*?[\]]/.test(v) ? null : v); // (Bash splits a bare one at its blanks, and globs it)
+    j += m[0].length;
+    return true;
+  };
+  // refused: a $, a backtick, %X%, a control character, a leading ~ (usable as text only); PowerShell's own: a wildcard (its cd expands one), a smart quote (it reads a quote)
+  const done = () => {
+    if (known && (/[\u0000-\u001f\u007f`$%]/.test(out) || /^~/.test(out) || !out || (ps && /[*?[\]\u2018-\u201f]/.test(out)))) known = false;
+    return j > i ? { end: j, value: known ? out : null, names } : null;
+  };
+  for (; j < s.length;) {
+    const c = s[j];
+    if (ps && j > i && (c === "'" || c === '"' || /["']/.test(s[i]))) return /[\s;|&)]/.test(c) ? done() : null; // (PowerShell: a string is a word of its own)
+    if (c === "'") {
+      const e = s.indexOf("'", j + 1);
+      if (e < 0 || (ps && s[e + 1] === "'")) return null;
+      put(s.slice(j + 1, e)); // (a $ there is no variable: refused below)
+      j = e + 1;
+    } else if (c === '"') {
+      for (j++; s[j] !== '"';) {
+        const d = s[j];
+        if (d === undefined || d === "\n" || d === "`") return null;
+        if (d === "$") { if (!ref(true)) return null; continue; }
+        if (d === "\\" && !ps) {
+          const e = s[j + 1];
+          if (e === undefined || e === "\n" || e === "$" || e === "`") return null;
+          put(e === "\\" || e === '"' ? e : d + e);
+          j += 2;
+          continue;
+        }
+        put(d);
+        j++;
+      }
+      j++;
+      if (ps && s[j] === '"') return null;
+    } else if (c === "$") {
+      if (!ref(false)) return null;
+    } else if (/[\w./:@+,\u00a1-\ud7ff-]/.test(c) || (c === "=" && j > i) || (c === "~" && j > i && /\w/.test(s[j - 1])) || (c === "\\" && ps)) { // (nor NBSP: a blank to PowerShell)
+      put(c);
+      j++;
+    } else break;
+  }
+  return done();
+}
+// A command's text without the bodies of its first 16 here-documents that end in it (what follows one that doesn't is its body).
+function endedHereTexts(text) {
+  let s = text;
+  for (let n = 0; n < 16; n++) {
+    const h = /(?<!<)<<(-?)[ \t]*(["']?)(\w+)\2([^\n]*)\n/.exec(s);
+    if (!h) break;
+    const from = h.index + h[0].length - 1, end = new RegExp("\\n" + (h[1] ? "\\t*" : "") + h[3] + "(?=\\n)").exec(s.slice(from));
+    if (!end) break;
+    s = s.slice(0, h.index) + h[4] + s.slice(from + end.index + end[0].length);
+  }
+  return s;
+}
+// → (start of a cd target's word) → its value, or null (not certain).
+function cdValues(command, ps) {
+  if (/CDPATH/i.test(command) || (!ps && command.includes("\r"))) return () => null; // (Bash takes a CR into the word)
+  const vars = new Map(), at = new Map();
+  const listOnly = new Set(), inList = new Set(); // (the names the && list being read sets — after a cd of it, and all)
+  const sticky = (re, i) => { re.lastIndex = i; return re.exec(command); };
+  const GAP = /(?:[ \t\r\n]|#[^\n]*)*/y, BLANK = /[ \t]*(?:(?<=[ \t])#[^\n]*)?\r?/y, END = /$|\n|;|&&/y;
+  const CD = ps ? /(?:cd|chdir|sl|set-location|push-location|pushd)[ \t]+(?:-(?:literalpath|path|lp):?[ \t]+)?/iy : /(?:cd|pushd)[ \t]+/y;
+  const SET = ps ? /\$([A-Za-z_]\w*)[ \t]*(=)[ \t]*/y : /([A-Za-z_]\w*)(=?)/y;
+  // what may follow a cd's one argument: the statement's end, a redirection, a pipe, a group's close
+  const closes = (j) => /^[ \t]*(?:$|[\r\n;&|)<>]|\d+[<>]|(?:[ \t]\}))/.test(command.slice(j, j + 64));
+  const listEnds = () => { for (const n of listOnly) vars.delete(n); listOnly.clear(); };
+  let i = 0, moved = false;
+  for (;;) {
+    i += sticky(GAP, i)[0].length;
+    let j = i, set = null;
+    const cd = sticky(CD, i);
+    if (cd) {
+      const from = i + cd[0].length, w = shellWord(command, from, ps, vars);
+      if (!w || !closes(w.end)) break;
+      at.set(from, w.value);
+      j = w.end;
+    } else {
+      const ex = ps ? null : sticky(/export[ \t]+/y, i);
+      // left to right, each value seen by the next — but `export A=… B="$A"`: its words are read before it sets any
+      set = [];
+      if (ex) j += ex[0].length;
+      for (let m; (m = sticky(SET, j));) {
+        j += m[0].length;
+        if (!m[2]) { if (ex) continue; j = m.index; break; } // (`export NAME`: its value stands; else the command's own word)
+        const w = shellWord(command, j, ps, vars);
+        if (w) j = w.end;
+        const name = ps ? m[1].toLowerCase() : m[1];
+        // (PowerShell: a string alone — a bare word there is a command)
+        const value = w && !(ps && !/["']/.test(command[m.index + m[0].length])) && !RE_SHELLS_OWN.test(name) && !(ex && w.names.some((n) => set.includes(n))) ? w.value : null;
+        set.push(name);
+        vars.set(name, value);
+        const gap = /^[ \t]+(?=[A-Za-z_])/.exec(command.slice(j, j + 64));
+        if (ps || !gap) break;
+        j += gap[0].length;
+      }
+      if (!set.length && !(ex && j > i + ex[0].length)) break;
+    }
+    j += sticky(BLANK, j)[0].length;
+    const end = sticky(END, j);
+    // (PowerShell: `$x = "…" && …` gives $x the whole chain's output. `NAME=x cmd` sets nothing: NAME is then written in the rest — `kept`)
+    if (!end || (ps && set && end[0] === "&&")) break;
+    for (const name of set || []) { inList.add(name); if (moved) listOnly.add(name); else listOnly.delete(name); }
+    if (cd) moved = true;
+    if (end[0] !== "&&") { listEnds(); inList.clear(); moved = false; }
+    i = j + end[0].length;
+    if (i >= command.length) break;
+  }
+  listEnds();
+  const tail = command.slice(i);
+  // a list not read to its end may end in `&`: the whole of it then ran in another shell
+  if (/(?<![&<>|])&(?![&>])/.test(tail)) for (const name of inList) vars.delete(name);
+  const settles = new Map(); // name → the rest of the command never sets it
+  const kept = (name) => {
+    if (!settles.has(name)) settles.set(name, !new RegExp("(?<!\\w)" + name + "(?!\\w)").test(tail.replace(new RegExp("\\$(?:" + name + "(?!\\w)|\\{" + name + "\\})", "g"), "")));
+    return settles.get(name);
+  };
+  const elsewhere = /(?<![\w$-])(?:eval|source)(?![\w-])|(?:^|[;&|\n({!]|\b(?:then|do|else|if|while|until|command|builtin)[ \t])[ \t]*\.[ \t]/.test(tail);
+  return (start) => {
+    if (at.has(start)) return at.get(start);
+    if (ps || elsewhere || start < i) return null;
+    // what is left of the text before it without the here-documents that ended, whole strings, escapes and comments: a << or a ' still
+    // open is text another shell may be given
+    const before = endedHereTexts(command.slice(i, start));
+    if (before.includes("<<") || before.replace(/\\[\s\S]|"[^"\\]*(?:\\[\s\S][^"\\]*)*"|'[^']*'|(?<![^\s;&|(])#[^\n]*/g, "").includes("'")) return null;
+    const w = shellWord(command, start, ps, vars);
+    return w && w.value !== null && w.names.length <= 8 && closes(w.end) && w.names.every(kept) ? w.value : null;
+  };
+}
+
 // The projects an approval-shaped tool call may act on, the session's own first-class: → [folders] (distinct: ≤ max the call names,
 // then the session's), for a raw read of each one's .specs/roadmap.json (each one with the guard on judges the call — approval-hook.js).
 // opts: { cwd (the payload's), env ({CLAUDE_PROJECT_DIR, SPEC_PROJECT_DIR}), named ([folders the call names: MCP projectDir, the edited
 // file's project]), command (a shell command: its --project values, SPEC_PROJECT_DIR= assignments — the folders themselves —, cd
 // targets — where the CLI acts from each: the probe's nearestProject, the CLI's own resolver walk — and the folder holding each
-// .specs/ / .guardian/ a word names: a nested project's guarded files —, and the folder git's -C / --work-tree or a --chdir names), max }.
+// .specs/ / .guardian/ a word names: a nested project's guarded files —, and the folder git's -C / --work-tree or a --chdir names), ps (it is
+// PowerShell's), max }.
 // The session's folders (the payload cwd — walked up like the CLI —, CLAUDE_PROJECT_DIR, SPEC_PROJECT_DIR) are Claude Code's / the
 // user's: read even on a network share. A network path the AGENT names is refused unless it lies on a share the session is on.
 function approvalProjects(opts = {}) {
@@ -266,6 +424,9 @@ function approvalProjects(opts = {}) {
     }
     try { return path.resolve(base || localBase || process.cwd(), h); } catch { return null; }
   };
+  // (1.65.1) a word of a Bash command: Git Bash's /c/… is the drive's folder (Node reads it as \c\… on this drive: a folder that isn't
+  // there, so the project at deny in it went unread)
+  const worded = (v, base) => named(process.platform === "win32" && !opts.ps && typeof v === "string" ? v.trim().replace(/^\/([A-Za-z])(?:\/|$)/, (m, d) => d.toUpperCase() + ":/") : v, base);
   const out = [];
   const add = (d) => { if (d) out.push(d); };
   let truncated = false; // (FX1) a bound below left a folder the call names unread — the hook asks (fail closed)
@@ -285,20 +446,26 @@ function approvalProjects(opts = {}) {
   const unreadable = (t) => /[$`%]/.test(t) || t.startsWith("(");
   if (RE_DIR_OPEN.test(command)) unplaced = true;
   if (command) {
-    for (const m of command.matchAll(RE_PROJECT_FLAG)) add(named(m[1] || m[2] || m[3], cwd));
-    for (const m of command.matchAll(RE_ENV_SET)) add(named(m[1] || m[2] || m[3], cwd));
+    for (const m of command.matchAll(RE_PROJECT_FLAG)) add(worded(m[1] || m[2] || m[3], cwd));
+    for (const m of command.matchAll(RE_ENV_SET)) add(worded(m[1] || m[2] || m[3], cwd));
     let base = cwd; // cd's chain: `cd a && cd b` ends in a/b (each also read from cwd)
     let n = 0;
+    let values = null; // (1.65.1) cdValues, read once a target needs it
     for (const m of command.matchAll(RE_CD)) {
       if (++n > 16) { truncated = true; break; }
-      const t = m[1] || m[2] || m[3];
+      let t = m[1] || m[2] || m[3];
       if (!t || t === "-") continue;
-      if (unreadable(t)) { unplaced = true; continue; }
+      if (unreadable(t)) {
+        if (!values) values = cdValues(command, opts.ps === true);
+        t = values(m.index + m[0].length - t.length - (m[3] ? 0 : 2));
+        // (on win32 a POSIX path that is no drive's — /tmp, /opt — is a folder of Git Bash's own: not placed)
+        if (!t || (process.platform === "win32" && !opts.ps && /^\/(?![A-Za-z](?:\/|$))/.test(t)) || !worded(t, base)) { unplaced = true; continue; }
+      }
       for (const b of new Set([base, cwd])) {
-        const d = named(t, b);
+        const d = worded(t, b);
         if (d) add(P.nearestProject(d) || d);
       }
-      const next = named(t, base);
+      const next = worded(t, base);
       if (next) base = next;
     }
     // the folders holding a .specs/ / .guardian/ a word names (≤ 16), each from the session's folder and the last cd target; (FX1,
@@ -316,7 +483,7 @@ function approvalProjects(opts = {}) {
       else if (set && !dirs.has(set) && dirs.size >= 16) truncated = true;
       else if (set && !dirs.has(set)) {
         dirs.add(set);
-        for (const b of new Set([base, cwd])) { const d = named(set, b); if (d) add(P.nearestProject(d) || d); }
+        for (const b of new Set([base, cwd])) { const d = worded(set, b); if (d) add(P.nearestProject(d) || d); }
       }
       const w = word.replace(/^-[^=\\/]*=/, "");
       // (or, on win32, an 8.3 alias of one: `cp evil sub/SPECS~1/guardian.cjs` acts on sub/ — specsParentOf reads it too)
@@ -327,7 +494,7 @@ function approvalProjects(opts = {}) {
       // unread, never dropped in silence
       if (parents.size >= 16) { truncated = true; continue; }
       parents.add(parent);
-      for (const b of new Set([cwd, base])) add(named(parent, b));
+      for (const b of new Set([cwd, base])) add(worded(parent, b));
     }
   }
   // the session's own folders always (≤ max of the call's — a command naming many folders never pushes them out), after the call's

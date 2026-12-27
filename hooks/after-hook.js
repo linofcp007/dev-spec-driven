@@ -158,7 +158,7 @@ function guardedProjects(payload) {
   if (!command) {
     try { named = [...new Set(P.mcpPathArgs(ti, HU.fileUriToPath).flatMap((p) => HU.editTargets(p, cwd)).filter((t) => /(?:^|[\\/])\.(?:specs|guardian)(?:[\\/]|$)/i.test(t)).map((t) => P.specsParentOf(t)))]; } catch { named = []; }
   }
-  const dirs = HU.approvalProjects({ cwd, env: sessionEnv(), named, command }).filter((d) => !HU.isNetwork(d));
+  const dirs = HU.approvalProjects({ cwd, env: sessionEnv(), named, command, ps: tool === "PowerShell" }).filter((d) => !HU.isNetwork(d));
   const out = [];
   for (const d of dirs) {
     const l = rawLevel(d);

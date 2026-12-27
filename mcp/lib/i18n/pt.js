@@ -2347,6 +2347,7 @@ const msg = {
       askNoHook: (list, command, held) => `dev-spec approval guard: recusado — as aprovações são da pessoa, e aqui não há como lhe perguntar: o hook de aprovação do plugin só corre no Claude Code, e este cliente MCP não oferece elicitation. Um agente não pode ${list} aqui. ` +
         (command ? `Pede ao utilizador que o execute ele próprio, no seu terminal: ${command}` : "Pede ao utilizador que faça ele próprio essa alteração, no seu editor ou terminal") +
         " — e espera por ele. Não tentes outra via (a ferramenta MCP, a CLI, um script ou uma edição dos ficheiros de .specs/)." + (held ? " " + held : " (meta.approvalGuard: ask.)"),
+      folderUnread: "(O guarda está desligado aqui: só pergunta porque esta chamada indica uma pasta que não conseguiu ler — dada por uma variável ou por uma substituição, por exemplo. Com o caminho completo escrito, a pasta é lida e, com o guarda dela desligado, nada é perguntado.)",
       held: (level, tracked) => `(meta.approvalGuard: ${level} — mantido pelo registo deste repositório, .git/.specs/roadmap.json; o .specs/roadmap.json desta cópia diz ${tracked}.)`,
       awayRaised: (held) => `${held || "(meta.approvalGuard: ask.)"} Recusado como em deny porque o utilizador ligou o autopilot do dev-spec em modo ausente nesta sessão — qualquer mensagem do utilizador termina o autopilot, e o guarda volta a perguntar.`,
       recordLowered: "Baixado também no registo deste repositório (.git/.specs/roadmap.json) — cada clone mantém o seu.",
