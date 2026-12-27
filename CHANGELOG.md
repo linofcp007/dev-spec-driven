@@ -3,6 +3,27 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.65.1] — 2026-12-27
+
+With the approval guard off, dev-spec no longer stops to ask just because a command enters its folder through a variable.
+
+### Fixed
+- **A question nobody had asked for.** `SP="C:/scratch"; cd "$SP/copy" && … approve …` was asked about even in a project with the
+  approval guard off: the guard did not read the folder behind `$SP`. It does now, when the same command says what the variable holds,
+  and answers as it does for the path written out: nothing with the guard off, a question at `ask`, a refusal at `deny`. Bash and
+  PowerShell. Where the value is not certain (a command's output, a condition, a loop, a value set again) it still asks.
+- **The question said the guard was at `ask` when it was off.** It now says the guard is off, that it asks only because it could not read
+  a folder, and that writing the full path avoids it.
+- **`/c/Users/…` is read as `C:/Users/…`** in a Git Bash command. A project at `ask` or `deny` that a command reached by that spelling,
+  from another folder, was not seen, and the call went through without a word.
+
+### Known limits
+- `git -C "$X"`, `--project "$X"` and a folder given by a command's output are not read: where the guard finds something to ask about
+  there, it asks.
+
+### Tests
+- `node mcp/test.js` 4576 assertions (was 4570), `node cli/test-cli.js` 851 (was 851).
+
 ## [1.65.0] — 2026-12-25
 
 Which tests are useless? Ask it in plain words. A test that never failed is not the answer — the question is whether it would.

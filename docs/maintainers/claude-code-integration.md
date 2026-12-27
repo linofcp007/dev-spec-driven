@@ -1233,6 +1233,19 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   `unplaced`: the hook runs the engine at `ask` at least instead of returning before it (`D=app; git -C $D checkout <old> -- .` from a
   monorepo's root, no project there), and the engine — which reads that folder as uncertain — asks only where it finds a guard-down
   (never a blind ask: one asked about 150 of the 4,001 legit git commands harvested from the owner's sessions, `cd "$X"` mostly).
+  **A cd target through a variable the command itself sets is read** (1.65.1, `cdValues`: `SP="…"; cd "$SP/x"` answers as the path
+  written out does — a `-C "$X"` is not read). Only a CERTAIN value counts, else the target stays `unplaced`: (a) the command's first
+  statements, while each is only assignments (`export` too) or a cd, ended by `;`, a line or `&&` (after `cd … &&` an assignment holds
+  only to that list's end: the cd may fail; a list left half read with a lone `&` after it holds nothing: the `&` takes it all to
+  another shell); (b) past them, in Bash alone, a name the rest of the command writes nowhere but as `$NAME` / `${NAME}`, with no
+  `eval` / `source` / `.`, and not inside a here-document or single quotes still open. A name a shell gives a meaning of its own
+  (`RE_SHELLS_OWN`), a `CDPATH`, `$X:h`, `$X[1]`, a bare value Bash would split or glob, and in PowerShell a second piece after a string
+  are not certain. On win32 a POSIX path that is no drive's (`/tmp`) stays unplaced. **Before widening it, compare with the real shells**:
+  random harmless commands, the `cd` replaced by a function that prints its argument — that found the `&&` list sent to the background
+  and PowerShell's `"$a"/x` (two arguments), which every hand-written row had missed. **A word of a Bash command that starts with
+  `/c/` is the drive's folder** (`worded`: a cd, `-C`, `--project`, a `.specs/` word); before, Node read it as `C:\c\…` and a project
+  at deny reached that way went unread. An ask made with every guard read off (`s.unread`: unplaced, truncated, an unreadable projectDir)
+  closes with `folderUnread` — the guard is off, the folder could not be read — never with `meta.approvalGuard: ask`.
   `unplaced` is those spellings only (`unreadable()`): a folder word the SHELL joins from quoted pieces or expands from a brace —
   `git -C ap"p" …`, `a''pp`, `{app,}`, PowerShell `@('app')` — is read as the literal text (another, nonexistent folder: no project,
   not unplaced) — Known limits (review 3, R3G-3, older than the round). The session's own folders are read on a share too; a network path

@@ -200,7 +200,7 @@ function failClosed(meta, why = "error", seconds) {
   try {
     const i18n = require(path.join(__dirname, "..", "mcp", "lib", "i18n.js"));
     const A = i18n.msg(i18n.normalizeLang(meta && typeof meta.lang === "string" ? meta.lang : "en")).approvalGuard;
-    reason = A.ask(A.action({ kind: "unreadable", why, seconds }), false, meta && meta.approvalGuard); // at deny it says so (it asks, never refuses)
+    reason = A.ask(A.action({ kind: "unreadable", why, seconds }), false, meta && meta.approvalGuard, meta && meta.unread === true ? A.folderUnread : null); // at deny it says so (it asks, never refuses)
   } catch {
     reason = undefined;
   }
@@ -292,13 +292,15 @@ function judge(payload, pre, opts) {
       else if (pd.dir) named.push(pd.dir);
     }
   }
-  const cands = HU.approvalProjects({ cwd, env: sessionEnv(), named, command: command || "" });
+  const cands = HU.approvalProjects({ cwd, env: sessionEnv(), named, command: command || "", ps: tool === "PowerShell" });
   const levels = levelsOf(cands);
-  const s = strictest(levels);
+  const s = strictest(levels), readLevel = s.level;
   // (FX1) a folder the call names past the candidates' bounds was not read (hook-utils approvalProjects' truncated): it may be a
   // project at deny — ask, whatever the read ones answer; (FX2, R2G-7) a folder git runs in that the reader cannot place (unplaced):
   // the engine judges the call at ask at least (it reads that folder as uncertain) — never a return before it
+  // — (1.65.1) unread: no project read has the guard on, and the ask says so, never `meta.approvalGuard: ask`
   if (older && (unreadableProject || cands.truncated || cands.unplaced) && s.level < 1) s.level = 1;
+  if (s.level > readLevel) s.unread = true;
   // (1.46 AUTO) the user's `--autopilot away` grant raises every ask to deny: nobody is there to answer it, and an ask can be answered
   // by a PermissionRequest hook, --permission-prompt-tool or an SDK host's callback. hooks/autopilot-hook.js awayRaise — the SESSION's
   // grant, never removed here (not grantOf: its prompt_id compare removes a grant, and this hook enforces). Stricter only: an off stays
@@ -367,7 +369,7 @@ function judge(payload, pre, opts) {
         // project (1.45): the folder this answer guards — where a git pathspec resolves to, the one .specs/ an exclude may remove
         if (!memos.has(dir)) memos.set(dir, {});
         const one = spec.approvalGuardDecision(payload, LEVELS[j.level], { lang: spec.projectLang(dir), meta: j.meta, resolveFeature,
-          uriPath: HU.fileUriToPath, projectUnreadable: unreadableProject, project: dir, held: j.held, away: j.away === true, later, memo: memos.get(dir), whole: false, proof, ...more });
+          uriPath: HU.fileUriToPath, projectUnreadable: unreadableProject, project: dir, held: j.held, unread: j.unread === true, away: j.away === true, later, memo: memos.get(dir), whole: false, proof, ...more });
         open = open || one.open === true;
         return one;
       };
@@ -406,12 +408,12 @@ function judge(payload, pre, opts) {
       }
       const done = (out) => ({ out, open });
       if (!r) return done(null);
-      if (r.decision !== "ask" && r.decision !== "deny") return done(older && cands.truncated ? failClosed(s.meta, "projects") : null);
+      if (r.decision !== "ask" && r.decision !== "deny") return done(older && cands.truncated ? failClosed(wordsOf(s), "projects") : null);
       const out = { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: r.decision, permissionDecisionReason: r.reason } };
       if (r.userNote) out.systemMessage = r.userNote; // deny: the reason goes to the agent — the user sees the command to run
       return { ...done(out), asked: r.decision === "ask" ? [...judgedDirs] : null };
     } catch {
-      return { out: known.level ? failClosed(known.meta) : null, open, failed: true };
+      return { out: known.level ? failClosed(wordsOf(known)) : null, open, failed: true };
     }
   }
 }
@@ -443,7 +445,9 @@ function needsDecision(raw, opts = {}) {
 }
 // What the worker tells the main thread once the strictest level is known (s = decide's): the level (0: silent on a failure) and the
 // meta the deadline's ask is worded from — at ask when the user's away grant raised it (s.away, 1.46: the ask never says deny).
-const knownOf = (s) => ({ level: s.level, meta: { lang: s.meta && typeof s.meta.lang === "string" ? s.meta.lang : undefined, approvalGuard: s.away === true ? "ask" : LEVELS[s.level] }, ...(s.stands ? { stands: s.stands } : {}) });
+const knownOf = (s) => ({ level: s.level, meta: { lang: s.meta && typeof s.meta.lang === "string" ? s.meta.lang : undefined, approvalGuard: s.away === true ? "ask" : LEVELS[s.level], ...(s.unread ? { unread: true } : {}) }, ...(s.stands ? { stands: s.stands } : {}) });
+// …and what an engine failure's ask is worded from: the project's own meta, but for a level only an unread folder gave (1.65.1)
+const wordsOf = (s) => (s.unread ? knownOf(s).meta : s.meta);
 
 module.exports = { decide, candidate, needsDecision, rawLevel, deadlineMs: HU.deadlineMs, knownOf, DEADLINE_MS: HU.DEADLINE_MS, STUCK_MS: HU.STUCK_MS, MAX_INPUT, MAX_PAYLOAD, WORKER_LIMITS: HU.WORKER_LIMITS };
 HU.runByDeadline({

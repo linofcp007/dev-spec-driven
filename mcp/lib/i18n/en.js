@@ -2478,6 +2478,8 @@ const msg = {
         (command ? `Stop and ask the user to run it themselves, in their own terminal: ${command}` : "Stop and ask the user to make that change themselves, in their own editor or terminal") +
         " — then wait for them. Do not retry it by another route (the MCP tool, the CLI, a script or an edit of .specs/ files)." + (held ? " " + held : " (meta.approvalGuard: ask.)"),
       // 1.46 the guards' floor (S1): the reason's closing parenthesis when the repository's record is what holds the level
+      // (1.65.1) the closing when no project read has the guard on and the hook asks for a folder it could not read (opts.unread)
+      folderUnread: "(The guard is off here: it asks only because this call names a folder it could not read — one given through a variable or a substitution, for example. With the full path written out, the folder is read, and nothing is asked when its guard is off.)",
       held: (level, tracked) => `(meta.approvalGuard: ${level} — held by this repository's record, .git/.specs/roadmap.json; this checkout's .specs/roadmap.json says ${tracked}.)`,
       // 1.46 (AUTO) a deny's closing clause when the approval hook RAISED the level from ask (the user's `--autopilot away` grant — the
       // hook says so, opts.away): what the guard is, why it refused, what lifts it. held: the record's clause for that ask (S1), or null.

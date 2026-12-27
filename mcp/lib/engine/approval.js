@@ -1195,7 +1195,8 @@ function approvalGuardDecision(payload, level, opts = {}) {
   // 1.46 opts.held = { level, tracked }: the repository's record is what holds the level — the reason's closing parenthesis says so (S1)
   // 1.46 (AUTO) raised (above): the reason then says what the guard is (ask, the record's clause for it) and why it refused (awayRaised),
   // never "meta.approvalGuard: deny"; an ask (a command it can't read) reads as at ask.
-  const held = approvalHeldText(A, opts.held, raised ? "ask" : lvl);
+  // (1.65.1) opts.unread: the hook asks with every guard it read off, for a folder it could not read — the closing says that, not `ask`
+  const held = opts.unread === true ? A.folderUnread : approvalHeldText(A, opts.held, raised ? "ask" : lvl);
   const closing = raised ? A.awayRaised(held) : held;
   const res = { decision, why: "approval", level: lvl, tool, actions, force, command, summary: text,
     reason: decision === "deny" ? (plain ? A.denyMcp(text, command, closing) : A.deny(text, command, closing)) : A.ask(text, force, raised ? "ask" : lvl, held) };
