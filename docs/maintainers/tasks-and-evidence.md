@@ -455,13 +455,15 @@ Engine: the `B5` block of `engine/evidence.js`.
   re-check (`recorded: true`, `couldNotRun: "exit-code"`; a red run already on record is kept). So is a failing run whose output
   shows the test never ran — `couldNotRunOutput()` (`CANT_RUN_OUTPUT` rows `[kind, pattern, runner]`, kinds `test` / `wsl` /
   `spawn`; literal, linear, NULs dropped): the runners' not-found / can't-load / no-tests phrases (node, python, pytest, jest,
-  vitest, mocha, npm / npx, make, PowerShell and Pester in EN / PT / ES, PHP, dash, go, cargo, dotnet, ruby, maven) and a test file
+  vitest, mocha, Playwright, npm / npx, make, PowerShell and Pester in EN / PT / ES, PHP, dash, go, cargo, dotnet, ruby, maven) and a test file
   that doesn't parse (a caret frame, then "SyntaxError:"). A new row needs its fixture in mcp/tests/09-evidence-runs.js (a row
   without one fails); mcp/tests/09-evidence.js times every pattern on 200 KB hostile inputs.
 - **An assertion that ran stays red.** The `test` kind never applies when `RE_ASSERTION_RAN` reads the output (never node `--test`'s
   FILE-level `not ok 1 - tests/x.test.js` — a known limit for a test named like a file) or `pesterRan()` does — unless a
   `RE_PESTER_NOT_RUN` line (a container or block failure) says no test ran, which is could-not-run on its own. A message quoting
-  "Cannot find module" (the code under test not written yet) stays red.
+  "Cannot find module" (the code under test not written yet) stays red. Playwright prints the test's own lines under a page that never
+  opened: where `RE_GOTO_REFUSED` reads, `RE_CODE_FRAME` takes them out first, or an `expect(` nobody ran would count (1.66). What no
+  pattern can tell is a wrong locator from a real red: the e2e pass has its red run read (subagent-execution.md, step 6).
 - **The summary keeps what the verdict re-reads** (completeTask and cantRunRecord read the stored summary): `summarizeRunOutput`
   keeps a could-not-run line, the caret frame (`RE_CARET_LINE` / `RE_SYNTAX_ERROR_LINE`) and, when what it keeps shows no run, the
   first `RE_ASSERTION_RAN` line; ANSI codes are dropped (`stripAnsi`).
@@ -1811,6 +1813,10 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   a PASS only with this walk's file, a FAIL row without one to the confirmation, the hook's refusals beside its fail-open
   crash or timeout), §5's untracked bytes against UNCHECKED's 3.5 s (one budget: past it before the untracked files,
   unchecked; after them, names only), away at ask in the autopilot paragraph, the ledger block (no new `Task N:` line).
+- **1.66 (the walk leaves a test)** — from a review of mobile-agent-testers and web-agent-testers (2027-01-01), whose walks end in a
+  recorded script: here a confirmed FAIL is two tasks, the test first (`expectFail`), then the fix. Only where the project runs
+  browser tests already: dev-spec installs nothing. No new T-ID: the criterion is planned, and `makesGreen` refuses an unplanned one.
+  Tried on a small bookings page whose own two tests were green with the defect there: red for the walk's reason, fixed, green.
 
 ### Evidence
 - **v1.12** — `_Verify:_` and the evidence verdict. A bare `{exitCode: 0}` was a valid record then — kept since as a legacy claim.
@@ -2242,6 +2248,9 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   as written, so after a merge the feature's own deferral marker was a warning, not the blocker (r149 CRITIQUE-DGX). R1-PROSE-05
   of 1.49: the failed gate's lists named one place once per finding (dev-guardian 3.24's one finding per kind of directive), and
   W's "+N more" counted the twins. The component-files timing row measures CPU time (it failed under load).
+- **1.66** — Playwright's runs that never happened were red proofs: "Error: No tests found." (jest's row wants ", exiting with code"),
+  a browser not installed, a `webServer` that never came up, the app not running. Found while trying the walk's test before anybody had
+  written it: the task ticked. Every wording is a real run's (@playwright/test 1.58.2, in Chrome, Firefox and WebKit), none from a document.
 
 ### Task dependencies and execution waves
 - **1.36** — +port's gate joined the bugfix gate as an execution refusal (its key `heldBy`; `waitsOn` stays a successful

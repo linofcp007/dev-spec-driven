@@ -42,7 +42,8 @@ The suspects come first: *does nothing* · *undoes itself* · *fails* · *can't 
 2. **The others.** Compare the name with what happened: "Save" that opens a page, "Export" that only closes a menu, "Delete"
    that would send a `GET`. The walk can't judge that; you can, from the list, without opening the code.
 3. **Tell the user in plain words**, worst first: which button, what it should do, what it does, why. Then ask what to fix.
-   In a feature with `.specs/`, a button that breaks a criterion is a `/spec-bugfix` or a task; elsewhere, fix one at a time and
+   In a feature with `.specs/`, a button that breaks a criterion is a `/spec-bugfix` or a task (its test first, where the project
+   runs browser tests: `subagent-execution.md` → The e2e pass, 6); elsewhere, fix one at a time and
    run the walk again.
 
 A suspect is a question, not a verdict: "does nothing" may be right (the tab already open, "Refresh" with nothing new). A link to `#`

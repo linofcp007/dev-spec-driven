@@ -414,6 +414,19 @@ exports.run = async ({
         has(refW("workflows.md"), "| `/spec-review e2e` | Optional, every task done, after every review is back:", "No such server, no running app or no subagent tool → skipped, never a pass. It ticks nothing and records no run. | `references/subagent-execution.md` |"),
       index: has(refW("index.md"), "the e2e pass (every criterion walked in a browser)"),
     });
+    // 1.66: the walk leaves a test — where the project runs browser tests, a confirmed FAIL is the test first (red for the walk's own
+    // reason), then the fix; no runner is installed for it, and a PASS leaves nothing. The engine's side: 09-evidence-runs.js.
+    all("1.66: the e2e pass leaves a test of a confirmed FAIL where the project runs browser tests — red first, read before the fix —, and installs nothing where it does not", {
+      when: has(pass, "**The walk leaves a test.** Does the project already run browser tests (testing.md's E2E line, a `playwright.config.*` or `cypress.config.*`, a script that starts them)?"),
+      two: has(pass, "Then the gap is two tasks: first the test (`expectFail: true`), then the fix (`depends` on it), both with the same `verify`"),
+      made: has(pass, "The test is the confirmed steps, one action each, and what the criterion promises as its assertion", "has the criterion's ID in its name (no new T-ID: the criterion has its row)"),
+      red: has(pass, "**Read its red run before the fix:** it must show what the walk saw. A control the walk used and the test never found is a mistake in the test, not the bug."),
+      none: has(pass, "No browser tests in the project → say so with the proposal and install nothing: one task, its repro steps in it. A PASS leaves no test."),
+      command: has(reviewCmd, "where the project runs browser tests, a test made from its steps comes first."),
+      rows: has(refW("workflows.md"), "where the project runs browser tests, a test made from its steps first, then the fix."),
+      buttons: has(refW("button-walk.md"), "(its test first, where the project runs browser tests: `subagent-execution.md` → The e2e pass, 6)"),
+      never: has(refW("verification.md"), "jest and Playwright \"No tests found\"", "\"net::ERR_CONNECTION_REFUSED\""),
+    });
     // 1.46 (E2E, the first run against a real browser server — @playwright/mcp 0.0.86): what the run corrected in the protocol, and
     // the e2e hook said with its limits — a speed bump on typed navigation, never "the one origin"; the closed-list and onFailure
     // forms it does NOT have (10-guards-e2e-hook.js pins the hook; its prose differential reads step 5's file name from here).

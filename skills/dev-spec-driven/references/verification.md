@@ -159,7 +159,8 @@ green (the fix), not to this one.
 - Exit **126 / 127 / 9009** means the command could not run at all (not executable / not found) — no red test; it is
   refused like a failed run (`couldNotRun: "exit-code"`). So is a failing run whose output shows the test never ran — a
   missing test file, module or script, nothing collected (node "Could not find", "Cannot find module", python "can't open
-  file", pytest "no tests ran" / "error during collection", jest "No tests found", npm "Missing script" / `E404`, npx "could
+  file", pytest "no tests ran" / "error during collection", jest and Playwright "No tests found", a browser Playwright doesn't
+  find, an app that isn't running ("net::ERR_CONNECTION_REFUSED", a `webServer` that never came up), npm "Missing script" / `E404`, npx "could
   not determine executable to run", `python -m <runner>` "No module named …", PHP "Could not open input file", dash "sh: 0:
   cannot open", go "cannot find main module" / "go.mod file not found", cargo "could not find `Cargo.toml`", dotnet
   `MSB1003` / `MSB1009`, ruby "cannot load such file", maven "there is no POM", a test file that doesn't parse — a

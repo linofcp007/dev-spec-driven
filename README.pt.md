@@ -164,7 +164,9 @@ apontado antes de ele custar uma ronda de correções (cerca de 2–3× os token
 anulado: um hook compara o que o git vê quando ele arranca e quando termina. Com todas as tarefas feitas, o
 `/spec-review <feature> e2e` percorre cada critério na tua aplicação a correr através de um MCP do Playwright que tu
 acrescentas (o agente `spec-e2e-tester`, corrido contra o `@playwright/mcp` 0.0.86; um hook mantém as capturas de ecrã
-dele na pasta de evidências da feature e a navegação que ele escreve na tua máquina ou na origem da aplicação).
+dele na pasta de evidências da feature e a navegação que ele escreve na tua máquina ou na origem da aplicação). Se o
+projeto já corre testes no browser, uma falha confirmada passa a ser um deles antes de ser corrigida: daí em diante, os teus
+testes repetem esse percurso sozinhos.
 
 **Os botões, a tua opinião, o teu cliente.** O `/spec-review buttons <url>` carrega em cada botão e link de um ecrã a
 correr — qualquer aplicação, com ou sem `.specs/` — e diz quais não fazem nada, falham ou se anulam a si próprios; o que

@@ -158,7 +158,8 @@ fix round (about 2–3× the tokens; adapted from [obra/superpowers](https://git
 or verifier that changes the repository is void: a hook compares what git sees when it starts and when it stops. Once
 every task is done, `/spec-review <feature> e2e` walks each criterion in your running app through a Playwright MCP you
 add (the `spec-e2e-tester` agent, run against `@playwright/mcp` 0.0.86; a hook keeps its screenshots in the feature's
-evidence folder and its typed navigation on your machine or the app's origin).
+evidence folder and its typed navigation on your machine or the app's origin). Where your project already runs browser
+tests, a failure it confirms becomes one of them before it is fixed, so your suite repeats that walk by itself.
 
 **The buttons, your say, your client.** `/spec-review buttons <url>` presses every button and link of a running screen —
 any app, with or without `.specs/` — and says which do nothing, fail or undo themselves; what they would send is cut before it
