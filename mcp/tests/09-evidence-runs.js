@@ -98,6 +98,9 @@ exports.run = async ({ ok, all, S, tmp, __dirname, require }) => {
   // collection error.
   {
     const BS = String.fromCharCode(92);
+    // 1.66: Playwright's report of a page that never opened, the test's own lines printed under it (an expect( nobody ran)
+    const GOTO = (why) => "  1) tests/e2e/booking.spec.js:3:1 › US-1.AC-2 walk\n\n    Error: page.goto: " + why + "\n    Call log:\n      - navigating to 'http://127.0.0.1:4173/', waiting until 'load'\n\n" +
+      "    > 4 |   await page.goto('/');\n        |              ^\n      5 |   await page.getByLabel('Number plate').fill('45TX81');\n      6 |   await expect(page.getByLabel('Customer')).toHaveValue('');\n        at /p/tests/e2e/booking.spec.js:4:14\n\n  1 failed";
     const FIX = {
       "wsl relay": ["<3>WSL (10 - Relay) ERROR: CreateProcessCommon:818: execvpe(/bin/bash) failed: No such file or directory"],
       "wsl execvpe": ["execvpe(/bin/bash) failed: No such file or directory"],
@@ -112,6 +115,11 @@ exports.run = async ({ ok, all, S, tmp, __dirname, require }) => {
       "pytest nothing collected": ["=== no tests ran in 0.01s ==="],
       "jest no tests": ["No tests found, exiting with code 1"],
       "vitest / mocha no test files": ["No test files found, exiting with code 1"],
+      "Playwright no tests": ["Error: No tests found.", "Error: No tests found.\nMake sure that arguments are regular expressions matching test files."],
+      "Playwright no browser": ["    Error: browserType.launch: Executable doesn't exist at /p/browsers/chromium_headless_shell-1208/chrome-headless-shell", "    Error: browserType.launch: Chromium distribution 'chrome' is not found at /opt/google/chrome/chrome"],
+      "Playwright web server": ["Error: Process from config.webServer was not able to start. Exit code: 1", "Error: Timed out waiting 60000ms from config.webServer.",
+        "Error: http://127.0.0.1:4173 is already used, make sure that nothing is running on the port/url or set reuseExistingServer:true in config.webServer."],
+      "Playwright app not running": [GOTO("net::ERR_CONNECTION_REFUSED at http://127.0.0.1:4173/"), GOTO("NS_ERROR_CONNECTION_REFUSED"), GOTO("Could not connect to server")],
       "npm missing script": ['npm ERR! Missing script: "test"', 'npm error Missing script: "test"'],
       "make missing target": ["make: *** No rule to make target 'test'.  Stop."],
       "npm no package.json": ["npm ERR! code ENOENT", "npm error code ENOENT"],
@@ -154,10 +162,26 @@ exports.run = async ({ ok, all, S, tmp, __dirname, require }) => {
       "SyntaxError: Unexpected token x in JSON at position 0\n    at JSON.parse (<anonymous>)\n    at parseConfig (/p/src/config.js:3:15)", "sh: 1: npm: not found"];
     const redWrong = red.filter((o) => S.couldNotRunOutput(o) !== null);
     ok(!redWrong.length, "1.24 r6 D5 / D8: a run where an assertion ran stays red even when it quotes a could-not-run phrase; a runtime SyntaxError (JSON.parse, no caret frame) is no could-not-run (wrong: " + js(redWrong) + ")");
+    // 1.66: a browser test that RAN and failed is the red proof, next to another test of the run whose page never opened too: one
+    // assertion that ran is enough. (A control the test never found reads the same: only who reads the failure can tell — the e2e
+    // pass, step 6, says so.)
+    const ranRed = "  1) tests/e2e/booking.spec.js:9:1 › US-1.AC-2 walk\n\n    Error: expect(locator).toHaveValue(expected) failed\n\n    Locator:  getByLabel('Customer')\n    Expected: ''\n    Received: 'Rui Meireles'\n" +
+      "\n    > 12 |   await expect(page.getByLabel('Customer')).toHaveValue('');\n         |                                             ^\n\n  1 failed\n";
+    const refused = GOTO("net::ERR_CONNECTION_REFUSED at http://127.0.0.1:4199/");
+    const pwWrong = [ranRed, ranRed + refused, refused + "\n" + ranRed].filter((o) => S.couldNotRunOutput(o) !== null);
+    ok(!pwWrong.length, "1.66: a Playwright test that ran and failed stays red, next to one whose page never opened too (wrong: " + js(pwWrong.map((o) => o.slice(0, 80))) + ")");
+    const dp = proj("playwright-red");
+    const fp = S.createFeature(dp, "Walk", ["core"], "", undefined, "en");
+    fs.writeFileSync(path.join(fp.dir, "tasks.md"), "- [ ] 1. Write the browser test of US-1.AC-2 _Verify: npx playwright test -g walk_\n  - _Expect: fail_\n");
+    const say = (summary) => { const r = S.completeTask(dp, fp.slug, 1, { command: "npx playwright test -g walk", exitCode: 1, summary }); return [r.ok, r.couldNotRun || null, r.redRecorded || null]; };
+    const pw = { none: say(FIX["Playwright no tests"][1]), browser: say(FIX["Playwright no browser"][0]), down: say(FIX["Playwright app not running"][0]), red: say(ranRed) };
+    ok(js([pw.none, pw.browser, pw.down]) === js(Array(3).fill([false, "output", null])) && js(pw.red) === js([true, null, true]),
+      "1.66: an _Expect: fail_ task refuses a Playwright run with no test, no browser or no app behind it, and takes the run whose assertion failed (got " + js(pw) + ")");
     // the new rows stay linear on 200 KB hostile inputs
     const N = 200000;
     const heads = ["python3: No module named", "python", "Could not open input file: ", "npm ERR! code ", "could not determine", "sh: 1: ", "sh: ", "go: ", "could not find `Cargo.toml` in", "error MSB100",
-      "cannot load such file -- ", "there is no POM", "^", "#   ^", "^\n\n", "Interrupted: 1 error", "not ok 1 - ", "not ok 1 - a.js"];
+      "cannot load such file -- ", "there is no POM", "^", "#   ^", "^\n\n", "Interrupted: 1 error", "not ok 1 - ", "not ok 1 - a.js",
+      "Error: ", "Error: No tests found.", "browserType.launch: ", "browserType.launch: Chromium distribution '", "page.goto: net::ERR_CONNECTION_REFUSED\n  1", "page.goto: net::ERR_CONNECTION_REFUSED\n  1 |"];
     const slow = [];
     for (const h of heads) for (const fill of [" ", "\t", "a", "^", "#", "\n", "1", "."]) {
       const s = h + fill.repeat(N) + "x";

@@ -791,6 +791,15 @@ only the criteria and the screen (adapted from batuta's tester, MIT). Every task
    steps, `spec_append_tasks` on the user's yes, the tasks re-approved — or `/spec-change <feature> impact`); once fixed,
    walk those criteria again. Not confirmed → `E2E: unconfirmed — <ID>`. NOT TESTED and BLOCKED rows keep their reasons —
    never passes.
+   **The walk leaves a test.** Does the project already run browser tests (testing.md's E2E line, a `playwright.config.*` or
+   `cypress.config.*`, a script that starts them)? Then the gap is two tasks: first the test (`expectFail: true`), then the fix
+   (`depends` on it), both with the same `verify` — the command that runs that test alone, by its name. The test is the confirmed
+   steps, one action each, and what the criterion promises as its assertion; it finds each control as the walk named it (role and
+   name, label), sits with the project's other browser tests and has the criterion's ID in its name (no new T-ID: the
+   criterion has its row). **Read its red run before the fix:** it must show what the walk saw. A control the walk used and the
+   test never found is a mistake in the test, not the bug. From then on the suite repeats that walk by itself, with no model. No
+   browser tests in the project → say so with the proposal and install nothing: one task, its repro steps in it. A PASS leaves
+   no test.
 7. **Ledger** `E2E: 9/11 pass · 1 fail (confirmed) · 1 unwalked (NFR-1: a response time)` and show it with the merge
    summary at the `execution` sign-off, as ledgered — `unwalked` counts the NOT TESTED rows: "not tested" in a closing
    message reads as an admission and silences the evidence gate on every claim around it. A walk is a review, never a task's evidence: it ticks nothing and records no run (a

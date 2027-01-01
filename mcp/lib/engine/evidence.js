@@ -1080,6 +1080,13 @@ const CANT_RUN_OUTPUT = [
   ["test", /\bno tests ran in \d/, "pytest nothing collected"], // pytest: nothing collected (exit 5)
   ["test", /\bNo tests found, exiting with code \d/, "jest no tests"], // jest
   ["test", /\bNo test files found\b[^\n]{0,200}/i, "vitest / mocha no test files"], // vitest / mocha
+  // Playwright Test (exit 1 in each): a file, a folder or a `-g` name that matches nothing; a browser that is not installed
+  // (its own, or the Chrome / Edge of `channel`); the app its config starts that never came up, or whose port is taken; the app
+  // not running at all. The last one prints the test's code around the line, `expect(` in it (RE_GOTO_REFUSED, below).
+  ["test", /^[ \t]*Error: No tests found\.(?=\s|$)/m, "Playwright no tests"],
+  ["test", /\bbrowserType\.launch: (?:Executable doesn't exist at|[^\n']{1,40} distribution '[^'\n]{1,60}' is not found at)[^\n]{0,200}/, "Playwright no browser"],
+  ["test", /^[ \t]*Error: [^\n]{1,300}\bconfig\.webServer\b[^\n]{0,80}/m, "Playwright web server"],
+  ["test", /\bpage\.goto: (?:net::ERR_CONNECTION_REFUSED|NS_ERROR_CONNECTION_REFUSED|Could(?: not|n't) connect to)\b[^\n]{0,200}/, "Playwright app not running"],
   ["test", /\bMissing script: [^\n]{0,120}/, "npm missing script"], // npm run / npm test without that script
   ["test", /\bNo rule to make target [^\n]{0,200}/, "make missing target"], // make <missing target>
   ["test", /\bnpm (?:ERR!|error) (?:code )?ENOENT\b/, "npm no package.json"], // npm with no package.json
@@ -1142,11 +1149,16 @@ const RE_ASSERTION_RAN = /^[ \t]*not ok \d{1,9}(?!\d)(?! - [^\r\n]{0,500}\.[cm]?
 // test ran (RE_ASSERTION_RAN's "[-] <test> 12ms"…), such a line alone shows the run never exercised the test (couldNotRunOutput).
 const RE_PESTER_FAILED = /^[ \t]*(?:Tests Passed: \d{1,9}, |Passed: \d{1,9} )Failed: [1-9]/m;
 const RE_PESTER_NOT_RUN = /^[ \t]*(?:Container failed: [1-9]|BeforeAll \\ AfterAll failed: [1-9]|\[-\] (?:Error occurred in |Discovery in )[^\r\n]{0,300}|\[-\] (?:Describe|Context) [^\r\n]{1,500}? failed[ \t]{0,40}$)/m;
+// Playwright prints the lines around the one that failed: `    > 4 |   await page.goto("/");`, and `expect(` two lines below it is code nobody
+// ran. Where the app refused the connection those lines are left out before asking whether an assertion ran; another test's own failed
+// assertion ("Error: expect(locator).toHaveValue(expected) failed") stands outside them, and the run stays red.
+const RE_GOTO_REFUSED = CANT_RUN_OUTPUT.find((row) => row[2] === "Playwright app not running")[1];
+const RE_CODE_FRAME = /^[ \t]{0,40}(?:>[ \t]{0,8})?\d{1,6} \|[^\r\n]*/gm;
 const pesterRan = (s) => RE_PESTER_FAILED.test(s) && !RE_PESTER_NOT_RUN.test(s);
 function couldNotRunOutput(output) {
   const s = stripAnsi(String(output == null ? "" : output).slice(0, 200000).replace(/\u0000/g, ""));
   if (!s.trim()) return null;
-  const ran = RE_ASSERTION_RAN.test(s) || pesterRan(s);
+  const ran = RE_ASSERTION_RAN.test(RE_GOTO_REFUSED.test(s) ? s.replace(RE_CODE_FRAME, "") : s) || pesterRan(s);
   const one = (m) => m[0].trim().replace(/\s+/g, " ").slice(0, 160);
   for (const [kind, re] of CANT_RUN_OUTPUT) {
     if (kind === "test" && ran) continue;

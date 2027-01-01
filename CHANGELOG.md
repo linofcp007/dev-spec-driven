@@ -3,6 +3,30 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.66.0] — 2027-01-01
+
+What a walk in the browser finds is not lost: it becomes a test that repeats it by itself.
+
+### Added
+- **The walk leaves a test.** `/spec-review <feature> e2e` walks each criterion in the running app. Where your project already runs
+  browser tests (Playwright, Cypress, a script of yours), a failure a second tester confirms is now proposed as two tasks: first a test
+  made from its steps, which has to fail for the reason the walk saw, then the fix, which has to make it pass. From then on your suite
+  repeats that walk with no model. Where the project has no browser tests it installs nothing and proposes one task, as before. A
+  criterion that passed leaves no test.
+
+### Fixed
+- **A Playwright run that tested nothing counted as the failing test.** A task that asks for a test written first was ticked when
+  Playwright found no test at all ("Error: No tests found."), had no browser to open, or when the app was not running or its `webServer`
+  never came up. Each is now refused with the reason, as with the other runners. A test that ran and failed still counts.
+
+### Known limits
+- A test that looks for a control by the wrong name fails too, and no rule can tell that from the bug: the instructions ask for the
+  failure to be read before the fix.
+- The wording of a browser test that never ran is known for Playwright, not for Cypress.
+
+### Tests
+- `node mcp/test.js` 4579 assertions (was 4576), `node cli/test-cli.js` 851 (was 851).
+
 ## [1.65.1] — 2026-12-27
 
 With the approval guard off, dev-spec no longer stops to ask just because a command enters its folder through a variable.
